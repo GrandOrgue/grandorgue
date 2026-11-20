@@ -137,6 +137,13 @@ private:
    * and clears the organ core data itself.
    */
   void TestEngineTremulantTasks();
+
+  /*
+   * A live temperament (MTS-ESP) is followed while it is selected, the
+   * follower re-applies it only when its offsets change, the temperament
+   * label shows its status when it changes, and clearing the organ stops it.
+   */
+  void TestTemperamentFollower();
 };
 
 #endif /* GOTESTORGANCONTROLLER_H */
