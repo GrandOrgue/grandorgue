@@ -30,7 +30,9 @@
 #include "model/pipe-config/GOPipeConfig.h"
 #include "model/pipe-config/GOPipeConfigNode.h"
 #include "temperaments/GOTemperament.h"
+#if defined(GO_USE_MTS_ESP)
 #include "temperaments/GOTemperamentMtsEsp.h"
+#endif // GO_USE_MTS_ESP
 
 #include "GOBuffer.h"
 #include "GOOrgan.h"
@@ -77,7 +79,9 @@ void GOTestOrganController::run() {
     GO_RUN_TEST(TestLoadAfterLateFailedLoad())
     GO_RUN_TEST(TestClearResetsSetterButtons())
     GO_RUN_TEST(TestClearResetsButtonShortcuts())
+#if defined(GO_USE_MTS_ESP)
     GO_RUN_TEST(TestTemperamentFollower())
+#endif // GO_USE_MTS_ESP
   } catch (const wxString &e) {
     throw GOTestException(
       std::string("Unexpected wxString exception: ") + e.ToStdString());
@@ -454,6 +458,7 @@ void GOTestOrganController::TestClearResetsButtonShortcuts() {
   controller->ClearOrganCoreData();
 }
 
+#if defined(GO_USE_MTS_ESP)
 void GOTestOrganController::TestTemperamentFollower() {
   // a fake master whose tuning and connection the test changes
   std::array<double, 128> retunings;
@@ -567,3 +572,4 @@ void GOTestOrganController::TestTemperamentFollower() {
     !follower.IsFollowing(),
     "Clearing the organ core data should stop following");
 }
+#endif // GO_USE_MTS_ESP
