@@ -1,6 +1,7 @@
 set(go_tests
     # Add here your tests files
     combinations/GOTestDivisionalSetter.cpp
+    core/GOTestWave.cpp
     gui/GOTestGUIDisplayMetrics.cpp
     gui/GOTestGUILayoutEngine.cpp
     loader/GOTestOrganReader.cpp
@@ -14,7 +15,11 @@ set(go_tests
     model/GOTestPipeVoicing.cpp
     model/GOTestSoundingPipe.cpp
     model/GOTestSwitch.cpp
+    model/GOTestTremulant.cpp
+    model/GOTestTremulantFixture.cpp
     model/GOTestWindchest.cpp
+    model/registry/GOTestDynamicRegistry.cpp
+    model/registry/GOTestFreezableRegistry.cpp
     scheduler/GOTestScheduler.cpp
     sound/buffer/GOTestPerfSoundBufferBase.cpp
     sound/buffer/GOTestPerfSoundBufferMutable.cpp
@@ -32,14 +37,17 @@ set(go_tests
     sound/buffer/GOTestSoundTypedBufferLoopMonoManaged.cpp
     sound/dsp-kernels/GOTestPerfSoundLinearFaderCore.cpp
     sound/dsp-kernels/GOTestPerfSoundResample.cpp
+    sound/dsp-kernels/GOTestSoundConversions.cpp
     sound/dsp-kernels/GOTestSoundLinearFaderCore.cpp
     sound/dsp-kernels/GOTestSoundOnePoleFilter.cpp
     sound/dsp-kernels/GOTestSoundResample.cpp
     sound/effects/GOTestPerfSoundShelfFilterProcessor.cpp
     sound/effects/GOTestPerfSoundVibratoPitchRateCurve.cpp
+    sound/effects/GOTestPerfSoundVibratoProcessor.cpp
     sound/effects/GOTestSoundReverbProcessor.cpp
     sound/effects/GOTestSoundShelfFilterProcessor.cpp
     sound/effects/GOTestSoundVibratoPitchRateCurve.cpp
+    sound/effects/GOTestSoundVibratoProcessor.cpp
     sound/GOSoundTestSignals.cpp
     sound/GOTestSoundCallbackConnector.cpp
     sound/GOTestSoundOrganEngine.cpp

@@ -23,6 +23,7 @@
 #include "testing/GOTestNameMap.h"
 #include "testing/GOTestOrganController.h"
 #include "testing/combinations/GOTestDivisionalSetter.h"
+#include "testing/core/GOTestWave.h"
 #include "testing/gui/GOTestGUIDisplayMetrics.h"
 #include "testing/gui/GOTestGUILayoutEngine.h"
 #include "testing/loader/GOTestOrganReader.h"
@@ -36,7 +37,10 @@
 #include "testing/model/GOTestPipeVoicing.h"
 #include "testing/model/GOTestSoundingPipe.h"
 #include "testing/model/GOTestSwitch.h"
+#include "testing/model/GOTestTremulant.h"
 #include "testing/model/GOTestWindchest.h"
+#include "testing/model/registry/GOTestDynamicRegistry.h"
+#include "testing/model/registry/GOTestFreezableRegistry.h"
 #include "testing/scheduler/GOTestScheduler.h"
 #include "testing/sound/GOTestSoundCallbackConnector.h"
 #include "testing/sound/GOTestSoundOrganEngine.h"
@@ -57,14 +61,17 @@
 #include "testing/sound/buffer/GOTestSoundTypedBufferLoopMonoManaged.h"
 #include "testing/sound/dsp-kernels/GOTestPerfSoundLinearFaderCore.h"
 #include "testing/sound/dsp-kernels/GOTestPerfSoundResample.h"
+#include "testing/sound/dsp-kernels/GOTestSoundConversions.h"
 #include "testing/sound/dsp-kernels/GOTestSoundLinearFaderCore.h"
 #include "testing/sound/dsp-kernels/GOTestSoundOnePoleFilter.h"
 #include "testing/sound/dsp-kernels/GOTestSoundResample.h"
 #include "testing/sound/effects/GOTestPerfSoundShelfFilterProcessor.h"
 #include "testing/sound/effects/GOTestPerfSoundVibratoPitchRateCurve.h"
+#include "testing/sound/effects/GOTestPerfSoundVibratoProcessor.h"
 #include "testing/sound/effects/GOTestSoundReverbProcessor.h"
 #include "testing/sound/effects/GOTestSoundShelfFilterProcessor.h"
 #include "testing/sound/effects/GOTestSoundVibratoPitchRateCurve.h"
+#include "testing/sound/effects/GOTestSoundVibratoProcessor.h"
 #include "testing/sound/mappers/GOTestPerfSoundEnclosureShelfMapper.h"
 #include "testing/sound/mappers/GOTestSoundEnclosureShelfMapper.h"
 #include "testing/sound/playing/GOTestPerfSoundPlayingFader.h"
@@ -247,6 +254,7 @@ int main(int argc, char *argv[]) {
 
   /* Instantiate all the test classes here */
   GOTestDivisionalSetter testDivisionalSetter;
+  GOTestWave testWave;
   GOTestGUIDisplayMetrics testGUIDisplayMetrics;
   GOTestGUILayoutEngine testGUILayoutEngine;
   GOTestOrganReader testOrganReader;
@@ -258,7 +266,10 @@ int main(int argc, char *argv[]) {
   GOTestPipeVoicing testPipeVoicing;
   GOTestSoundingPipe testSoundingPipe;
   GOTestSwitch testSwitch;
+  GOTestTremulant testTremulant;
   GOTestWindchest testWindchest;
+  GOTestDynamicRegistry testDynamicRegistry;
+  GOTestFreezableRegistry testFreezableRegistry;
   GOTestScheduler testScheduler;
   GOTestNameMap goTestNameMap;
   GOTestMidiSendProxy testMidiSendProxy;
@@ -287,6 +298,7 @@ int main(int argc, char *argv[]) {
   GOTestPerfSoundPlayingFader testPerfSoundPlayingFader;
   GOTestSoundSampler testSoundSampler;
   GOTestSoundStream testSoundStream;
+  GOTestSoundConversions testSoundConversions;
   GOTestSoundLinearFaderCore testSoundLinearFaderCore;
   GOTestPerfSoundLinearFaderCore testPerfSoundLinearFaderCore;
   GOTestSoundOnePoleFilter testSoundOnePoleFilter;
@@ -299,7 +311,9 @@ int main(int argc, char *argv[]) {
   GOTestSoundShelfFilterProcessor testSoundShelfFilterProcessor;
   GOTestPerfSoundShelfFilterProcessor testPerfSoundShelfFilterProcessor;
   GOTestSoundVibratoPitchRateCurve testSoundVibratoPitchRateCurve;
+  GOTestSoundVibratoProcessor testSoundVibratoProcessor;
   GOTestPerfSoundVibratoPitchRateCurve testPerfSoundVibratoPitchRateCurve;
+  GOTestPerfSoundVibratoProcessor testPerfSoundVibratoProcessor;
   GOTestSoundEnclosureShelfMapper testSoundEnclosureShelfMapper;
   GOTestPerfSoundEnclosureShelfMapper testPerfSoundEnclosureShelfMapper;
   GOTestSoundWindchestGroupTaskGrid testSoundWindchestGroupTaskGrid;

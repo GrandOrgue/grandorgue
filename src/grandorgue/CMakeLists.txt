@@ -210,6 +210,7 @@ model/GOWindchest.cpp
 modification/GOModificationProxy.cpp
 scheduler/GOScheduler.cpp
 scheduler/GOSchedulerThread.cpp
+sound/dsp-kernels/GOSoundConversions.cpp
 sound/dsp-kernels/GOSoundOnePoleFilter.cpp
 sound/dsp-kernels/GOSoundResample.cpp
 sound/effects/GOSoundReverbProcessor.cpp
@@ -217,6 +218,8 @@ sound/effects/GOSoundReverbProcessorState.cpp
 sound/effects/GOSoundShelfFilterProcessor.cpp
 sound/effects/GOSoundShelfFilterProcessorState.cpp
 sound/effects/GOSoundVibratoPitchRateCurve.cpp
+sound/effects/GOSoundVibratoProcessor.cpp
+sound/effects/GOSoundVibratoProcessorState.cpp
 sound/interfaces/GOSoundCallbackConnector.cpp
 sound/mappers/GOSoundEnclosureShelfMapper.cpp
 sound/playing/GOSoundAudioSection.cpp
@@ -254,6 +257,10 @@ sound/GOSoundDevInfo.cpp
 sound/GOSoundOrganEngine.cpp
 sound/GOSoundWindchestGroupTaskGrid.cpp
 sound/GOSoundSystem.cpp
+temperaments/GOTemperament.cpp
+temperaments/GOTemperamentCent.cpp
+temperaments/GOTemperamentList.cpp
+temperaments/GOTemperamentUser.cpp
 updater/GOUpdateChecker.cpp
 yaml/GOSaveableToYaml.cpp
 yaml/GOYamlModel.cpp

@@ -7,11 +7,14 @@
 
 #include "GOSoundingPipe.h"
 
+#include <cmath>
+
 #include <wx/intl.h>
 #include <wx/log.h>
 
 #include "config/GOConfig.h"
 #include "config/GOConfigReader.h"
+#include "sound/dsp-kernels/GOSoundConversions.h"
 #include "sound/playing/GOSoundSampler.h"
 #include "temperaments/GOTemperament.h"
 
@@ -386,8 +389,8 @@ float GOSoundingPipe::GetAutoTuningPitchOffset() const {
   // temperament offset. Take PitchCorrection into account. Also GUI tuning
   // adjustments are added and ODF adjustments removed leaving difference.
   if (!m_PipeConfigNode.GetEffectiveIgnorePitch() && m_SampleMidiKeyNumber) {
-    pitchAdjustment
-      = log(m_HarmonicNumber / 8.0) / log(2) * 1200 // harmonic correction
+    pitchAdjustment = GOSoundConversions::ratioToCents(
+                        m_HarmonicNumber / 8.0) // harmonic correction
       + ((int)m_MidiKeyNumber - m_SampleMidiKeyNumber) * 100 // note correction
       - m_SampleMidiPitchFraction; // fraction correction
   }
@@ -456,13 +459,14 @@ void GOSoundingPipe::Validate() {
     ? (GetAutoTuningPitchOffset() - GetManualTuningPitchOffset())
     : 0.0;
 
-  if (offset < -1800 || offset > 1800) {
+  if (std::abs(offset) > GOPipeConfig::MAX_TUNING_CENTS) {
     wxLogError(
       _("rank %s pipe %s: temperament would retune pipe by %f - more than "
-        "1800 cent"),
+        "%.0f cent"),
       m_Rank->GetName(),
       GetLoadTitle(),
-      offset);
+      offset,
+      GOPipeConfig::MAX_TUNING_CENTS);
     return;
   }
   if (offset < -600 || offset > 600) {
