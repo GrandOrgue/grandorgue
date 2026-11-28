@@ -7,6 +7,7 @@
 
 #include "GOSoundingPipe.h"
 
+#include <cassert>
 #include <cmath>
 
 #include <wx/intl.h>
@@ -382,42 +383,37 @@ float GOSoundingPipe::GetManualTuningPitchOffset() const {
     + m_PipeConfigNode.GetEffectiveManualTuning();
 }
 
-float GOSoundingPipe::GetSamplePitchOffset() const {
+float GOSoundingPipe::GetAutoTuningPitchOffset() const {
   float pitchAdjustment = 0.0;
 
   // For any other temperament than original. Calculate pitchAdjustment by
   // converting from the original temperament to the equal one before using
-  // temperament offset.
+  // temperament offset. Take PitchCorrection into account. Also GUI tuning
+  // adjustments are added and ODF adjustments removed leaving difference.
   if (!m_PipeConfigNode.GetEffectiveIgnorePitch() && m_SampleMidiKeyNumber) {
     pitchAdjustment = GOSoundConversions::ratioToCents(
                         m_HarmonicNumber / 8.0) // harmonic correction
       + ((int)m_MidiKeyNumber - m_SampleMidiKeyNumber) * 100 // note correction
       - m_SampleMidiPitchFraction; // fraction correction
   }
-  return pitchAdjustment;
-}
 
-float GOSoundingPipe::GetAutoTuningPitchOffset() const {
-  // Take PitchCorrection into account. Also GUI tuning adjustments are added
-  // and ODF adjustments removed leaving difference.
-  return GetSamplePitchOffset() + m_PipeConfigNode.GetEffectivePitchCorrection()
-    + m_PipeConfigNode.GetEffectiveAutoTuningCorection(); // final correction
-}
-
-float GOSoundingPipe::GetAbsoluteTuningPitchOffset() const {
-  // the windchest node is the parent of the rank. Its effective corrections
-  // include the organ-wide ones
-  const GOPipeConfigNode *pWindchestNode = m_Rank->GetPipeConfig().GetParent();
   float correction = m_PipeConfigNode.GetEffectivePitchCorrection()
-    + m_PipeConfigNode.GetEffectiveAutoTuningCorection();
+    + m_PipeConfigNode.GetEffectiveAutoTuningCorection(); // final correction
 
-  // the organ-wide and windchest corrections set the pitch of the whole organ
-  // or division, which the temperament gives instead; the rank and pipe ones
-  // correct the samples and voice the ranks (e.g. a celeste)
-  if (pWindchestNode)
-    correction -= pWindchestNode->GetEffectivePitchCorrection()
-      + pWindchestNode->GetEffectiveAutoTuningCorection();
-  return GetSamplePitchOffset() + correction;
+  if (m_IsTemperamentAbsolutePitch) {
+    // The temperament gives the pitch of the whole organ or division, so the
+    // organ-wide and windchest corrections do not apply; the rank and pipe
+    // ones correct the samples and voice the ranks (e.g. a celeste). The
+    // windchest node is the parent of the rank and its effective corrections
+    // include the organ-wide ones
+    const GOPipeConfigNode *pWindchestNode
+      = m_Rank->GetPipeConfig().GetParent();
+
+    if (pWindchestNode)
+      correction -= pWindchestNode->GetEffectivePitchCorrection()
+        + pWindchestNode->GetEffectiveAutoTuningCorection();
+  }
+  return pitchAdjustment + correction;
 }
 
 void GOSoundingPipe::Validate() {
@@ -564,8 +560,7 @@ void GOSoundingPipe::UpdateAmplitude() {
 void GOSoundingPipe::UpdateTuning() {
   float pitchAdjustment = m_IsTemperamentOriginalBased
     ? GetManualTuningPitchOffset()
-    : m_IsTemperamentAbsolutePitch ? GetAbsoluteTuningPitchOffset()
-                                   : GetAutoTuningPitchOffset();
+    : GetAutoTuningPitchOffset();
 
   m_SoundProvider.SetTuning(pitchAdjustment + m_TemperamentOffset);
 }
@@ -595,6 +590,11 @@ void GOSoundingPipe::UpdateToneBalance() {
 
 void GOSoundingPipe::SetTemperament(const GOTemperament &temperament) {
   m_IsTemperamentOriginalBased = temperament.IsTemperamentOriginalBased();
+  // the pipe keeps the manual tuning under an original-based temperament, so
+  // the absolute pitch is meaningful only for the other ones
+  assert(
+    !temperament.IsAbsolutePitch()
+    || !temperament.IsTemperamentOriginalBased());
   m_IsTemperamentAbsolutePitch = m_RetunePipe && temperament.IsAbsolutePitch();
   if (!m_RetunePipe)
     m_TemperamentOffset = 0;

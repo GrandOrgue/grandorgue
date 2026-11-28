@@ -23,10 +23,12 @@ private:
    * is not retuned gets none. */
   void TestTemperamentByNoteNumber();
 
-  /* Under a temperament of absolute pitch (MTS-ESP) the organ-wide pitch
-   * corrections do not apply, the rank ones do; other temperaments keep both.
-   */
+#if defined(GO_USE_MTS_ESP)
+  /* Under a temperament of absolute pitch (MTS-ESP) the organ-wide and
+   * windchest pitch corrections do not apply, the rank and pipe ones do;
+   * other temperaments keep all of them. */
   void TestAbsolutePitchTemperament();
+#endif // GO_USE_MTS_ESP
 
 public:
   GOTestSoundingPipe() { name = "GOTestSoundingPipe"; }

@@ -10,6 +10,7 @@
 
 #include "model/GORank.h"
 #include "model/GOSoundingPipe.h"
+#include "model/GOWindchest.h"
 #include "temperaments/GOTemperamentCent.h"
 #if defined(GO_USE_MTS_ESP)
 #include "temperaments/GOTemperamentMtsEsp.h"
@@ -72,34 +73,39 @@ void GOTestSoundingPipe::TestAbsolutePitchTemperament() {
   const GOTemperamentCent equal(
     wxT("Equal"), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
   GOPipeConfigNode &organNode = this->controller->GetRootPipeConfigNode();
+  GOWindchest windchest(*this->controller);
   GORank rank(*this->controller);
 
-  // the organ-wide correction sets the pitch of the whole organ, the rank one
-  // voices the rank
-  rank.GetPipeConfig().SetParent(&organNode);
+  // the organ-wide and windchest corrections set the pitch of the whole organ
+  // or division, the rank and pipe ones voice the rank and the pipe
+  rank.GetPipeConfig().SetParent(&windchest.GetPipeConfig());
   organNode.GetPipeConfig().SetAutoTuningCorrection(50);
+  windchest.GetPipeConfig().GetPipeConfig().SetAutoTuningCorrection(30);
   rank.GetPipeConfig().GetPipeConfig().SetAutoTuningCorrection(15);
 
   GOSoundingPipe pipe(this->controller, &rank, 1, 69, 8, 100, 100, true);
+
+  pipe.m_PipeConfigNode.GetPipeConfig().SetAutoTuningCorrection(5);
+
   GOPipe &asPipe = pipe;
   const auto fGetCents
     = [&pipe]() { return 1200 * std::log2(pipe.GetTuning()); };
 
   asPipe.SetTemperament(equal);
   this->GOAssert(
-    std::abs(fGetCents() - 65) < 1e-2,
-    "In the equal temperament both the organ-wide and the rank corrections "
-    "should apply");
+    std::abs(fGetCents() - 100) < 1e-2,
+    "In the equal temperament the corrections of all four levels should "
+    "apply");
   asPipe.SetTemperament(master);
   this->GOAssert(
-    std::abs(fGetCents() - 15) < 1e-2,
-    "Under a temperament of absolute pitch only the rank correction should "
-    "apply, so the pipe sounds at the master's pitch");
+    std::abs(fGetCents() - 20) < 1e-2,
+    "Under a temperament of absolute pitch only the rank and pipe corrections "
+    "should apply, so the pipe sounds at the master's pitch");
   asPipe.SetTemperament(equal);
   this->GOAssert(
-    std::abs(fGetCents() - 65) < 1e-2,
+    std::abs(fGetCents() - 100) < 1e-2,
     "Leaving the temperament of absolute pitch should restore the organ-wide "
-    "correction");
+    "and windchest corrections");
   organNode.GetPipeConfig().SetAutoTuningCorrection(0);
 }
 #endif // GO_USE_MTS_ESP
