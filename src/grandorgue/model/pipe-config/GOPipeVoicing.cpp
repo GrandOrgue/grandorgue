@@ -13,12 +13,14 @@
 #include <ranges>
 #include <set>
 
+#include "sound/dsp-kernels/GOSoundConversions.h"
+
 #include "GOPipeConfigNode.h"
 
-static const float MIN_GAIN_DB = -120.0f;
-static const float MAX_GAIN_DB = 40.0f;
-static const float MAX_TUNING_CENTS = 1800.0f;
-static const float MAX_TONE_BALANCE = 100.0f;
+static constexpr float MIN_GAIN_DB = GOSoundConversions::MIN_GAIN_DB;
+static constexpr float MAX_GAIN_DB = GOSoundConversions::MAX_GAIN_DB;
+static constexpr float MAX_TUNING_CENTS = GOPipeConfig::MAX_TUNING_CENTS;
+static constexpr float MAX_TONE_BALANCE = (float)GOPipeConfig::MAX_TONE_BALANCE;
 
 void GOPipeVoicing::appendSubtreePipeNodes(
   GOPipeConfigNode &subtreeRoot,
