@@ -258,6 +258,7 @@ sound/GOSoundWindchestGroupTaskGrid.cpp
 sound/GOSoundSystem.cpp
 temperaments/GOTemperament.cpp
 temperaments/GOTemperamentCent.cpp
+temperaments/GOTemperamentFollower.cpp
 temperaments/GOTemperamentList.cpp
 temperaments/GOTemperamentUser.cpp
 updater/GOUpdateChecker.cpp
@@ -269,7 +270,6 @@ GOEvent.cpp
 GOKeyConvert.cpp
 GOMetronome.cpp
 GOOrganController.cpp
-GOTemperamentFollower.cpp
 GOVirtualCouplerController.cpp
 )
 

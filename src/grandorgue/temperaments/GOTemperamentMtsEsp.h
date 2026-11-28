@@ -105,9 +105,10 @@ public:
 
   /**
    * The master may change the tuning at any time, so the organ re-reads it
-   * periodically
+   * periodically. A note number above MAX_NOTE_NUMBER is folded to a lower
+   * one, so all notes of the master are live
    */
-  bool IsLive() const override { return true; }
+  unsigned GetNLiveNotes() const override { return MAX_NOTE_NUMBER + 1; }
 
   /**
    * The organ follows the master's pitch, not its own organ-wide pitch
