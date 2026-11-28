@@ -26,6 +26,8 @@
 #include "model/GOSoundingPipe.h"
 #include "model/GOWindchest.h"
 #include "temperaments/GOTemperament.h"
+#include "temperaments/GOTemperamentFollower.h"
+#include "temperaments/GOTemperamentFollowerListener.h"
 #if defined(GO_USE_MTS_ESP)
 #include "temperaments/GOTemperamentMtsEsp.h"
 #endif // GO_USE_MTS_ESP
@@ -33,7 +35,6 @@
 #include "GOBuffer.h"
 #include "GOOrgan.h"
 #include "GOOrganController.h"
-#include "GOTemperamentFollower.h"
 #include "GOTestScope.h"
 
 // Smallest ODF that survives LoadOrganCoreData() to completion: one
@@ -291,17 +292,25 @@ void GOTestOrganController::TestTemperamentFollower() {
     "Selecting a temperament that is not live should stop following");
 
   // the change detection, the timer's call made directly
-  unsigned nChanges = 0;
-  unsigned nStatusChanges = 0;
-  GOTemperamentFollower counting(
-    *controller->m_timer,
-    [&nChanges](const GOTemperament &) { ++nChanges; },
-    [&nStatusChanges](const GOTemperament &) { ++nStatusChanges; });
+  struct CountingListener : public GOTemperamentFollowerListener {
+    unsigned nChanges = 0;
+    unsigned nStatusChanges = 0;
+
+    void OnTemperamentOffsetsChanged(const GOTemperament &) override {
+      ++nChanges;
+    }
+    void OnTemperamentStatusChanged(const GOTemperament &) override {
+      ++nStatusChanges;
+    }
+  } listener;
+  unsigned &nChanges = listener.nChanges;
+  unsigned &nStatusChanges = listener.nStatusChanges;
+  GOTemperamentFollower counting(*controller->m_timer, listener);
   StopOnExit stopCounting{counting};
 
   retunings.fill(0);
   hasMaster = false;
-  counting.Follow(live);
+  counting.SetTemperament(live);
   counting.HandleTimer();
   GOAssert(nChanges == 0, "An unchanged tuning should not be re-applied");
   retunings[61] = 0.25;
@@ -326,10 +335,19 @@ void GOTestOrganController::TestTemperamentFollower() {
     "change, got: "
       + std::to_string(nStatusChanges) + " status and "
       + std::to_string(nChanges) + " tuning changes in all");
+  // setting the same temperament again does not re-read it, so the change
+  // is still reported by the next tick
+  retunings[61] = 0.75;
+  counting.SetTemperament(live);
+  counting.HandleTimer();
+  GOAssert(
+    nChanges == 3,
+    "Setting the same temperament again should not hide a change, got: "
+      + std::to_string(nChanges));
   counting.Stop();
   retunings[61] = 0.5;
   counting.HandleTimer();
-  GOAssert(nChanges == 2, "A stopped follower should not re-apply");
+  GOAssert(nChanges == 3, "A stopped follower should not re-apply");
 
   // clearing the organ stops following before the ranks are freed
   controller->SetTemperament(live);

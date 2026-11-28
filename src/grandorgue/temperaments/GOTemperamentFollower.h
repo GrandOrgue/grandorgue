@@ -1,0 +1,85 @@
+/*
+ * Copyright 2026 GrandOrgue contributors (see AUTHORS)
+ * License GPL-2.0 or later
+ * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
+ */
+
+#ifndef GOTEMPERAMENTFOLLOWER_H
+#define GOTEMPERAMENTFOLLOWER_H
+
+#include <vector>
+
+#include <wx/string.h>
+
+#include "GOTimerCallback.h"
+
+class GOTemperament;
+class GOTemperamentFollowerListener;
+class GOTimer;
+
+/**
+ * Re-reads a live temperament (GOTemperament::IsLive()) periodically and
+ * reports to the listener when its offsets have changed, so the organ can
+ * re-apply it, and when its status (GOTemperament::GetStatus()) has changed, so
+ * the organ can show it.
+ *
+ * It runs on the GOTimer of the organ, on the main thread. SetTemperament() and
+ * Stop() may be called any number of times; Stop() must be called before the
+ * temperament or the timer is destroyed.
+ */
+class GOTemperamentFollower : public GOTimerCallback {
+public:
+  /**
+   * How often the temperament is re-read, in milliseconds
+   */
+  static constexpr unsigned INTERVAL_MS = 100;
+
+private:
+  GOTimer &r_timer;
+  GOTemperamentFollowerListener &r_listener;
+  const GOTemperament *p_temperament = nullptr;
+  // the last read offsets of the first GetNLiveNotes() notes
+  std::vector<float> m_offsets;
+  wxString m_status;
+
+  /**
+   * Reads the offsets of the live notes of the followed temperament
+   */
+  void ReadOffsets(std::vector<float> &outOffsets) const;
+
+public:
+  /**
+   * Creates a follower that runs on the timer and reports its findings to the
+   * listener
+   */
+  GOTemperamentFollower(
+    GOTimer &timer, GOTemperamentFollowerListener &listener);
+  /**
+   * Asserts that nothing is followed any more
+   */
+  ~GOTemperamentFollower();
+
+  /**
+   * Sets the selected temperament: follows it if it is live, otherwise stops
+   * following. Does nothing if the temperament is already set
+   */
+  void SetTemperament(const GOTemperament &temperament);
+
+  /**
+   * Stops following. Does nothing if nothing is followed
+   */
+  void Stop();
+
+  /**
+   * Whether a live temperament is being followed
+   */
+  bool IsFollowing() const { return p_temperament; }
+
+  /**
+   * Re-reads the followed temperament and reports to the listener if any
+   * offset or the status differs from the last reading. Called by the timer
+   */
+  void HandleTimer() override;
+};
+
+#endif /* GOTEMPERAMENTFOLLOWER_H */

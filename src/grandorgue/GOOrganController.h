@@ -28,6 +28,7 @@
 #include "modification/GOModificationProxy.h"
 
 #include "sound/GOSoundOrganEngine.h"
+#include "temperaments/GOTemperamentFollowerListener.h"
 
 #include "GOMemoryPool.h"
 #include "GOOrgan.h"
@@ -58,7 +59,8 @@ typedef struct _GOHashType GOHashType;
 
 class GOOrganController : public GOEventDistributor,
                           public GOOrganModel,
-                          public GOModificationProxy {
+                          public GOModificationProxy,
+                          public GOTemperamentFollowerListener {
   // Exercises LoadOrganCoreData()/LoadObjects()/SaveOrganCoreData()/
   // ClearObjects()/ClearOrganCoreData() directly, bypassing Load()'s
   // unconditional call to LoadObjects() (which needs a live GUI display for
@@ -81,7 +83,10 @@ private:
   GOTimer *m_timer;
   GOButtonControl *p_OnStateButton;
   wxString m_Temperament;
-  // re-applies a live temperament (MTS-ESP) when its offsets change
+  /**
+   * Re-applies a live temperament to the ranks when its offsets change and
+   * updates the temperament label when its status changes
+   */
   std::unique_ptr<GOTemperamentFollower> o_TemperamentFollower;
 
   float m_CurrentPitch; // organ pitch
@@ -182,6 +187,9 @@ private:
    * its status if it has one
    */
   void UpdateTemperamentLabel(const GOTemperament &temperament);
+  // Callbacks for GOTemperamentFollowerListener
+  void OnTemperamentOffsetsChanged(const GOTemperament &temperament) override;
+  void OnTemperamentStatusChanged(const GOTemperament &temperament) override;
   void PreconfigRecorder();
 
   /**
