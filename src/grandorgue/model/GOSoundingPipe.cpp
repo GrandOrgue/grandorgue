@@ -31,12 +31,12 @@ GOSoundingPipe::GOSoundingPipe(
   GOOrganModel *pOrganModel,
   GORank *rank,
   unsigned windchestN,
-  unsigned midi_key_number,
+  uint_fast8_t midiKeyNumber,
   unsigned harmonic_number,
   float min_volume,
   float max_volume,
   bool retune)
-  : GOPipe(pOrganModel, rank, midi_key_number),
+  : GOPipe(pOrganModel, rank, midiKeyNumber),
     p_OrganModel(pOrganModel),
     p_CurrentLoopSampler(nullptr),
     m_LastStart(0),
@@ -63,7 +63,7 @@ GOSoundingPipe::GOSoundingPipe(
       *pOrganModel,
       this,
       &m_SoundProvider,
-      midi_key_number) {
+      midiKeyNumber) {
   p_OrganModel->RegisterCacheObject(this);
 }
 
