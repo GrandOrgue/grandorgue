@@ -18,12 +18,16 @@
 
 class GOMemoryPool;
 class GOOrganModel;
+class GOTestSoundingPipe;
 struct GOSoundSampler;
 
 class GOSoundingPipe : public GOPipe,
                        private GOCacheObject,
                        private GOPipeUpdateCallback,
                        private GOPipeWindchestCallback {
+  // sets the corrections of the pipe's own level
+  friend class GOTestSoundingPipe;
+
 private:
   GOOrganModel *p_OrganModel;
   GOSoundSampler *p_CurrentLoopSampler;
@@ -47,8 +51,17 @@ private:
   int m_SampleMidiKeyNumber;
   float m_SampleMidiPitchFraction;
   bool m_RetunePipe;
+  /**
+   * Whether the current temperament is original-based, so the pipe keeps the
+   * manual tuning. Set by SetTemperament(), read by UpdateTuning()
+   */
   bool m_IsTemperamentOriginalBased;
-  // the temperament gives the absolute pitch of this retuned pipe
+  /**
+   * Whether the current temperament gives the absolute pitch of this pipe: the
+   * pipe accepts retuning and the temperament IsAbsolutePitch(). Set by
+   * SetTemperament() together with m_IsTemperamentOriginalBased, read by
+   * UpdateTuning()
+   */
   bool m_IsTemperamentAbsolutePitch;
   GOSoundProviderWave m_SoundProvider;
   GOPipeConfigNode m_PipeConfigNode;
@@ -70,25 +83,12 @@ private:
    */
   float GetManualTuningPitchOffset() const;
   /**
-   * Calculates the pitch offset that brings the sample pitch to the equal
-   * temperament, without any corrections
-   * @return pitch offset in cents
-   */
-  float GetSamplePitchOffset() const;
-  /**
    * Calculates a pitch offset for retuning from the sample pitch
-   * to the equal temperament
+   * to the equal temperament. If the temperament gives the absolute pitch,
+   * the organ-wide and windchest corrections do not apply
    * @return pitch offset in cents
    */
   float GetAutoTuningPitchOffset() const;
-  /**
-   * Calculates a pitch offset for retuning from the sample pitch to the
-   * equal temperament for a temperament of absolute pitch: only the pitch
-   * corrections of the rank and the pipe apply, not the organ-wide and
-   * windchest ones
-   * @return pitch offset in cents
-   */
-  float GetAbsoluteTuningPitchOffset() const;
   void Validate();
 
   // Callbacks for GOCacheObject
