@@ -33,20 +33,29 @@ public:
     bool isOriginalBased = true);
   virtual ~GOTemperament();
 
-  // Returns the offset in cents of a pipe with the MIDI note number
-  // noteNumber. If m_IsTemperamentOriginalBased it is the deviation from the
-  // original temperament else the deviation from the equal temperament
-  virtual float GetOffset(unsigned noteNumber) const;
-  // Whether the offsets may change while the temperament is selected (an
-  // external tuning source), so they have to be re-read periodically
-  virtual bool IsLive() const { return false; }
-  // Whether the offsets give the absolute pitch (an external tuning source):
-  // then the organ-wide and windchest pitch corrections do not apply, so the
-  // pipes sound at the pitch of the source
+  /**
+   * The number of the first note numbers whose offsets may change while the
+   * temperament is selected (an external tuning source), so they have to be
+   * re-read periodically. Any higher note number has the offset of one of
+   * them. 0 if the offsets never change
+   */
+  virtual unsigned GetNLiveNotes() const { return 0; }
+  /**
+   * Whether the offsets may change while the temperament is selected
+   */
+  bool IsLive() const { return GetNLiveNotes() > 0; }
+  /**
+   * Whether the offsets give the absolute pitch (an external tuning source):
+   * then the organ-wide and windchest pitch corrections do not apply, so the
+   * pipes sound at the pitch of the source. Only for a temperament that is not
+   * original-based
+   */
   virtual bool IsAbsolutePitch() const { return false; }
-  // A short text on the current state of the temperament, shown after its
-  // title in the temperament label of the organ (e.g. whether an external
-  // tuning source is connected); empty if the temperament has no state
+  /**
+   * A short text on the current state of the temperament, shown after its
+   * title in the temperament label of the organ (e.g. whether an external
+   * tuning source is connected); empty if the temperament has no state
+   */
   virtual wxString GetStatus() const { return wxEmptyString; }
   wxString GetName() const;
   wxString GetTitle() const;
@@ -55,6 +64,10 @@ public:
   bool IsTemperamentOriginalBased() const {
     return m_IsTemperamentOriginalBased;
   }
+  // Returns the offset in cents of a pipe with the MIDI note number
+  // noteNumber. If m_IsTemperamentOriginalBased it is the deviation from the
+  // original temperament else the deviation from the equal temperament
+  virtual float GetOffset(unsigned noteNumber) const;
 };
 
 #endif

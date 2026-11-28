@@ -8,34 +8,33 @@
 
 #include <cassert>
 
+#include "GOTemperament.h"
+#include "GOTemperamentFollowerListener.h"
 #include "GOTimer.h"
-#include "temperaments/GOTemperament.h"
 
 GOTemperamentFollower::GOTemperamentFollower(
-  GOTimer &timer,
-  OnChangedFunction fOnChanged,
-  OnChangedFunction fOnStatusChanged)
-  : r_timer(timer),
-    f_OnChanged(fOnChanged),
-    f_OnStatusChanged(fOnStatusChanged) {
-  m_offsets.fill(0);
-}
+  GOTimer &timer, GOTemperamentFollowerListener &listener)
+  : r_timer(timer), r_listener(listener) {}
 
 GOTemperamentFollower::~GOTemperamentFollower() { assert(!p_temperament); }
 
-void GOTemperamentFollower::ReadOffsets(
-  std::array<float, N_NOTES> &outOffsets) const {
-  for (unsigned noteI = 0; noteI < N_NOTES; ++noteI)
+void GOTemperamentFollower::ReadOffsets(std::vector<float> &outOffsets) const {
+  const unsigned nLiveNotes = p_temperament->GetNLiveNotes();
+
+  outOffsets.resize(nLiveNotes);
+  for (unsigned noteI = 0; noteI < nLiveNotes; ++noteI)
     outOffsets[noteI] = p_temperament->GetOffset(noteI);
 }
 
-void GOTemperamentFollower::Follow(const GOTemperament &temperament) {
-  Stop();
-  if (temperament.IsLive()) {
-    p_temperament = &temperament;
-    ReadOffsets(m_offsets);
-    m_status = temperament.GetStatus();
-    r_timer.SetRelativeTimer(INTERVAL_MS, this, INTERVAL_MS);
+void GOTemperamentFollower::SetTemperament(const GOTemperament &temperament) {
+  if (&temperament != p_temperament) {
+    Stop();
+    if (temperament.IsLive()) {
+      p_temperament = &temperament;
+      ReadOffsets(m_offsets);
+      m_status = temperament.GetStatus();
+      r_timer.SetRelativeTimer(INTERVAL_MS, this, INTERVAL_MS);
+    }
   }
 }
 
@@ -48,12 +47,12 @@ void GOTemperamentFollower::Stop() {
 
 void GOTemperamentFollower::HandleTimer() {
   if (p_temperament) {
-    std::array<float, N_NOTES> offsets;
+    std::vector<float> offsets;
 
     ReadOffsets(offsets);
     if (offsets != m_offsets) {
       m_offsets = offsets;
-      f_OnChanged(*p_temperament);
+      r_listener.OnTemperamentOffsetsChanged(*p_temperament);
     }
 
     // a master connecting with the equal temperament changes no offset, so
@@ -62,7 +61,7 @@ void GOTemperamentFollower::HandleTimer() {
 
     if (status != m_status) {
       m_status = status;
-      f_OnStatusChanged(*p_temperament);
+      r_listener.OnTemperamentStatusChanged(*p_temperament);
     }
   }
 }
