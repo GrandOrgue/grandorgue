@@ -292,10 +292,10 @@ set(go_libdir ${wxWidgets_LIBRARY_DIRS} ${RT_LIBDIR} ${PORTAUDIO_LIBDIR} ${FFTW_
 target_include_directories(golib PUBLIC ${YAML_CPP_INCLUDE_DIRS})
 target_link_libraries(golib GrandOrgueImages GrandOrgueCore ${go_libs})
 if (GO_USE_MTS_ESP)
-  # the MTS-ESP client loads the MTS-ESP library at run time. PUBLIC because
-  # the tests use the macro as well
+  # the MTS-ESP client loads the MTS-ESP library at run time. The macro is
+  # PUBLIC because the tests use it as well, the client header is for golib only
   target_compile_definitions(golib PUBLIC GO_USE_MTS_ESP)
-  target_include_directories(golib PUBLIC ${MTSESP_INCLUDE_DIRS})
+  target_include_directories(golib PRIVATE ${MTSESP_INCLUDE_DIRS})
   target_link_libraries(golib ${CMAKE_DL_LIBS})
 endif()
 link_directories(${go_libdir})
