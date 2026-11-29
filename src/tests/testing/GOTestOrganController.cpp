@@ -35,6 +35,9 @@
 #include "GOBuffer.h"
 #include "GOOrgan.h"
 #include "GOOrganController.h"
+#if defined(GO_USE_MTS_ESP)
+#include "GOTestMtsEspSource.h"
+#endif // GO_USE_MTS_ESP
 #include "GOTestScope.h"
 
 // Smallest ODF that survives LoadOrganCoreData() to completion: one
@@ -233,10 +236,14 @@ void GOTestOrganController::TestTemperamentFollower() {
 
   retunings.fill(0);
 
-  const GOTemperamentMtsEsp live(
-    [&retunings](unsigned noteNumber) { return retunings[noteNumber]; },
-    [&hasMaster] { return hasMaster; },
-    [] { return wxString(wxT("Meantone")); });
+  auto oSource = std::make_unique<GOTestMtsEspSource>();
+
+  oSource->f_GetRetuning
+    = [&retunings](unsigned noteNumber) { return retunings[noteNumber]; };
+  oSource->f_HasMaster = [&hasMaster] { return hasMaster; };
+  oSource->f_GetScaleName = [] { return wxString(wxT("Meantone")); };
+
+  const GOTemperamentMtsEsp live(std::move(oSource));
   const wxString &label = controller->GetTemperamentLabel()->GetContent();
   const GOTemperament fixed(wxT("Fixed"));
   GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
