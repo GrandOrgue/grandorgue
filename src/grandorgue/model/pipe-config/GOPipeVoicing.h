@@ -111,6 +111,14 @@ private:
     const GOPipeConfig &pipeConfig, ChangedSettingSelector selector);
 
   /**
+   * Clamps a value of a setting to its allowed range
+   * @param selector the setting
+   * @param value the value to clamp
+   * @return the value clamped to the allowed range of the setting
+   */
+  static float clampSettingValue(ChangedSettingSelector selector, float value);
+
+  /**
    * Applies the value of one pipe setting, clamped to the allowed range. Does
    * nothing if the setting already has this value, so that an unchanged
    * setting neither notifies the sound nor marks the organ modified

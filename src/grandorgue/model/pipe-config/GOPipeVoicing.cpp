@@ -61,33 +61,48 @@ float GOPipeVoicing::takeSettingValue(
   return value;
 }
 
+float GOPipeVoicing::clampSettingValue(
+  ChangedSettingSelector selector, float value) {
+  float minValue = 0.0f;
+  float maxValue = 0.0f;
+
+  switch (selector) {
+  case SETTING_GAIN:
+    minValue = MIN_GAIN_DB;
+    maxValue = MAX_GAIN_DB;
+    break;
+  case SETTING_MANUAL_TUNING:
+  case SETTING_AUTO_TUNING_CORRECTION:
+    minValue = -MAX_TUNING_CENTS;
+    maxValue = MAX_TUNING_CENTS;
+    break;
+  case SETTING_TONE_BALANCE:
+    minValue = -MAX_TONE_BALANCE;
+    maxValue = MAX_TONE_BALANCE;
+    break;
+  }
+  return std::clamp(value, minValue, maxValue);
+}
+
 void GOPipeVoicing::applySettingValue(
   ChangedSettingSelector selector, float value, GOPipeConfig &ioPipeConfig) {
+  const float clampedValue = clampSettingValue(selector, value);
+
   switch (selector) {
-  case SETTING_GAIN: {
-    const float gain = std::clamp(value, MIN_GAIN_DB, MAX_GAIN_DB);
-
-    if (gain != ioPipeConfig.GetGain())
-      ioPipeConfig.SetGain(gain);
+  case SETTING_GAIN:
+    if (clampedValue != ioPipeConfig.GetGain())
+      ioPipeConfig.SetGain(clampedValue);
     break;
-  }
-  case SETTING_MANUAL_TUNING: {
-    const float cents = std::clamp(value, -MAX_TUNING_CENTS, MAX_TUNING_CENTS);
-
-    if (cents != ioPipeConfig.GetManualTuning())
-      ioPipeConfig.SetManualTuning(cents);
+  case SETTING_MANUAL_TUNING:
+    if (clampedValue != ioPipeConfig.GetManualTuning())
+      ioPipeConfig.SetManualTuning(clampedValue);
     break;
-  }
-  case SETTING_AUTO_TUNING_CORRECTION: {
-    const float cents = std::clamp(value, -MAX_TUNING_CENTS, MAX_TUNING_CENTS);
-
-    if (cents != ioPipeConfig.GetAutoTuningCorrection())
-      ioPipeConfig.SetAutoTuningCorrection(cents);
+  case SETTING_AUTO_TUNING_CORRECTION:
+    if (clampedValue != ioPipeConfig.GetAutoTuningCorrection())
+      ioPipeConfig.SetAutoTuningCorrection(clampedValue);
     break;
-  }
   case SETTING_TONE_BALANCE: {
-    const int8_t toneBalance = (int8_t)std::lround(
-      std::clamp(value, -MAX_TONE_BALANCE, MAX_TONE_BALANCE));
+    const int8_t toneBalance = (int8_t)std::lround(clampedValue);
 
     if (toneBalance != ioPipeConfig.GetToneBalanceValue())
       ioPipeConfig.SetToneBalanceValue(toneBalance);
@@ -211,18 +226,24 @@ void GOPipeVoicing::ApplySettingRampToMidiNotes(
   assert(firstMidiNote <= lastMidiNote);
 
   const float noteSpan = (float)(lastMidiNote - firstMidiNote);
-  const float valueSpan = lastValue - firstValue;
   const auto pipeRefIndicesByMidiNoteSubmap = std::ranges::subrange(
     m_VoicedPipeRefIndicesByMidiNote.lower_bound(firstMidiNote),
     m_VoicedPipeRefIndicesByMidiNote.upper_bound(lastMidiNote));
 
+  // The ramp goes between its endpoints clamped to the allowed range
+  const float clampedFirstValue = clampSettingValue(selector, firstValue);
+  const float valueSpan
+    = clampSettingValue(selector, lastValue) - clampedFirstValue;
+
   // Only the voiced notes from firstMidiNote to lastMidiNote, both inclusive
   for (const auto &[midiNote, pipeRefIndices] :
        pipeRefIndicesByMidiNoteSubmap) {
-    // A single-note range has no span, its only note takes firstValue
+    const float noteOffset = (float)(midiNote - firstMidiNote);
+
+    // A single-note range has no span, its only note takes clampedFirstValue
     const float newValue = noteSpan > 0.0f
-      ? firstValue + valueSpan * (float)(midiNote - firstMidiNote) / noteSpan
-      : firstValue;
+      ? clampedFirstValue + valueSpan * noteOffset / noteSpan
+      : clampedFirstValue;
 
     ApplySettingValueToMidiNote(midiNote, selector, newValue);
   }

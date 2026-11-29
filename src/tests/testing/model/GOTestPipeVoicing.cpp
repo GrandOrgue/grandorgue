@@ -387,6 +387,23 @@ void GOTestPipeVoicing::TestValuesAreClamped() {
     tree.mp_pipes[1]->GetPipeConfig().GetGain()
       == GOSoundConversions::MIN_GAIN_DB,
     "Gain should stop at the minimum");
+
+  // Note 38 has no voiced pipes, but the ramp ends there
+  voicing.ApplySettingRampToMidiNotes(
+    36,
+    38,
+    GOPipeVoicing::SETTING_MANUAL_TUNING,
+    2.0f * GOPipeConfig::MAX_TUNING_CENTS,
+    -GOPipeConfig::MAX_TUNING_CENTS);
+
+  this->GOAssert(
+    voicing.TakeSettingValueFromMidiNote(
+      36, GOPipeVoicing::SETTING_MANUAL_TUNING)
+        == GOPipeConfig::MAX_TUNING_CENTS
+      && voicing.TakeSettingValueFromMidiNote(
+           37, GOPipeVoicing::SETTING_MANUAL_TUNING)
+        == 0.0f,
+    "The ramp should go between its endpoints clamped to the range");
 }
 
 void GOTestPipeVoicing::TestVoicingWorksOnTopOfUpperLevels() {
