@@ -409,9 +409,9 @@ float GOSoundingPipe::GetAutoTuningPitchOffset() const {
     const GOPipeConfigNode *pWindchestNode
       = m_Rank->GetPipeConfig().GetParent();
 
-    if (pWindchestNode)
-      correction -= pWindchestNode->GetEffectivePitchCorrection()
-        + pWindchestNode->GetEffectiveAutoTuningCorection();
+    assert(pWindchestNode);
+    correction -= pWindchestNode->GetEffectivePitchCorrection()
+      + pWindchestNode->GetEffectiveAutoTuningCorection();
   }
   return pitchAdjustment + correction;
 }
