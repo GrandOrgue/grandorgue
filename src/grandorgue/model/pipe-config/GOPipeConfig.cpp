@@ -10,6 +10,8 @@
 #include "config/GOConfigWriter.h"
 #include "sound/dsp-kernels/GOSoundConversions.h"
 #include <algorithm>
+#include <wx/intl.h>
+#include <wx/log.h>
 
 GOPipeConfig::GOPipeConfig(
   GOPipeConfigListener &listener, GOPipeUpdateCallback *callback)
@@ -77,6 +79,20 @@ void GOPipeConfig::LoadFromCmb(
     m_PitchTuning);
 
   // m_PitchTuning must be read before calling GOPipeConfig::ReadTuning
+  const float legacyManualTuning = legacyTuning - m_PitchTuning;
+
+  // The manual tuning converted from the legacy one may be beyond the range
+  const float defaultManualTuning
+    = std::clamp(legacyManualTuning, -MAX_TUNING_CENTS, MAX_TUNING_CENTS);
+
+  if (defaultManualTuning != legacyManualTuning)
+    wxLogWarning(
+      _("Out of range manual tuning converted from section '%s' entry '%s': "
+        "%f. Assumed %f."),
+      group,
+      prefix + WX_TUNING,
+      legacyManualTuning,
+      defaultManualTuning);
   m_ManualTuning = cfg.ReadFloat(
     CMBSetting,
     group,
@@ -84,7 +100,7 @@ void GOPipeConfig::LoadFromCmb(
     -MAX_TUNING_CENTS,
     MAX_TUNING_CENTS,
     false,
-    legacyTuning - m_PitchTuning);
+    defaultManualTuning);
   m_AutoTuningCorrection = cfg.ReadFloat(
     CMBSetting,
     group,
