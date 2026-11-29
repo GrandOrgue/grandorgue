@@ -38,8 +38,10 @@ private:
   GOTimer &r_timer;
   GOTemperamentFollowerListener &r_listener;
   const GOTemperament *p_temperament = nullptr;
-  // the last read offsets of the first GetNLiveNotes() notes
+  // the last reported offsets of the first GetNLiveNotes() notes
   std::vector<float> m_offsets;
+  // the buffer of the latest reading, kept to avoid an allocation per tick
+  std::vector<float> m_readOffsets;
   wxString m_status;
 
   /**
@@ -55,7 +57,8 @@ public:
   GOTemperamentFollower(
     GOTimer &timer, GOTemperamentFollowerListener &listener);
   /**
-   * Asserts that nothing is followed any more
+   * Stops following. The timer must be still alive if a temperament is
+   * followed
    */
   ~GOTemperamentFollower();
 
