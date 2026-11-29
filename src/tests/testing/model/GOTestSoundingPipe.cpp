@@ -54,6 +54,10 @@ void GOTestSoundingPipe::TestTemperamentByNoteNumber() {
 
   const GOTemperamentMtsEsp temperament(std::move(oSource));
   GORank rank(*this->controller);
+
+  // the parent of a rank is its windchest node, here the organ
+  rank.GetPipeConfig().SetParent(&this->controller->GetRootPipeConfigNode());
+
   GOSoundingPipe pipe61(this->controller, &rank, 1, 61, 8, 100, 100, true);
   GOSoundingPipe pipe73(this->controller, &rank, 1, 73, 8, 100, 100, true);
   GOSoundingPipe pipeFixed(this->controller, &rank, 1, 73, 8, 100, 100, false);
@@ -63,14 +67,14 @@ void GOTestSoundingPipe::TestTemperamentByNoteNumber() {
        {(GOPipe *)&pipe61, (GOPipe *)&pipe73, (GOPipe *)&pipeFixed})
     pPipe->SetTemperament(temperament);
   this->GOAssert(
-    std::abs(pipe61.GetTemperamentOffset() - 61) < 1e-3,
+    std::abs(pipe61.m_TemperamentOffset - 61) < 1e-3,
     "The pipe of note 61 should get the offset of note 61");
   this->GOAssert(
-    std::abs(pipe73.GetTemperamentOffset() - 73) < 1e-3,
+    std::abs(pipe73.m_TemperamentOffset - 73) < 1e-3,
     "The pipe of note 73 should get the offset of note 73, not of its pitch "
     "class");
   this->GOAssert(
-    pipeFixed.GetTemperamentOffset() == 0,
+    pipeFixed.m_TemperamentOffset == 0,
     "A pipe that is not retuned should get no temperament offset");
 }
 
@@ -96,7 +100,7 @@ void GOTestSoundingPipe::TestAbsolutePitchTemperament() {
 
   GOPipe &asPipe = pipe;
   const auto fGetCents
-    = [&pipe]() { return 1200 * std::log2(pipe.GetTuning()); };
+    = [&pipe]() { return 1200 * std::log2(pipe.m_SoundProvider.GetTuning()); };
 
   asPipe.SetTemperament(equal);
   this->GOAssert(
