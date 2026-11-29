@@ -17,6 +17,9 @@
 #include "temperaments/GOTemperamentMtsEsp.h"
 #endif // GO_USE_MTS_ESP
 
+#if defined(GO_USE_MTS_ESP)
+#include "GOTestMtsEspSource.h"
+#endif // GO_USE_MTS_ESP
 #include "GOTestScope.h"
 
 const std::string GOTestTemperament::TEST_NAME = "GOTestTemperament";
@@ -45,7 +48,7 @@ void GOTestTemperament::TestOriginalHasNoOffset() {
         noteNumber));
 }
 
-void GOTestTemperament::TestCentOffsetsRepeatEveryOctave() {
+void GOTestTemperament::TestNotLiveOffsetsRepeatEveryOctave() {
   GOTemperamentList temperaments;
 
   temperaments.InitTemperaments();
@@ -110,7 +113,7 @@ void GOTestTemperament::TestCentOffsetsByPitchClass() {
 }
 
 #if defined(GO_USE_MTS_ESP)
-void GOTestTemperament::TestMtsEspIsListed() {
+void GOTestTemperament::TestMtsEspIsListedAndLive() {
   GOTemperamentList temperaments;
 
   temperaments.InitTemperaments();
@@ -128,8 +131,12 @@ void GOTestTemperament::TestMtsEspIsListed() {
 
 void GOTestTemperament::TestMtsEspOffsetsByNoteNumber() {
   // a fake master: every note is retuned by its note number in cents
-  const GOTemperamentMtsEsp temperament(
-    [](unsigned noteNumber) { return noteNumber / 100.0; });
+  auto oSource = std::make_unique<GOTestMtsEspSource>();
+
+  oSource->f_GetRetuning
+    = [](unsigned noteNumber) { return noteNumber / 100.0; };
+
+  const GOTemperamentMtsEsp temperament(std::move(oSource));
 
   for (unsigned noteNumber = 0;
        noteNumber <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER;
@@ -169,10 +176,12 @@ void GOTestTemperament::TestMtsEspOffsetsByNoteNumber() {
 void GOTestTemperament::TestMtsEspStatus() {
   bool hasMaster = false;
   wxString scaleName = wxT("Meantone");
-  const GOTemperamentMtsEsp temperament(
-    [](unsigned) { return 0.0; },
-    [&hasMaster] { return hasMaster; },
-    [&scaleName] { return scaleName; });
+  auto oSource = std::make_unique<GOTestMtsEspSource>();
+
+  oSource->f_HasMaster = [&hasMaster] { return hasMaster; };
+  oSource->f_GetScaleName = [&scaleName] { return scaleName; };
+
+  const GOTemperamentMtsEsp temperament(std::move(oSource));
 
   GOAssert(
     GOTemperament(wxT("Fixed")).GetStatus().IsEmpty(),
@@ -220,10 +229,10 @@ void GOTestTemperament::TestMtsEspShortenLongWords() {
 
 void GOTestTemperament::run() {
   GO_RUN_TEST(TestOriginalHasNoOffset())
-  GO_RUN_TEST(TestCentOffsetsRepeatEveryOctave())
+  GO_RUN_TEST(TestNotLiveOffsetsRepeatEveryOctave())
   GO_RUN_TEST(TestCentOffsetsByPitchClass())
 #if defined(GO_USE_MTS_ESP)
-  GO_RUN_TEST(TestMtsEspIsListed())
+  GO_RUN_TEST(TestMtsEspIsListedAndLive())
   GO_RUN_TEST(TestMtsEspOffsetsByNoteNumber())
   GO_RUN_TEST(TestMtsEspStatus())
   GO_RUN_TEST(TestMtsEspShortenLongWords())

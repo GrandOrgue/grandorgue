@@ -16,6 +16,9 @@
 #include "temperaments/GOTemperamentMtsEsp.h"
 #endif // GO_USE_MTS_ESP
 
+#if defined(GO_USE_MTS_ESP)
+#include "GOTestMtsEspSource.h"
+#endif // GO_USE_MTS_ESP
 #include "GOTestScope.h"
 
 GOTestSoundingPipe::~GOTestSoundingPipe() {}
@@ -44,8 +47,12 @@ void GOTestSoundingPipe::TestAudioGroup() {
 #if defined(GO_USE_MTS_ESP)
 void GOTestSoundingPipe::TestTemperamentByNoteNumber() {
   // a fake master: every note is retuned by its note number in cents
-  const GOTemperamentMtsEsp temperament(
-    [](unsigned noteNumber) { return noteNumber / 100.0; });
+  auto oSource = std::make_unique<GOTestMtsEspSource>();
+
+  oSource->f_GetRetuning
+    = [](unsigned noteNumber) { return noteNumber / 100.0; };
+
+  const GOTemperamentMtsEsp temperament(std::move(oSource));
   GORank rank(*this->controller);
   GOSoundingPipe pipe61(this->controller, &rank, 1, 61, 8, 100, 100, true);
   GOSoundingPipe pipe73(this->controller, &rank, 1, 73, 8, 100, 100, true);
@@ -69,7 +76,7 @@ void GOTestSoundingPipe::TestTemperamentByNoteNumber() {
 
 void GOTestSoundingPipe::TestAbsolutePitchTemperament() {
   // a fake master in the equal temperament
-  const GOTemperamentMtsEsp master([](unsigned noteNumber) { return 0.0; });
+  const GOTemperamentMtsEsp master(std::make_unique<GOTestMtsEspSource>());
   const GOTemperamentCent equal(
     wxT("Equal"), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
   GOPipeConfigNode &organNode = this->controller->GetRootPipeConfigNode();
