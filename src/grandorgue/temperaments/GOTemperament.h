@@ -64,9 +64,13 @@ public:
   bool IsTemperamentOriginalBased() const {
     return m_IsTemperamentOriginalBased;
   }
-  // Returns the offset in cents of a pipe with the MIDI note number
-  // noteNumber. If m_IsTemperamentOriginalBased it is the deviation from the
-  // original temperament else the deviation from the equal temperament
+  /**
+   * Returns the offset of a pipe. If m_IsTemperamentOriginalBased it is the
+   * deviation from the original temperament else the deviation from the equal
+   * temperament
+   * @param noteNumber the MIDI note number of the pipe
+   * @return the offset in cents
+   */
   virtual float GetOffset(unsigned noteNumber) const;
 };
 
