@@ -38,10 +38,19 @@ private:
   GOTimer &r_timer;
   GOTemperamentFollowerListener &r_listener;
   const GOTemperament *p_temperament = nullptr;
-  // the last reported offsets of the first GetNLiveNotes() notes
+  /**
+   * The last reported offsets of the first GetNLiveNotes() notes of the
+   * followed temperament
+   */
   std::vector<float> m_offsets;
-  // the buffer of the latest reading, kept to avoid an allocation per tick
-  std::vector<float> m_readOffsets;
+  /**
+   * The buffer of the latest reading, kept to avoid an allocation per tick. It
+   * is swapped with m_offsets when the reading differs
+   */
+  std::vector<float> m_ReadOffsets;
+  /**
+   * The last reported status of the followed temperament
+   */
   wxString m_status;
 
   /**
