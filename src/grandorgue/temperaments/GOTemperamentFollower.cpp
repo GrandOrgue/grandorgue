@@ -45,9 +45,9 @@ void GOTemperamentFollower::Stop() {
 
 void GOTemperamentFollower::HandleTimer() {
   if (p_temperament) {
-    ReadOffsets(m_readOffsets);
-    if (m_readOffsets != m_offsets) {
-      m_offsets.swap(m_readOffsets);
+    ReadOffsets(m_ReadOffsets);
+    if (m_ReadOffsets != m_offsets) {
+      m_offsets.swap(m_ReadOffsets);
       r_listener.OnTemperamentOffsetsChanged(*p_temperament);
     }
 
