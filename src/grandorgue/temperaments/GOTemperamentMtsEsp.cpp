@@ -6,37 +6,64 @@
 
 #include "GOTemperamentMtsEsp.h"
 
+#include <memory>
+#include <utility>
+
 #include <libMTSClient.h>
 #include <wx/arrstr.h>
 #include <wx/intl.h>
 
-GOTemperamentMtsEsp::GOTemperamentMtsEsp()
-  : GOTemperamentMtsEsp(
-    [this](unsigned noteNumber) {
-      // channel -1: the master's tuning for all channels
-      return MTS_RetuningInSemitones(
-        EnsureClientRegistered(), (char)noteNumber, -1);
-    },
-    [this] { return MTS_HasMaster(EnsureClientRegistered()); },
-    [this] {
-      return wxString::FromUTF8(MTS_GetScaleName(EnsureClientRegistered()));
-    }) {}
+namespace {
+/**
+ * The source reading the MTS-ESP master of this process through the MTS-ESP
+ * library. It owns the MTS-ESP client, registered on the first reading
+ */
+class GOMtsEspClientSource : public GOTemperamentMtsEsp::Source {
+private:
+  using ClientPtr = std::unique_ptr<MTSClient, void (*)(MTSClient *)>;
 
-GOTemperamentMtsEsp::GOTemperamentMtsEsp(
-  GetRetuningFunction fGetRetuning,
-  HasMasterFunction fHasMaster,
-  GetScaleNameFunction fGetScaleName)
-  : GOTemperament(wxTRANSLATE("MTS-ESP"), wxEmptyString, false),
-    f_GetRetuning(fGetRetuning),
-    f_HasMaster(fHasMaster),
-    f_GetScaleName(fGetScaleName),
-    o_client(nullptr, MTS_DeregisterClient) {}
+  ClientPtr o_client;
 
-MTSClient *GOTemperamentMtsEsp::EnsureClientRegistered() {
+  /**
+   * Returns the client, registering it first if it is not registered yet
+   */
+  MTSClient *EnsureClientRegistered();
+
+public:
+  GOMtsEspClientSource() : o_client(nullptr, MTS_DeregisterClient) {}
+
+  double GetRetuning(unsigned noteNumber) override;
+  bool HasMaster() override;
+  wxString GetScaleName() override;
+};
+
+MTSClient *GOMtsEspClientSource::EnsureClientRegistered() {
   if (!o_client)
     o_client.reset(MTS_RegisterClient());
   return o_client.get();
 }
+
+double GOMtsEspClientSource::GetRetuning(unsigned noteNumber) {
+  // channel -1: the master's tuning for all channels
+  return MTS_RetuningInSemitones(
+    EnsureClientRegistered(), (char)noteNumber, -1);
+}
+
+bool GOMtsEspClientSource::HasMaster() {
+  return MTS_HasMaster(EnsureClientRegistered());
+}
+
+wxString GOMtsEspClientSource::GetScaleName() {
+  return wxString::FromUTF8(MTS_GetScaleName(EnsureClientRegistered()));
+}
+} // namespace
+
+GOTemperamentMtsEsp::GOTemperamentMtsEsp()
+  : GOTemperamentMtsEsp(std::make_unique<GOMtsEspClientSource>()) {}
+
+GOTemperamentMtsEsp::GOTemperamentMtsEsp(std::unique_ptr<Source> oSource)
+  : GOTemperament(wxTRANSLATE("MTS-ESP"), wxEmptyString, false),
+    o_source(std::move(oSource)) {}
 
 unsigned GOTemperamentMtsEsp::foldNoteNumber(unsigned noteNumber) {
   // 116-127 is the highest octave of the MTS-ESP note range
@@ -57,7 +84,7 @@ wxString GOTemperamentMtsEsp::shortenLongWords(const wxString &name) {
 }
 
 float GOTemperamentMtsEsp::GetOffset(unsigned noteNumber) const {
-  return 100 * f_GetRetuning(foldNoteNumber(noteNumber));
+  return 100 * o_source->GetRetuning(foldNoteNumber(noteNumber));
 }
 
 wxString GOTemperamentMtsEsp::GetStatus() const {
@@ -65,8 +92,8 @@ wxString GOTemperamentMtsEsp::GetStatus() const {
 
   // the scale name is read only from a connected master: without one the
   // client gives the name of its own local table
-  if (f_HasMaster()) {
-    const wxString scaleName = f_GetScaleName();
+  if (o_source->HasMaster()) {
+    const wxString scaleName = o_source->GetScaleName();
 
     status = scaleName.IsEmpty() ? _("connected") : shortenLongWords(scaleName);
   }
