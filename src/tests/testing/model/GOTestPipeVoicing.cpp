@@ -17,6 +17,7 @@
 #include "model/pipe-config/GOPipeConfigTreeNode.h"
 #include "model/pipe-config/GOPipeUpdateCallback.h"
 #include "model/pipe-config/GOPipeVoicing.h"
+#include "sound/dsp-kernels/GOSoundConversions.h"
 
 #include "GOOrganController.h"
 #include "GOTestScope.h"
@@ -78,7 +79,9 @@ public:
           pRank, controller, &m_callback, nullptr, 36 + noteI);
 
         oPipe->Init(
-          cfg, wxString::Format(wxT("Pipe%u"), rankI * 2 + noteI), wxT(""));
+          cfg,
+          wxString::Format(wxT("Pipe%u"), rankI * 2 + noteI),
+          wxEmptyString);
         mp_pipes.push_back(oPipe.get());
         mo_pipes.push_back(std::move(oPipe));
       }
@@ -188,7 +191,7 @@ void GOTestPipeVoicing::TestUnchangedValuesAreNotApplied() {
     GOPipeVoicing::SETTING_AUTO_TUNING_CORRECTION,
     config.GetAutoTuningCorrection());
   voicing.ApplySettingValueToAllPipes(
-    GOPipeVoicing::SETTING_TONE_BALANCE, config.GetToneBalanceValue());
+    GOPipeVoicing::SETTING_TONE_BALANCE, (float)config.GetToneBalanceValue());
 
   this->GOAssert(
     tree.m_callback.m_NAmplitudeUpdates == nAmplitudeBefore
@@ -369,16 +372,21 @@ void GOTestPipeVoicing::TestValuesAreClamped() {
   const GOPipeConfig &config = tree.mp_pipes[0]->GetPipeConfig();
 
   this->GOAssert(
-    config.GetToneBalanceValue() == 100, "Tone balance should stop at 100");
-  this->GOAssert(config.GetGain() == 40.0f, "Gain should stop at 40 dB");
+    config.GetToneBalanceValue() == GOPipeConfig::MAX_TONE_BALANCE,
+    "Tone balance should stop at the maximum");
   this->GOAssert(
-    config.GetManualTuning() == 1800.0f, "Tuning should stop at 1800 cent");
+    config.GetGain() == GOSoundConversions::MAX_GAIN_DB,
+    "Gain should stop at the maximum");
   this->GOAssert(
-    config.GetAutoTuningCorrection() == -1800.0f,
-    "Auto-tuning correction should stop at -1800 cent");
+    config.GetManualTuning() == GOPipeConfig::MAX_TUNING_CENTS,
+    "Tuning should stop at the maximum");
   this->GOAssert(
-    tree.mp_pipes[1]->GetPipeConfig().GetGain() == -120.0f,
-    "Gain should stop at -120 dB");
+    config.GetAutoTuningCorrection() == -GOPipeConfig::MAX_TUNING_CENTS,
+    "Auto-tuning correction should stop at the minimum");
+  this->GOAssert(
+    tree.mp_pipes[1]->GetPipeConfig().GetGain()
+      == GOSoundConversions::MIN_GAIN_DB,
+    "Gain should stop at the minimum");
 }
 
 void GOTestPipeVoicing::TestVoicingWorksOnTopOfUpperLevels() {
