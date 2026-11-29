@@ -256,6 +256,9 @@ void GOTestOrganController::TestTemperamentFollower() {
 
   // a rank with one retuned pipe of note 61, owned by the organ
   auto oRank = std::make_unique<GORank>(*controller);
+
+  // the parent of a rank is its windchest node, here the organ
+  oRank->GetPipeConfig().SetParent(&controller->GetRootPipeConfigNode());
   GOSoundingPipe *pPipe
     = new GOSoundingPipe(controller, oRank.get(), 1, 61, 8, 100, 100, true);
 
@@ -278,7 +281,7 @@ void GOTestOrganController::TestTemperamentFollower() {
   retunings[61] = 0.25;
   follower.HandleTimer();
   GOAssert(
-    std::abs(pPipe->GetTemperamentOffset() - 25) < 1e-3,
+    std::abs(pPipe->m_TemperamentOffset - 25) < 1e-3,
     "A changed tuning should be re-applied to the pipes of the organ");
 
   // a master connecting is shown by the next tick
