@@ -7,15 +7,15 @@
 #ifndef GOTEMPERAMENTMTSESP_H
 #define GOTEMPERAMENTMTSESP_H
 
-#include <functional>
 #include <memory>
 
 #include "GOTemperament.h"
 
-struct MTSClient;
-
 /**
- * A temperament that follows an MTS-ESP tuning master (ODDSound MTS-ESP).
+ * A temperament that follows an MTS-ESP tuning master: a separate program or
+ * plugin (ODDSound MTS-ESP), e.g. a tuning plugin in a DAW, that publishes the
+ * tuning of all MIDI notes to every MTS-ESP client in the system, GrandOrgue
+ * being one of them.
  *
  * The offset of a pipe is the master's retuning of the pipe's MIDI note number
  * from the equal temperament. Without a master it is 0 for every note, so the
@@ -23,10 +23,11 @@ struct MTSClient;
  * whenever the master changes its tuning, so the temperament is live. Its
  * status tells whether a master is connected and the name of its scale.
  *
- * The temperament reading the master owns the MTS-ESP client: it registers it
- * when it first reads a tuning and deregisters it when it is destroyed, while
- * the MTS-ESP library is still loaded (deregistering at process exit crashes
- * on Windows, where the library is already detached by then).
+ * The temperament reads the master through a Source. The source of the
+ * MTS-ESP library owns the MTS-ESP client: it registers it when it first reads
+ * a tuning and deregisters it when it is destroyed, while the MTS-ESP library
+ * is still loaded (deregistering at process exit crashes on Windows, where the
+ * library is already detached by then).
  *
  * The offsets are read on the main thread only (temperament selection, MIDI
  * events and the organ timer all run there), so the first reading registers
@@ -35,25 +36,37 @@ struct MTSClient;
 class GOTemperamentMtsEsp : public GOTemperament {
 public:
   /**
-   * Returns the retuning in semitones of a MIDI note number 0-127 from the
-   * equal temperament
-   */
-  using GetRetuningFunction = std::function<double(unsigned noteNumber)>;
-
-  /**
-   * Returns whether a master is connected
-   */
-  using HasMasterFunction = std::function<bool()>;
-
-  /**
-   * Returns the name of the master's scale, empty if it has none
-   */
-  using GetScaleNameFunction = std::function<wxString()>;
-
-  /**
-   * The highest MIDI note number an MTS-ESP master gives a tuning for
+   * The highest MIDI note number an MTS-ESP master gives a tuning for: the
+   * MTS-ESP client takes a 7-bit MIDI note number. The tuning of a higher note
+   * number is read from a lower one, see foldNoteNumber()
    */
   static constexpr unsigned MAX_NOTE_NUMBER = 127;
+
+  /**
+   * Where the temperament reads the master from. The methods are not const
+   * because the source of the MTS-ESP library registers its client when it
+   * first reads
+   */
+  class Source {
+  public:
+    virtual ~Source() {}
+
+    /**
+     * Returns the retuning in semitones of a MIDI note number
+     * 0-MAX_NOTE_NUMBER from the equal temperament
+     */
+    virtual double GetRetuning(unsigned noteNumber) = 0;
+
+    /**
+     * Returns whether a master is connected
+     */
+    virtual bool HasMaster() = 0;
+
+    /**
+     * Returns the name of the master's scale, empty if it has none
+     */
+    virtual wxString GetScaleName() = 0;
+  };
 
   /**
    * The longest word of the master's scale name shown in the status: the
@@ -62,20 +75,7 @@ public:
   static constexpr unsigned MAX_WORD_LENGTH = 18;
 
 private:
-  using ClientPtr = std::unique_ptr<MTSClient, void (*)(MTSClient *)>;
-
-  GetRetuningFunction f_GetRetuning;
-  HasMasterFunction f_HasMaster;
-  GetScaleNameFunction f_GetScaleName;
-  // registered on the first reading of the master (GetOffset and GetStatus
-  // are const, the readings go through the functions above); empty with a
-  // given source
-  ClientPtr o_client;
-
-  /**
-   * Returns the client, registering it first if it is not registered yet
-   */
-  MTSClient *EnsureClientRegistered();
+  std::unique_ptr<Source> o_source;
 
 public:
   /**
@@ -84,17 +84,9 @@ public:
   GOTemperamentMtsEsp();
 
   /**
-   * Creates the temperament reading the given source (for tests). By default
-   * the source has no master
+   * Creates the temperament reading the given source (for tests)
    */
-  explicit GOTemperamentMtsEsp(
-    GetRetuningFunction fGetRetuning,
-    HasMasterFunction fHasMaster = [] { return false; },
-    GetScaleNameFunction fGetScaleName = [] { return wxString(); });
-
-  // the reading of the master refers to this object, so it is never copied
-  GOTemperamentMtsEsp(const GOTemperamentMtsEsp &) = delete;
-  GOTemperamentMtsEsp &operator=(const GOTemperamentMtsEsp &) = delete;
+  explicit GOTemperamentMtsEsp(std::unique_ptr<Source> oSource);
 
   /**
    * Returns the master's retuning of the note in cents. A note number above
@@ -111,7 +103,8 @@ public:
   unsigned GetNLiveNotes() const override { return MAX_NOTE_NUMBER + 1; }
 
   /**
-   * The organ follows the master's pitch, not its own organ-wide pitch
+   * The organ sounds at the pitch the master gives, so the organ-wide and
+   * windchest pitch corrections do not apply
    */
   bool IsAbsolutePitch() const override { return true; }
 
