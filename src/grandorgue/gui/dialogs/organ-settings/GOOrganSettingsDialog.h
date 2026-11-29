@@ -8,6 +8,8 @@
 #ifndef GOORGANSETTINSDIALOG_H
 #define GOORGANSETTINSDIALOG_H
 
+#include <functional>
+
 #include <wx/event.h>
 
 #include "gui/document-base/GODocumentView.h"
@@ -35,7 +37,10 @@ private:
 
 public:
   GOOrganSettingsDialog(
-    GOOrganModel &organModel, GODocumentBase *doc, wxWindow *parent);
+    GOOrganModel &organModel,
+    GODocumentBase *doc,
+    wxWindow *parent,
+    const std::function<bool()> &fSaveSettings);
 
 private:
   void ButtonStatesChanged() override;

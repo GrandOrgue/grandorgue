@@ -173,6 +173,17 @@ public:
     unsigned midiNote, ChangedSettingSelector selector) const;
 
   /**
+   * Takes the effective tone balance of the voiced pipes with the midi note:
+   * the own tone balance of a pipe or, if it is 0, the one inherited from its
+   * rank, windchest or the organ
+   * @param midiNote the midi note number, one of GetVoicedMidiNotes()
+   * @return the value if all voiced pipes with the note have the same one,
+   *   empty otherwise
+   */
+  std::optional<int> TakeEffectiveToneBalanceFromMidiNote(
+    unsigned midiNote) const;
+
+  /**
    * Applies the value of a setting to every voiced pipe with the midi note
    * @param midiNote the midi note number, one of GetVoicedMidiNotes()
    * @param selector the setting to apply
