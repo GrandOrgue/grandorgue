@@ -102,6 +102,17 @@ private:
   static PipeSettings takePipeSettings(const GOPipeConfig &pipeConfig);
 
   /**
+   * Takes one value of every voiced pipe with the midi note and compares them
+   * @param midiNote the midi note number, one of GetVoicedMidiNotes()
+   * @param fTakePipeValue takes the value from the config node of a pipe
+   * @return the value if all voiced pipes with the note have the same one,
+   *   empty otherwise
+   */
+  template <typename T, typename F>
+  std::optional<T> takeCommonValueFromMidiNote(
+    unsigned midiNote, F fTakePipeValue) const;
+
+  /**
    * Takes the value of one pipe setting
    * @param pipeConfig the config of a pipe
    * @param selector the setting to take
@@ -173,6 +184,17 @@ public:
     unsigned midiNote, ChangedSettingSelector selector) const;
 
   /**
+   * Takes the effective tone balance of the voiced pipes with the midi note:
+   * the own tone balance of a pipe or, if it is 0, the one inherited from its
+   * rank, windchest or the organ
+   * @param midiNote the midi note number, one of GetVoicedMidiNotes()
+   * @return the value if all voiced pipes with the note have the same one,
+   *   empty otherwise
+   */
+  std::optional<int> TakeEffectiveToneBalanceFromMidiNote(
+    unsigned midiNote) const;
+
+  /**
    * Applies the value of a setting to every voiced pipe with the midi note
    * @param midiNote the midi note number, one of GetVoicedMidiNotes()
    * @param selector the setting to apply
@@ -207,6 +229,37 @@ public:
     ChangedSettingSelector selector,
     float firstValue,
     float lastValue);
+
+  /**
+   * Adds the same delta to a setting of all voiced pipes. Every pipe keeps its
+   * own offset from the other pipes
+   * @param selector the setting to change
+   * @param delta the value to add. The new value of a pipe is clamped to the
+   *   allowed range
+   */
+  void ApplySettingDeltaToAllPipes(
+    ChangedSettingSelector selector, float delta);
+
+  /**
+   * Adds a delta growing linearly from firstDelta at firstMidiNote to
+   * lastDelta at lastMidiNote to a setting of the voiced pipes with the notes
+   * in this range, both ends inclusive. The notes without voiced pipes are
+   * skipped. Every pipe keeps its own offset from the other pipes
+   * @param firstMidiNote the first midi note number of the range
+   * @param lastMidiNote the last midi note number of the range,
+   *   >= firstMidiNote
+   * @param selector the setting to change
+   * @param firstDelta the value to add at firstMidiNote
+   * @param lastDelta the value to add at lastMidiNote. The notes of a
+   *   single-note range get firstDelta + lastDelta. The new value of a pipe is
+   *   clamped to the allowed range
+   */
+  void ApplySettingDeltaRampToMidiNotes(
+    unsigned firstMidiNote,
+    unsigned lastMidiNote,
+    ChangedSettingSelector selector,
+    float firstDelta,
+    float lastDelta);
 
   /**
    * Reverts the settings of the voiced pipes to the ones saved at

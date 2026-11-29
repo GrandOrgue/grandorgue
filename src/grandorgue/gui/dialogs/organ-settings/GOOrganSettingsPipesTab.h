@@ -16,6 +16,7 @@
 
 #include "GOOrganSettingsTab.h"
 
+class wxButton;
 class wxCheckBox;
 class wxChoice;
 class wxComboBox;
@@ -37,10 +38,12 @@ private:
   GOOrganModel &r_OrganModel;
   GOConfig &r_config;
   GOPipeConfigNode &r_RootNode;
+  GOOrganSettingsDialogBase &r_Dialog;
 
   wxTreeCtrl *m_Tree;
   wxStaticText *m_MemoryDisplay;
   wxStaticText *m_BitDisplay;
+  wxButton *p_VoicingButton;
   wxTextCtrl *m_Amplitude;
   wxSpinButton *m_AmplitudeSpin;
   wxTextCtrl *m_Gain;
@@ -103,6 +106,8 @@ private:
     wxTreeItemId item,
     std::vector<std::pair<TreeItemData *, wxString>> &outAssignments);
 
+  /** Opens the voicing window for the selected tree items */
+  void OnVoicingClicked(wxCommandEvent &e);
   void OnTreeChanging(wxTreeEvent &e);
   void OnTreeChanged(wxTreeEvent &e);
   void OnTreeUpdated(wxCommandEvent &e) { Load(false); }

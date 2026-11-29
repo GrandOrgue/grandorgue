@@ -10,6 +10,7 @@
 #include <cmath>
 #include <set>
 
+#include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/choicdlg.h>
 #include <wx/choice.h>
@@ -27,6 +28,7 @@
 #include "sound/dsp-kernels/GOSoundConversions.h"
 
 #include "GOEvent.h"
+#include "GOOrganSettingsDialogBase.h"
 #include "GOSampleStatistic.h"
 
 static constexpr unsigned RELEASE_LENGTH_MAX = 3000;
@@ -69,7 +71,8 @@ enum {
   ID_EVENT_CHANNELS,
   ID_EVENT_LOOP_LOAD,
   ID_EVENT_ATTACK_LOAD,
-  ID_EVENT_RELEASE_LOAD
+  ID_EVENT_RELEASE_LOAD,
+  ID_EVENT_VOICING
 };
 
 DEFINE_LOCAL_EVENT_TYPE(wxEVT_TREE_UPDATED)
@@ -114,6 +117,7 @@ EVT_CHOICE(ID_EVENT_CHANNELS, GOOrganSettingsPipesTab::OnChannelsChanged)
 EVT_CHOICE(ID_EVENT_LOOP_LOAD, GOOrganSettingsPipesTab::OnLoopLoadChanged)
 EVT_CHOICE(ID_EVENT_ATTACK_LOAD, GOOrganSettingsPipesTab::OnAttackLoadChanged)
 EVT_CHOICE(ID_EVENT_RELEASE_LOAD, GOOrganSettingsPipesTab::OnReleaseLoadChanged)
+EVT_BUTTON(ID_EVENT_VOICING, GOOrganSettingsPipesTab::OnVoicingClicked)
 END_EVENT_TABLE()
 
 GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
@@ -122,6 +126,7 @@ GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
     r_OrganModel(organModel),
     r_config(organModel.GetConfig()),
     r_RootNode(organModel.GetRootPipeConfigNode()),
+    r_Dialog(*pDlg),
     p_LastTreeItemData(nullptr),
     m_LoadChangeCnt(0) {
   wxGridBagSizer *const mainSizer = new wxGridBagSizer(5, 5);
@@ -132,8 +137,16 @@ GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
     wxDefaultPosition,
     wxDefaultSize,
     wxTR_HAS_BUTTONS | wxTR_MULTIPLE);
+  // The button is under the tree because it acts on the tree selection.
+  // The column absorbs its height, so the dialog is not made taller by it
+  wxBoxSizer *const treeSizer = new wxBoxSizer(wxVERTICAL);
+
+  p_VoicingButton
+    = new wxButton(this, ID_EVENT_VOICING, _("Voicing for selected..."));
+  treeSizer->Add(m_Tree, 1, wxEXPAND);
+  treeSizer->Add(p_VoicingButton, 0, wxEXPAND | wxTOP, 5);
   mainSizer->Add(
-    m_Tree,
+    treeSizer,
     wxGBPosition(0, 0),
     wxGBSpan(4, 1),
     wxEXPAND | wxTOP | wxLEFT | wxBOTTOM,
@@ -778,6 +791,33 @@ void GOOrganSettingsPipesTab::CollectAudioGroupAssignments(
   while (child.IsOk()) {
     CollectAudioGroupAssignments(audio_group, pos, child, outAssignments);
     child = m_Tree->GetNextChild(item, it);
+  }
+}
+
+void GOOrganSettingsPipesTab::OnVoicingClicked(wxCommandEvent &e) {
+  // Otherwise the voicing would be done on top of the unapplied values, and a
+  // later Apply would overwrite it
+  if (!CheckForUnapplied()) {
+    wxArrayTreeItemIds selectedItems;
+    std::vector<GOPipeConfigNode *> mpNodes;
+
+    m_Tree->GetSelections(selectedItems);
+    for (unsigned nItems = selectedItems.size(), itemI = 0; itemI < nItems;
+         itemI++) {
+      const TreeItemData *pData
+        = (const TreeItemData *)m_Tree->GetItemData(selectedItems[itemI]);
+
+      if (pData)
+        mpNodes.push_back(&pData->r_node);
+    }
+    if (mpNodes.empty())
+      wxMessageBox(
+        _("Select a rank, a windchest or the organ in the tree first"),
+        _("Voicing"),
+        wxOK | wxICON_INFORMATION,
+        this);
+    else
+      r_Dialog.ShowVoicingDialog(mpNodes);
   }
 }
 

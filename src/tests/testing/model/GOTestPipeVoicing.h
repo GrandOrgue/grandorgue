@@ -31,12 +31,20 @@ private:
   /* ApplySettingValueToAllPipes and ApplySettingRampToMidiNotes */
   void TestAllAndRamp();
 
+  /* ApplySettingDeltaToAllPipes and ApplySettingDeltaRampToMidiNotes keep the
+   * offsets between the pipes */
+  void TestDeltas();
+
   /* Values out of the range are clamped */
   void TestValuesAreClamped();
 
   /* A pipe value is added to the values set on the upper levels, which stay
    * untouched */
   void TestVoicingWorksOnTopOfUpperLevels();
+
+  /* The effective tone balance of a note includes the inherited one and is
+   * empty if the pipes of the note differ */
+  void TestEffectiveToneBalanceFromMidiNote();
 
   /* A pipe reachable from several voiced subtrees is voiced once */
   void TestPipeIsVoicedOnce();

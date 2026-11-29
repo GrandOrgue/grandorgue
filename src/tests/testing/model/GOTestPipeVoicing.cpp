@@ -103,8 +103,10 @@ void GOTestPipeVoicing::run() {
   GO_RUN_TEST(TestValueIsEmptyWhenPipesDiffer())
   GO_RUN_TEST(TestRevertRestoresSavedSettings())
   GO_RUN_TEST(TestAllAndRamp())
+  GO_RUN_TEST(TestDeltas())
   GO_RUN_TEST(TestValuesAreClamped())
   GO_RUN_TEST(TestVoicingWorksOnTopOfUpperLevels())
+  GO_RUN_TEST(TestEffectiveToneBalanceFromMidiNote())
   GO_RUN_TEST(TestPipeIsVoicedOnce())
 }
 
@@ -355,6 +357,60 @@ void GOTestPipeVoicing::TestAllAndRamp() {
     "the others");
 }
 
+void GOTestPipeVoicing::TestDeltas() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  voicing.SetVoicedNodes({tree.o_rank1.get(), tree.o_rank2.get()});
+  // rank1 pipes: 36 -> 1, 37 -> 2; rank2 pipes: 36 -> 3, 37 -> 5
+  tree.mp_pipes[0]->GetPipeConfig().SetGain(1.0f);
+  tree.mp_pipes[1]->GetPipeConfig().SetGain(2.0f);
+  tree.mp_pipes[2]->GetPipeConfig().SetGain(3.0f);
+  tree.mp_pipes[3]->GetPipeConfig().SetGain(5.0f);
+
+  voicing.ApplySettingDeltaToAllPipes(GOPipeVoicing::SETTING_GAIN, 2.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain() == 3.0f
+      && tree.mp_pipes[1]->GetPipeConfig().GetGain() == 4.0f
+      && tree.mp_pipes[2]->GetPipeConfig().GetGain() == 5.0f
+      && tree.mp_pipes[3]->GetPipeConfig().GetGain() == 7.0f,
+    "The delta should be added to every pipe keeping the differences");
+
+  voicing.ApplySettingDeltaRampToMidiNotes(
+    36, 37, GOPipeVoicing::SETTING_GAIN, 0.0f, 4.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain() == 3.0f
+      && tree.mp_pipes[1]->GetPipeConfig().GetGain() == 8.0f
+      && tree.mp_pipes[2]->GetPipeConfig().GetGain() == 5.0f
+      && tree.mp_pipes[3]->GetPipeConfig().GetGain() == 11.0f,
+    "A delta ramp should tilt the pipes keeping the differences of a note");
+
+  voicing.ApplySettingDeltaRampToMidiNotes(
+    36, 37, GOPipeVoicing::SETTING_GAIN, 1.0f, 1.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain() == 4.0f
+      && tree.mp_pipes[3]->GetPipeConfig().GetGain() == 12.0f,
+    "Equal deltas should translate the range");
+
+  voicing.ApplySettingDeltaRampToMidiNotes(
+    37, 37, GOPipeVoicing::SETTING_GAIN, 1.0f, 2.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain() == 4.0f
+      && tree.mp_pipes[1]->GetPipeConfig().GetGain() == 12.0f,
+    "A single-note range should get the sum of both deltas");
+
+  voicing.ApplySettingDeltaToAllPipes(GOPipeVoicing::SETTING_GAIN, 1000.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain()
+      == GOSoundConversions::MAX_GAIN_DB,
+    "The result of a delta should be clamped");
+}
+
 void GOTestPipeVoicing::TestValuesAreClamped() {
   TestTree tree(*this->controller);
   GOPipeVoicing voicing;
@@ -463,6 +519,38 @@ void GOTestPipeVoicing::TestVoicingWorksOnTopOfUpperLevels() {
         < 1e-5f * levelBefore
       && tree.mp_pipes[1]->GetEffectiveToneBalanceValue() == 20,
     "Revert should bring back the values inherited from the upper levels");
+}
+
+void GOTestPipeVoicing::TestEffectiveToneBalanceFromMidiNote() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  tree.o_rank1->GetPipeConfig().SetToneBalanceValue(20);
+  tree.o_rank2->GetPipeConfig().SetToneBalanceValue(20);
+  voicing.SetVoicedNodes({tree.o_rank1.get(), tree.o_rank2.get()});
+
+  this->GOAssert(
+    voicing.TakeSettingValueFromMidiNote(
+      36, GOPipeVoicing::SETTING_TONE_BALANCE)
+        == 0.0f
+      && voicing.TakeEffectiveToneBalanceFromMidiNote(36) == 20,
+    "A pipe that inherits the tone balance should have the inherited effective "
+    "one");
+
+  voicing.ApplySettingValueToMidiNote(
+    36, GOPipeVoicing::SETTING_TONE_BALANCE, -5.0f);
+
+  this->GOAssert(
+    voicing.TakeEffectiveToneBalanceFromMidiNote(36) == -5
+      && voicing.TakeEffectiveToneBalanceFromMidiNote(37) == 20,
+    "The own tone balance of the pipes should replace the inherited one");
+
+  tree.o_rank2->GetPipeConfig().SetToneBalanceValue(10);
+
+  this->GOAssert(
+    !voicing.TakeEffectiveToneBalanceFromMidiNote(37).has_value(),
+    "The effective tone balance should be empty if the pipes of the note "
+    "inherit different values");
 }
 
 void GOTestPipeVoicing::TestPipeIsVoicedOnce() {

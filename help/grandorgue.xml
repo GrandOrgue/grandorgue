@@ -5622,7 +5622,7 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
     <para>This dialog allows to customize settings for the currently loaded sample set.</para>
     <para>Initial values come  from the current preset number or imported settings file or from the organ definition file if the settings file does not exist.</para>
     <para>Modified settings are saved in the current preset number. They also can be exported to a settings file.</para>
-    <sect1>
+    <sect1 id="organsettings_pipes">
       <title>Pipes</title>
       <indexterm><primary>Organ settings.Pipes</primary></indexterm>
       <figure>
@@ -5640,6 +5640,13 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
       </para>
       <para>When the tree is unfolded down to the pipe level, the dialog displays the MIDI number assigned to the sample file, along with the file's path.</para>
       <para>The right frames display controls which allow to fine set features at the rank or pipe level.</para>
+      <para>
+	The <emphasis role="bold">Voicing for selected...</emphasis> button under
+	the tree opens a <link linkend="organsettings_voicing">Voicing</link>
+	window, where the gain, the tuning and the tone balance of the pipes of
+	the selected elements can be changed note by note while the organ is
+	playing.
+      </para>
       <para>Settings can be modified at the organ, windchest, rank and individual pipe level.</para>
       <para>Some setting are cumulative from the organ level down to the pipe level: the effective setting value applied to the individual pipe is calculated from values at all levels.</para>
       <para>For the other (non cumulative) settings, the effective setting value is applied to the individual pipe using these precedence rules:</para>
@@ -5984,6 +5991,17 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	  </listitem>
 	</varlistentry>
 	<varlistentry>
+	  <term>Voicing for selected...</term>
+	  <listitem>
+	    <simpara>
+	      This button is under the tree of the Pipes tab. It opens a
+	      <link linkend="organsettings_voicing">Voicing</link> window for the
+	      selected ranks, windchests or for the whole organ. It is refused
+	      while there are unapplied changes in the Pipes tab.
+	    </simpara>
+	  </listitem>
+	</varlistentry>
+	<varlistentry>
 	  <term>Distribute audio groups</term>
 	  <listitem>
 	    <simpara>
@@ -6084,18 +6102,202 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	  </listitem>
 	</varlistentry>
 	<varlistentry>
+	  <term>Save</term>
+	  <listitem>
+	    <simpara>
+	      This button writes the organ settings, including the values set in
+	      the <link linkend="organsettings_voicing">Voicing</link> windows,
+	      to the settings file of the organ. It is grayed out until the
+	      organ settings are modified.
+	    </simpara>
+	    <simpara>
+	      Changes that have not yet been applied are not saved. GrandOrgue
+	      asks the user to press either
+	      <emphasis role="bold">Apply</emphasis> or
+	      <emphasis role="bold">Discard</emphasis> button before.
+	    </simpara>
+	  </listitem>
+	</varlistentry>
+	<varlistentry>
 	  <term>Close</term>
 	  <listitem>
-	    <simpara>This button closes the Organ Settings window.</simpara>
+	    <simpara>
+	      This button closes the Organ Settings window together with all its
+	      Voicing windows.
+	    </simpara>
 	    <simpara>
 	      If some changes have not yet been applied then GrandOrgue rejects
 	      closing the window and asks the user to press either
 	      <emphasis role="bold">Apply</emphasis> or
 	      <emphasis role="bold">Discard</emphasis> button before.
 	    </simpara>
+	    <simpara>
+	      If the organ settings have been modified and not saved, then
+	      GrandOrgue asks whether to save them. The question is the same as
+	      when the organ is closed with the
+	      <emphasis role="bold">File</emphasis> menu.
+	    </simpara>
 	  </listitem>
 	</varlistentry>
       </variablelist>
+    </sect1>
+    <sect1 id="organsettings_voicing">
+      <title>Voicing</title>
+      <indexterm><primary>Voicing</primary></indexterm>
+      <figure>
+	<title>Voicing window</title>
+	<mediaobject>
+	  <imageobject>
+	    <imagedata scalefit="1" width="100%" fileref="images/organsettings_voicing.png"/>
+	  </imageobject>
+	</mediaobject>
+      </figure>
+      <para>
+	The <emphasis role="bold">Voicing</emphasis> button under the tree of the
+	<link linkend="organsettings_pipes">Pipes</link> tab opens a Voicing window for
+	the selected ranks, windchests or for the whole organ. It allows to
+	change the gain, the tuning and the tone balance of every pipe note by
+	note while the organ is playing: hold a key and move a slider to hear
+	the sound changing at once.
+      </para>
+      <para>
+	Several Voicing windows can be open at the same time, for example one for
+	a rank and one for the whole organ. Opening the same selection again
+	raises the existing window. A change made in one window is shown in the
+	others at once. Each window remembers its own size.
+      </para>
+      <sect2>
+	<title>Own and inherited settings</title>
+	<para>
+	  A Voicing window shows and changes the <emphasis>own</emphasis> settings
+	  of the pipes. They work on top of the values that are set on the rank,
+	  the windchest and the organ in the Pipes tab of the Organ settings:
+	  the gain and the tunings of a pipe are added to the inherited ones.
+	</para>
+	<para>
+	  A tone balance of 0 means that the pipe inherits it from its rank,
+	  windchest or the organ. In this case the window shows the inherited
+	  value in gray and marks it as <emphasis>inherited</emphasis>, until the
+	  pipe gets an own tone balance. If the pipes of a note inherit different
+	  values then the note shows no value.
+	</para>
+      </sect2>
+      <sect2>
+	<title>Setting</title>
+	<para>
+	  Chooses what the sliders change: <emphasis role="bold">Gain</emphasis>
+	  in dB, <emphasis role="bold">Manual tuning</emphasis> and
+	  <emphasis role="bold">Auto-tuning correction</emphasis> in cents, or
+	  <emphasis role="bold">Tone balance</emphasis>.
+	</para>
+      </sect2>
+      <sect2>
+	<title>Handles: All pipes and octave handles</title>
+	<para>
+	  The <emphasis role="bold">All pipes</emphasis> slider and the two
+	  vertical sliders next to every octave are <emphasis>handles</emphasis>.
+	  A handle is an offset that starts at 0. Moving a handle adds the change
+	  of the handle to the pipes, so the differences between the pipes and
+	  between the notes are kept. The handles do not follow the values of the
+	  notes: they show how far they have been moved.
+	</para>
+	<itemizedlist>
+	  <listitem>
+	    <simpara>
+	      <emphasis role="bold">All pipes</emphasis> adds the change to all
+	      pipes of the window, so it shifts the whole voicing up or down.
+	    </simpara>
+	  </listitem>
+	  <listitem>
+	    <simpara>
+	      The <emphasis role="bold">left handle</emphasis> of an octave adds
+	      the change to the notes of the octave: most to the first note and
+	      less and less to the next notes, nothing to the last one. The
+	      <emphasis role="bold">right handle</emphasis> does the same from
+	      the other end. So moving one handle tilts the octave around its
+	      opposite end.
+	    </simpara>
+	  </listitem>
+	</itemizedlist>
+	<para>
+	  <emphasis role="bold">Center handles</emphasis> returns the All pipes
+	  handle and all octave handles to 0 without changing any note, so the
+	  next move starts from 0. It does not restore the pipes: use
+	  <emphasis role="bold">Reset</emphasis> for it.
+	</para>
+      </sect2>
+      <sect2>
+	<title>Notes</title>
+	<para>
+	  Every voiced note has its own slider and spin control. They set the
+	  value of the note directly. The notes are grouped by octave, and the
+	  captions imitate the keys of a keyboard.
+	</para>
+	<para>
+	  The octaves are placed one under another by default. Right-click the
+	  area with the notes and choose <emphasis role="bold">Octaves side by
+	  side</emphasis> to place them side by side, which suits wide screens
+	  and windows with few octaves. The choice is kept together with the size
+	  of the window.
+	</para>
+      </sect2>
+      <sect2>
+	<title>Linking the handles</title>
+	<para>
+	  The check box under an octave handle links the handle with its
+	  neighbours. Moving a handle moves all handles that are connected to it
+	  by an unbroken run of ticked check boxes: the other handle of the same
+	  octave and the neighbouring handle of the adjacent octave (the octave
+	  that starts with the next MIDI note). The linked handles are moved by
+	  the same amount.
+	</para>
+	<itemizedlist>
+	  <listitem>
+	    <simpara>
+	      If both handles of an octave are ticked, the octave is shifted as
+	      a whole and the shape of its voicing is kept.
+	    </simpara>
+	  </listitem>
+	  <listitem>
+	    <simpara>
+	      If only one handle of an octave is reached, the octave is tilted
+	      and the change fades out towards its other end.
+	    </simpara>
+	  </listitem>
+	  <listitem>
+	    <simpara>
+	      An unticked handle moves alone.
+	    </simpara>
+	  </listitem>
+	</itemizedlist>
+	<para>
+	  So an octave or a whole register can be moved at once: tick the
+	  handles of the octaves, and move one of them. The check boxes are not
+	  saved, a new window starts with all handles unlinked.
+	</para>
+      </sect2>
+      <sect2>
+	<title>Reset and Close</title>
+	<para>
+	  <emphasis role="bold">Reset</emphasis> restores the values that the pipes
+	  had when this window was opened and returns the handles to 0. It is
+	  grayed out while no pipe differs from them. <emphasis role="bold">Close</emphasis> closes the window and
+	  keeps the changes.
+	</para>
+	<para>
+	  The changes are written to the settings file of the organ together with
+	  the other organ settings by the <emphasis role="bold">Save</emphasis>
+	  button of the <link linkend="organsettings">Organ settings</link> dialog.
+	  Until then they are lost when the organ is closed without saving.
+	</para>
+	<note>
+	  <simpara>
+	    If the pipe settings are changed by other means while a Voicing window
+	    is open, for example by MIDI, the window may show the old values until
+	    it is opened again.
+	  </simpara>
+	</note>
+      </sect2>
     </sect1>
   </chapter>
   <chapter>
