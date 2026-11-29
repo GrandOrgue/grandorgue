@@ -164,7 +164,8 @@ void GOOrganController::ClearObjects() {
 }
 
 void GOOrganController::ClearOrganCoreData() {
-  // the follower must not re-apply a temperament to the ranks freed below
+  // the follower must not re-apply a temperament to the ranks freed below, and
+  // must be stopped while m_timer is alive
   o_TemperamentFollower->Stop();
   if (m_IsOrganCoreDataLoaded) {
     // the element creators in the reverse order of loading
