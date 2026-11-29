@@ -18,6 +18,7 @@
 
 class GOMemoryPool;
 class GOOrganModel;
+class GOTestOrganController;
 class GOTestSoundingPipe;
 struct GOSoundSampler;
 
@@ -25,7 +26,9 @@ class GOSoundingPipe : public GOPipe,
                        private GOCacheObject,
                        private GOPipeUpdateCallback,
                        private GOPipeWindchestCallback {
-  // sets the corrections of the pipe's own level
+  // read the temperament offset and the tuning of the pipe, and set the
+  // corrections of the pipe's own level
+  friend class GOTestOrganController;
   friend class GOTestSoundingPipe;
 
 private:
@@ -158,10 +161,6 @@ public:
    *   PreparePlayback() in GOOrganController::StartOrgan().
    */
   unsigned GetEffectiveAudioGroupId() const;
-  /** The offset in cents the current temperament gives this pipe */
-  float GetTemperamentOffset() const { return m_TemperamentOffset; }
-  /** The current tuning factor of the pipe's sound (1 = as sampled) */
-  float GetTuning() const { return m_SoundProvider.GetTuning(); }
 };
 
 #endif
