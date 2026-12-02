@@ -24,8 +24,8 @@ private:
   /** The loop and the chunk lengths are those of the description. */
   void TestLoopLength();
 
-  /** A relative amplitude deviation becomes UNIT_AMP * (1 + deviation) units.
-   */
+  /** A relative amplitude deviation becomes
+   * GOSoundAmpModulation::UNIT_AMP * (1 + deviation) units. */
   void TestAmplitudeConversion();
 
   /** Values outside the range of uint16_t are clamped. */
@@ -39,12 +39,6 @@ private:
 
   /** Zero-length ramps are constant and keep their direction. */
   void TestZeroRamps();
-
-  /** GetAmplitudeAt() scales the deviation from 1.0 by the ramp factor. */
-  void TestGetAmplitudeAtDepth();
-
-  /** GetAmplitudeAt() reads a profile position by position. */
-  void TestGetAmplitudeAtPositions();
 
   /** A description with pitch builds the normalised rate curve. */
   void TestPitch();

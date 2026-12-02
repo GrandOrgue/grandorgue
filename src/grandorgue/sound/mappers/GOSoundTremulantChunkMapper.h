@@ -16,7 +16,8 @@
  * passes the chunk that the task publishes to the processor (issue #709).
  * Lives in sound/mappers/ (not sound/processing/) because it depends on
  * tasks/; the model is not touched at all - the task already took its values
- * from the tremulant. Instantiated as GOSoundTremulantVibratoMapper.
+ * from the tremulant. Instantiated as GOSoundTremulantVibratoMapper and
+ * GOSoundTremulantAmpMapper.
  *
  * Call order contract: EnsureParametersUpToDate() must be called after the
  * task's DoRun() of the same round and before the chain's Process() calls;
@@ -39,9 +40,7 @@
 template <class TProcessor, auto fmGetChunk, auto fmSetChunk>
 class GOSoundTremulantChunkMapper : public GOSoundProcessingPrmMapper {
 private:
-  /* The task whose chunk is passed on; must outlive this mapper (the engine
-   * destroys the windchest tasks, with their chains, before the tremulant
-   * tasks) */
+  // The task whose chunk is passed on; must outlive this mapper
   const GOSoundTremulantTask &r_task;
 
 public:

@@ -8,10 +8,13 @@
 #include "GOTestSoundTremulantTask.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 
 #include "model/GOTremulant.h"
+#include "sound/dsp-kernels/GOSoundAmpModulation.h"
 #include "sound/dsp-kernels/GOSoundLinearFaderCore.h"
+#include "sound/dsp-kernels/GOSoundResample.h"
 
 #include "../GOSoundTestSignals.h"
 #include "GOSoundTremulantTaskTestFixture.h"
@@ -31,16 +34,40 @@ static bool are_close(float a, float b) {
 }
 
 /**
- * @return the amplitude of the loop at the index scaled by the ramp factor
+ * @return the amplitude of the loop at the index scaled by the ramp factor:
+ *   1 + rampFactor * (the loop gain - 1)
  */
 static float amplitude_at(
   const GOSoundTremulantWaveForm &waveForm,
   unsigned loopIndex,
   float rampFactor) {
+  assert(waveForm.HasAmplitude());
+
   LoopPosition pos(waveForm.GetNLoopFrames());
 
   pos.Advance(loopIndex % waveForm.GetNLoopFrames());
-  return waveForm.GetAmplitudeAt(pos, rampFactor);
+
+  const float loopGain = (float)*waveForm.GetAmpUnits().GetChunk(pos)
+    / GOSoundAmpModulation::UNIT_AMP_F;
+
+  return 1.0f + rampFactor * (loopGain - 1.0f);
+}
+
+/**
+ * @return the gain of a frame of the amplitude chunk of a round; 1.0 without a
+ *   chunk (the amplitude is not modulated)
+ */
+static float chunk_gain(const uint16_t *pAmpChunk, unsigned frameI) {
+  return pAmpChunk ? (float)pAmpChunk[frameI] / GOSoundAmpModulation::UNIT_AMP_F
+                   : 1.0f;
+}
+
+/**
+ * @return the gain of the last frame of the current round of the task: what
+ *   the former GetAmplitude() gave
+ */
+static float last_gain(const GOSoundTremulantTask &task) {
+  return chunk_gain(task.GetAmpChunk(), N_FRAMES - 1);
 }
 
 /**
@@ -59,15 +86,17 @@ void GOTestSoundTremulantTask::TestWaveTremulant() {
 
   GOAssert(!waveTask.BuildWaveForm(), "a Wave tremulant must have no form");
   GOAssert(!waveTask.o_RampRates, "a Wave tremulant must need no buffer");
+  GOAssert(!waveTask.o_RampAmp, "a Wave tremulant must need no buffer");
   GOSoundTremulantTaskTestFixture::RunRound(waveTask);
-  GOAssert(waveTask.GetAmplitude() == 1.0f, "a Wave tremulant gives 1.0");
+  GOAssert(!waveTask.GetAmpChunk(), "a Wave tremulant has no gains");
   GOAssert(
     !waveTask.GetPitchRateChunk().HasRates(), "a Wave tremulant has no pitch");
 
   GOSoundTremulantTaskTestFixture fixture;
 
   GOAssert(
-    fixture.task.o_RampRates.get(), "a Synth tremulant must have the buffer");
+    fixture.task.o_RampRates.get() && fixture.task.o_RampAmp.get(),
+    "a Synth tremulant must have the buffers");
 }
 
 void GOTestSoundTremulantTask::TestIdleState() {
@@ -76,7 +105,7 @@ void GOTestSoundTremulantTask::TestIdleState() {
   for (unsigned roundI = 0; roundI < 5; ++roundI) {
     fixture.RunRound();
     GOAssert(
-      fixture.task.GetAmplitude() == 1.0f, "an idle tremulant gives 1.0");
+      !fixture.task.GetAmpChunk(), "an idle tremulant must give no gains");
     GOAssert(
       fixture.task.m_position.GetIndex() == 0, "an idle cursor must stay");
   }
@@ -107,8 +136,7 @@ void GOTestSoundTremulantTask::TestRampUp() {
       pos = (pos + N_FRAMES) % N_LOOP;
     }
     fixture.RunRound();
-    GOAssert(
-      are_close(fixture.task.GetAmplitude(), expected), "wrong amplitude");
+    GOAssert(are_close(last_gain(fixture.task), expected), "wrong amplitude");
     GOAssert(fixture.task.m_position.GetIndex() == pos, "wrong cursor");
     GOAssert(fixture.task.m_RampFrameI == rampFrameI, "wrong ramp position");
   }
@@ -132,12 +160,12 @@ void GOTestSoundTremulantTask::TestRampDown() {
   GOAssert(fixture.task.m_position.GetIndex() != 0, "the ramp must go on");
   // 28 frames of the stop ramp end in the middle of the second round
   fixture.RunRound();
-  GOAssert(fixture.task.GetAmplitude() == 1.0f, "the stopped tremulant is 1");
+  GOAssert(last_gain(fixture.task) == 1.0f, "the stopped tremulant is 1");
   GOAssert(
     fixture.task.m_position.GetIndex() == 0,
     "the cursor must be reset at the end of the stop ramp");
   fixture.RunRound();
-  GOAssert(fixture.task.GetAmplitude() == 1.0f, "the idle tremulant is 1");
+  GOAssert(!fixture.task.GetAmpChunk(), "the idle tremulant gives no gains");
   GOAssert(fixture.task.m_position.GetIndex() == 0, "the cursor must stay");
 }
 
@@ -206,22 +234,22 @@ void GOTestSoundTremulantTask::TestInstantStartStop() {
   fixture.RunRound();
   GOAssert(
     are_close(
-      fixture.task.GetAmplitude(), amplitude_at(waveForm, N_FRAMES - 1, 1.0f)),
+      last_gain(fixture.task), amplitude_at(waveForm, N_FRAMES - 1, 1.0f)),
     "an instant start must give the full depth at once");
 
   fixture.SetEngaged(false);
   fixture.RunRound();
-  GOAssert(fixture.task.GetAmplitude() == 1.0f, "an instant stop must give 1");
+  GOAssert(!fixture.task.GetAmpChunk(), "an instant stop must give no gains");
   GOAssert(fixture.task.m_position.GetIndex() == 0, "the cursor must reset");
   fixture.RunRound();
-  GOAssert(fixture.task.GetAmplitude() == 1.0f, "the idle tremulant is 1");
+  GOAssert(!fixture.task.GetAmpChunk(), "the idle tremulant gives no gains");
 
   // The reversal of a zero-length ramp does not assert
   fixture.SetEngaged(true);
   fixture.RunRound();
   GOAssert(
     are_close(
-      fixture.task.GetAmplitude(), amplitude_at(waveForm, N_FRAMES - 1, 1.0f)),
+      last_gain(fixture.task), amplitude_at(waveForm, N_FRAMES - 1, 1.0f)),
     "an instant restart must give the full depth at once");
 }
 
@@ -253,15 +281,14 @@ void GOTestSoundTremulantTask::TestEnsureDone() {
   fixture.task.EnsureDone();
 
   const unsigned posAfterFirst = fixture.task.m_position.GetIndex();
-  const float amplitude = fixture.task.GetAmplitude();
+  const uint16_t *pChunk = fixture.task.GetAmpChunk();
 
   GOAssert(posAfterFirst != 0, "the first EnsureDone() must run the task");
   fixture.task.EnsureDone();
   GOAssert(
     fixture.task.m_position.GetIndex() == posAfterFirst,
     "the second EnsureDone() must not run the task");
-  GOAssert(
-    fixture.task.GetAmplitude() == amplitude, "the amplitude must not change");
+  GOAssert(fixture.task.GetAmpChunk() == pChunk, "the chunk must not change");
 }
 
 void GOTestSoundTremulantTask::TestSwapWaveForm() {
@@ -276,7 +303,11 @@ void GOTestSoundTremulantTask::TestSwapWaveForm() {
   auto oLonger = GOSoundTremulantTaskTestFixture::MakeWaveForm(
     2 * N_LOOP, TASK_TEST_AMP_DEPTH, 0.0f, 2 * TASK_TEST_N_START, 0);
 
+  GOAssert(fixture.task.p_AmpChunk, "the ramp rounds must give gains");
   fixture.task.SwapWaveForm(oLonger);
+  GOAssert(
+    !fixture.task.p_AmpChunk && !fixture.task.m_PitchChunk.HasRates(),
+    "a swap must reset the chunks that pointed into the old form");
   GOAssert(oLonger.get() == pOld, "the old wave form must come back");
   GOAssert(
     fixture.task.m_position.GetNLoopFrames() == 2 * N_LOOP,
@@ -295,7 +326,7 @@ void GOTestSoundTremulantTask::TestSwapWaveForm() {
   fixture.task.SwapWaveForm(oInstant);
   GOAssert(fixture.task.m_RampFrameI == 0, "a swap onto instant ramps");
   fixture.RunRound();
-  GOAssert(fixture.task.GetAmplitude() != 1.0f, "the full depth was expected");
+  GOAssert(last_gain(fixture.task) != 1.0f, "the full depth was expected");
 
   // From no wave form to a wave form: the task is idle
   GOSoundTremulantTask bareTask(
@@ -353,7 +384,7 @@ void GOTestSoundTremulantTask::TestSwapOntoInstantStopDuringFallingRamp() {
   fixture.RunRound();
   cleanFixture.RunRound();
   GOAssert(
-    fixture.task.GetAmplitude() == cleanFixture.task.GetAmplitude(),
+    last_gain(fixture.task) == last_gain(cleanFixture.task),
     "the engagement must start from the loop start");
 }
 
@@ -366,7 +397,7 @@ void GOTestSoundTremulantTask::TestNoNaN() {
       fixture.SetEngaged((roundN / 25) % 2 == 0);
       fixture.RunRound();
 
-      const float amplitude = fixture.task.GetAmplitude();
+      const float amplitude = last_gain(fixture.task);
       const auto &chunk = fixture.task.GetPitchRateChunk();
 
       GOAssert(
@@ -396,12 +427,15 @@ void GOTestSoundTremulantTask::TestBuildWaveForm() {
 void GOTestSoundTremulantTask::TestStableBuffers() {
   GOSoundTremulantTaskTestFixture fixture(TASK_TEST_PITCH_DEVIATION);
   const uint16_t *pRampRates = fixture.task.o_RampRates.get();
+  const uint16_t *pRampAmp = fixture.task.o_RampAmp.get();
 
   fixture.SetEngaged(true);
   fixture.RunRound();
   GOAssert(
     fixture.task.m_PitchChunk.pRateUnits == pRampRates,
     "a ramp must use the task buffer");
+  GOAssert(
+    fixture.task.p_AmpChunk == pRampAmp, "a ramp must use the task buffer");
   for (unsigned roundI = 0; roundI < 3; ++roundI)
     fixture.RunRound();
 
@@ -413,11 +447,15 @@ void GOTestSoundTremulantTask::TestStableBuffers() {
     fixture.task.m_PitchChunk.pRateUnits
       == waveForm.GetPitchRateCurve().GetChunk(pos),
     "the full depth must point into the curve");
+  GOAssert(
+    fixture.task.p_AmpChunk == waveForm.GetAmpUnits().GetChunk(pos),
+    "the full depth must point into the loop");
   fixture.InstallWaveForm(GOSoundTremulantTaskTestFixture::MakeWaveForm(
     N_LOOP, TASK_TEST_AMP_DEPTH, TASK_TEST_PITCH_DEVIATION, 10, 10));
   GOAssert(
-    fixture.task.o_RampRates.get() == pRampRates,
-    "the buffer must not be reallocated");
+    fixture.task.o_RampRates.get() == pRampRates
+      && fixture.task.o_RampAmp.get() == pRampAmp,
+    "the buffers must not be reallocated");
 }
 
 void GOTestSoundTremulantTask::TestNoAmplitude() {
@@ -439,11 +477,76 @@ void GOTestSoundTremulantTask::TestNoAmplitude() {
   for (unsigned roundI = 0; roundI < 6; ++roundI) {
     fixture.RunRound();
     GOAssert(
-      fixture.task.GetAmplitude() == 1.0f,
-      "no amplitude must give the gain 1.0 at any ramp depth");
+      !fixture.task.GetAmpChunk(),
+      "no amplitude must give no gains at any ramp depth");
   }
   GOAssert(
     fixture.task.GetPitchRateChunk().HasRates(), "the pitch must still work");
+}
+
+void GOTestSoundTremulantTask::TestAmpChunkPerFrame() {
+  GOSoundTremulantTaskTestFixture fixture;
+  const GOSoundTremulantWaveForm &waveForm = *fixture.task.o_WaveForm;
+  const auto &ramp = waveForm.GetRamp(true);
+  unsigned rampFrameI = 0;
+
+  fixture.SetEngaged(true);
+  for (unsigned roundI = 0; roundI < 6; ++roundI) {
+    const unsigned pos = fixture.task.m_position.GetIndex();
+    // A round that starts inside the ramp is all followed by the ramp
+    const bool isInRamp = rampFrameI < TASK_TEST_N_START;
+    const unsigned advanceBefore = advance_at(ramp, rampFrameI);
+
+    fixture.RunRound();
+
+    const uint16_t *pChunk = fixture.task.GetAmpChunk();
+
+    for (unsigned frameI = 0; frameI < N_FRAMES; ++frameI) {
+      // In the steady state the cursor moves one frame per frame at the full
+      // depth
+      const unsigned offset = isInRamp
+        ? advance_at(ramp, rampFrameI + frameI) - advanceBefore
+        : frameI;
+      const float depth = isInRamp ? ramp.GetGainAt(rampFrameI + frameI) : 1.0f;
+
+      GOAssert(
+        are_close(
+          chunk_gain(pChunk, frameI),
+          amplitude_at(waveForm, pos + offset, depth)),
+        "the gain of a frame must follow the loop at the cursor of that frame");
+    }
+    rampFrameI = std::min(rampFrameI + N_FRAMES, TASK_TEST_N_START);
+  }
+}
+
+void GOTestSoundTremulantTask::TestAmpAndPitchSameCursor() {
+  GOSoundTremulantTaskTestFixture fixture(TASK_TEST_PITCH_DEVIATION);
+  const float unitRate = GOSoundResample::UPSAMPLE_FACTOR;
+  const unsigned nRampRounds = TASK_TEST_N_START / N_FRAMES + 2;
+
+  fixture.SetEngaged(true);
+
+  // The start ramp is run through first: then both chunks point into their
+  // loops
+  for (unsigned roundI = 0; roundI < nRampRounds; ++roundI)
+    fixture.RunRound();
+
+  const uint16_t *pAmpChunk = fixture.task.GetAmpChunk();
+  const uint16_t *pRateChunk = fixture.task.GetPitchRateChunk().pRateUnits;
+
+  /* Both loops of the test form are a sine of the same phase, so after the
+   * division by their depths the chunks are the same shape: the amplitude and
+   * the pitch are read from one cursor */
+  for (unsigned frameI = 0; frameI < N_FRAMES; ++frameI) {
+    const float ampShape
+      = (chunk_gain(pAmpChunk, frameI) - 1.0f) / TASK_TEST_AMP_DEPTH;
+    const float pitchShape
+      = (pRateChunk[frameI] / unitRate - 1.0f) / TASK_TEST_PITCH_DEVIATION;
+
+    GOAssert(
+      std::fabs(ampShape - pitchShape) < 0.02f,
+      "the amplitude and the pitch must be read from one cursor");
+  }
 }
 
 void GOTestSoundTremulantTask::run() {
@@ -462,4 +565,6 @@ void GOTestSoundTremulantTask::run() {
   GO_RUN_TEST(TestBuildWaveForm())
   GO_RUN_TEST(TestStableBuffers())
   GO_RUN_TEST(TestNoAmplitude())
+  GO_RUN_TEST(TestAmpChunkPerFrame())
+  GO_RUN_TEST(TestAmpAndPitchSameCursor())
 }

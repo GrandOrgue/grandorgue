@@ -12,6 +12,7 @@
 
 #include "model/GOTremulant.h"
 #include "sound/buffer/GOSoundTypedBufferLoopMonoManaged.h"
+#include "sound/dsp-kernels/GOSoundAmpModulation.h"
 #include "sound/dsp-kernels/GOSoundLinearFaderCore.h"
 #include "sound/effects/GOSoundVibratoPitchRateCurve.h"
 
@@ -30,8 +31,8 @@ class GOSoundTremulantWaveForm {
 private:
   // the length of the loops in frames: one period
   const unsigned m_NLoopFrames;
-  // the amplitude multiplier per frame, in units: UNIT_AMP is the gain 1.0; not
-  // built without AM
+  // the amplitude multiplier per frame, in units:
+  // GOSoundAmpModulation::UNIT_AMP is the gain 1.0; not built without AM
   GOSoundTypedBufferLoopMonoManaged<uint16_t> m_AmpUnits;
   // the pitch rates per frame, in resampler units; not built without PM
   GOSoundVibratoPitchRateCurve m_PitchRateCurve;
@@ -40,11 +41,6 @@ private:
   const GOSoundLinearFaderCore::UnitRamp m_StopRamp;
 
 public:
-  /** The gain 1.0 in the units of the amplitude loop */
-  static constexpr unsigned UNIT_AMP = 16384;
-  /** UNIT_AMP as a float, for the conversions */
-  static constexpr float UNIT_AMP_F = UNIT_AMP;
-
   /**
    * Builds the wave form from the description. Allocates memory, so call it on
    * the control thread only.
@@ -70,27 +66,6 @@ public:
 
   /** @return true if the wave form modulates the amplitude */
   bool HasAmplitude() const { return m_AmpUnits.IsValid(); }
-
-  /**
-   * @param pos a position in this loop (the same loop length; GetChunk()
-   *   asserts it)
-   * @param rampFactor 0 .. 1: 0 gives 1.0, 1 gives the loop value
-   * @return the amplitude multiplier at a position, scaled to 1.0 by the ramp
-   *   factor; 1.0 if the wave form does not modulate the amplitude
-   */
-  inline float GetAmplitudeAt(
-    const GOSoundTypedBufferLoopBase::LoopPosition &pos,
-    float rampFactor) const {
-    float amplitude = 1.0f;
-
-    if (HasAmplitude()) {
-      const float loopValue
-        = (float)*m_AmpUnits.GetChunk(pos) / UNIT_AMP_F - 1.0f;
-
-      amplitude += rampFactor * loopValue;
-    }
-    return amplitude;
-  }
 
   /** @return true if the wave form modulates the pitch */
   bool HasPitch() const { return m_PitchRateCurve.IsValid(); }
