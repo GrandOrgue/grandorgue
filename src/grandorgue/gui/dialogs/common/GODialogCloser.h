@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2023 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -39,6 +39,17 @@ protected:
 public:
   GODialogCloser(wxDialog *pDlg);
 
+  /**
+   * Shows the dialog non-modally and raises it. If the dialog is already
+   * shown, only raises it: wxDialog::Show(true) would send wxInitDialogEvent
+   * again and so reload the dialog's data, discarding unapplied changes.
+   *
+   * A dialog that is shown modally (ShowModalAdvanced()) must not be shown
+   * with ShowAdvanced() while it is still modal.
+   * @param isAutoDestroyable if the dialog should be destroyed on hiding
+   * @return true if the dialog has been shown by this call, false if it was
+   *   already shown
+   */
   virtual bool ShowAdvanced(bool isAutoDestroyable = true);
 
   virtual int ShowModalAdvanced(bool isAutoDestroyable = false);
