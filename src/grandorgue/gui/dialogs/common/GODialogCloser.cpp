@@ -1,11 +1,13 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2024 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
 #include "GODialogCloser.h"
+
+#include <cassert>
 
 GODialogCloser::GODialogCloser(wxDialog *pDlg) : p_dialog(pDlg) {
   pDlg->Bind(wxEVT_CLOSE_WINDOW, &GODialogCloser::OnCloseWindow, this);
@@ -13,12 +15,13 @@ GODialogCloser::GODialogCloser(wxDialog *pDlg) : p_dialog(pDlg) {
 }
 
 bool GODialogCloser::ShowAdvanced(bool isAutoDestroyable) {
+  assert(!p_dialog->IsModal());
   m_AutoDestroyable = isAutoDestroyable;
 
-  bool res = p_dialog->Show(true);
+  const bool isShownNow = !p_dialog->IsShown() && p_dialog->Show(true);
 
   p_dialog->Raise();
-  return res;
+  return isShownNow;
 }
 
 int GODialogCloser::ShowModalAdvanced(bool isAutoDestroyable) {

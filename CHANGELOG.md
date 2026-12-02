@@ -1,3 +1,4 @@
+- Fixed the Organ settings dialog being reloaded, with its unapplied changes lost, when opened again while already open
 - Discontinued macOS Intel builds on GitHub because Homebrew 7.0.0 stopped routine Intel bottle builds https://brew.sh/2026/09/13/homebrew-7.0.0
 - Raised the minimum number of samples per audio buffer from 1 to 2 https://github.com/GrandOrgue/grandorgue/issues/709
 - Fixed a manual tuning beyond the range being loaded from a legacy combination file
