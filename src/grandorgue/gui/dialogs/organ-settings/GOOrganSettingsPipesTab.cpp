@@ -10,6 +10,7 @@
 #include <cmath>
 #include <set>
 
+#include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/choicdlg.h>
 #include <wx/choice.h>
@@ -28,6 +29,7 @@
 
 #include "GOEvent.h"
 #include "GOSampleStatistic.h"
+#include "GOVoicingDialog.h"
 
 static constexpr unsigned RELEASE_LENGTH_MAX = 3000;
 static constexpr unsigned RELEASE_LENGTH_STEP = 50;
@@ -69,7 +71,8 @@ enum {
   ID_EVENT_CHANNELS,
   ID_EVENT_LOOP_LOAD,
   ID_EVENT_ATTACK_LOAD,
-  ID_EVENT_RELEASE_LOAD
+  ID_EVENT_RELEASE_LOAD,
+  ID_EVENT_VOICING
 };
 
 DEFINE_LOCAL_EVENT_TYPE(wxEVT_TREE_UPDATED)
@@ -114,14 +117,18 @@ EVT_CHOICE(ID_EVENT_CHANNELS, GOOrganSettingsPipesTab::OnChannelsChanged)
 EVT_CHOICE(ID_EVENT_LOOP_LOAD, GOOrganSettingsPipesTab::OnLoopLoadChanged)
 EVT_CHOICE(ID_EVENT_ATTACK_LOAD, GOOrganSettingsPipesTab::OnAttackLoadChanged)
 EVT_CHOICE(ID_EVENT_RELEASE_LOAD, GOOrganSettingsPipesTab::OnReleaseLoadChanged)
+EVT_BUTTON(ID_EVENT_VOICING, GOOrganSettingsPipesTab::OnVoicingClicked)
 END_EVENT_TABLE()
 
 GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
-  GOOrganModel &organModel, GOOrganSettingsDialogBase *pDlg)
+  GOOrganModel &organModel,
+  GOOrganSettingsDialogBase *pDlg,
+  const std::function<bool()> &fSaveSettings)
   : GOOrganSettingsTab(pDlg, WX_TAB_CODE, WX_TAB_TITLE),
     r_OrganModel(organModel),
     r_config(organModel.GetConfig()),
     r_RootNode(organModel.GetRootPipeConfigNode()),
+    f_SaveSettings(fSaveSettings),
     p_LastTreeItemData(nullptr),
     m_LoadChangeCnt(0) {
   wxGridBagSizer *const mainSizer = new wxGridBagSizer(5, 5);
@@ -396,6 +403,15 @@ GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
   box1->Add(grid, 0, wxEXPAND | wxALL, 5);
   mainSizer->Add(
     box1, wxGBPosition(2, 1), wxDefaultSpan, wxEXPAND | wxRIGHT, 5);
+
+  m_VoicingButton
+    = new wxButton(this, ID_EVENT_VOICING, _("Voicing for selected..."));
+  mainSizer->Add(
+    m_VoicingButton,
+    wxGBPosition(3, 1),
+    wxDefaultSpan,
+    wxALIGN_TOP | wxRIGHT,
+    5);
 
   SetSizerAndFit(mainSizer);
 }
@@ -779,6 +795,30 @@ void GOOrganSettingsPipesTab::CollectAudioGroupAssignments(
     CollectAudioGroupAssignments(audio_group, pos, child, outAssignments);
     child = m_Tree->GetNextChild(item, it);
   }
+}
+
+void GOOrganSettingsPipesTab::OnVoicingClicked(wxCommandEvent &e) {
+  wxArrayTreeItemIds selectedItems;
+  std::vector<GOPipeConfigNode *> mpNodes;
+
+  m_Tree->GetSelections(selectedItems);
+  for (unsigned nItems = selectedItems.size(), itemI = 0; itemI < nItems;
+       itemI++) {
+    const TreeItemData *pData
+      = (const TreeItemData *)m_Tree->GetItemData(selectedItems[itemI]);
+
+    if (pData)
+      mpNodes.push_back(&pData->r_node);
+  }
+  if (mpNodes.empty())
+    wxMessageBox(
+      _("Select a rank, a windchest or the organ in the tree first"),
+      _("Voicing"),
+      wxOK | wxICON_INFORMATION,
+      this);
+  else
+    (new GOVoicingDialog(wxGetTopLevelParent(this), mpNodes, f_SaveSettings))
+      ->Show();
 }
 
 void GOOrganSettingsPipesTab::OnTreeChanging(wxTreeEvent &e) {

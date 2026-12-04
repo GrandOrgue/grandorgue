@@ -197,6 +197,35 @@ std::optional<float> GOPipeVoicing::TakeSettingValueFromMidiNote(
   return value;
 }
 
+std::optional<int> GOPipeVoicing::TakeEffectiveToneBalanceFromMidiNote(
+  unsigned midiNote) const {
+  const auto it = m_VoicedPipeRefIndicesByMidiNote.find(midiNote);
+  std::optional<int> value;
+
+  // The note must be one of GetVoicedMidiNotes() (see the cdoc)
+  assert(it != m_VoicedPipeRefIndicesByMidiNote.end());
+
+  // Guards against a broken contract in a release build
+  if (it != m_VoicedPipeRefIndicesByMidiNote.end()) {
+    // Never empty: SetVoicedNodes() adds a note together with its first pipe
+    const std::vector<unsigned> &pipeRefIndices = it->second;
+    const int firstValue = m_VoicedPipeRefs[pipeRefIndices.front()]
+                             .pipeNode.GetEffectiveToneBalanceValue();
+
+    // Compare the value of every pipe of the note with the first one
+    const bool isSameForAllPipes = std::ranges::all_of(
+      pipeRefIndices, [this, firstValue](unsigned pipeRefI) {
+        return m_VoicedPipeRefs[pipeRefI]
+                 .pipeNode.GetEffectiveToneBalanceValue()
+          == firstValue;
+      });
+
+    if (isSameForAllPipes)
+      value = firstValue;
+  }
+  return value;
+}
+
 void GOPipeVoicing::ApplySettingValueToMidiNote(
   unsigned midiNote, ChangedSettingSelector selector, float value) {
   const auto it = m_VoicedPipeRefIndicesByMidiNote.find(midiNote);

@@ -8,6 +8,7 @@
 #ifndef GOORGANSETTINGSPIPESTAB_H
 #define GOORGANSETTINGSPIPESTAB_H
 
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "GOOrganSettingsTab.h"
 
 class wxCheckBox;
+class wxButton;
 class wxChoice;
 class wxComboBox;
 class wxSpinButton;
@@ -37,10 +39,13 @@ private:
   GOOrganModel &r_OrganModel;
   GOConfig &r_config;
   GOPipeConfigNode &r_RootNode;
+  /** Writes the settings file; returns true on success */
+  std::function<bool()> f_SaveSettings;
 
   wxTreeCtrl *m_Tree;
   wxStaticText *m_MemoryDisplay;
   wxStaticText *m_BitDisplay;
+  wxButton *m_VoicingButton;
   wxTextCtrl *m_Amplitude;
   wxSpinButton *m_AmplitudeSpin;
   wxTextCtrl *m_Gain;
@@ -103,6 +108,8 @@ private:
     wxTreeItemId item,
     std::vector<std::pair<TreeItemData *, wxString>> &outAssignments);
 
+  /** Opens the voicing window for the selected tree items */
+  void OnVoicingClicked(wxCommandEvent &e);
   void OnTreeChanging(wxTreeEvent &e);
   void OnTreeChanged(wxTreeEvent &e);
   void OnTreeUpdated(wxCommandEvent &e) { Load(false); }
@@ -130,8 +137,15 @@ private:
   void OnReleaseLoadChanged(wxCommandEvent &e);
 
 public:
+  /**
+   * @param organModel the organ model
+   * @param pDlg the owning dialog
+   * @param fSaveSettings writes the settings file; used by the voicing window
+   */
   GOOrganSettingsPipesTab(
-    GOOrganModel &organModel, GOOrganSettingsDialogBase *pDlg);
+    GOOrganModel &organModel,
+    GOOrganSettingsDialogBase *pDlg,
+    const std::function<bool()> &fSaveSettings);
 
   void DistributeAudio() override;
   void ResetToDefault() override;
