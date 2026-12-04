@@ -1,11 +1,13 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2025 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
 #include "GOElementCreator.h"
+
+#include "midi/elements/GOMidiShortcutReceiver.h"
 
 #include "GOCallbackButtonControl.h"
 
@@ -24,6 +26,19 @@ void GOElementCreator::CreateButtons(
     if (m_buttons.size() <= buttonIndex)
       m_buttons.resize(buttonIndex + 1);
     m_buttons[buttonIndex] = pButton;
+  }
+}
+
+void GOElementCreator::ResetButtonShortcuts() {
+  for (unsigned n = m_buttons.size(), i = 0; i < n; i++) {
+    GOButtonControl *pButton = m_buttons[i];
+    GOMidiShortcutReceiver *pReceiver
+      = pButton ? pButton->GetMidiShortcutReceiver() : nullptr;
+
+    if (pReceiver) {
+      pReceiver->SetShortcut(0);
+      pReceiver->SetMinusKey(0);
+    }
   }
 }
 
