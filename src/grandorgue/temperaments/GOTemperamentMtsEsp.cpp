@@ -1,0 +1,101 @@
+/*
+ * Copyright 2026 GrandOrgue contributors (see AUTHORS)
+ * License GPL-2.0 or later
+ * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
+ */
+
+#include "GOTemperamentMtsEsp.h"
+
+#include <memory>
+#include <utility>
+
+#include <libMTSClient.h>
+#include <wx/arrstr.h>
+#include <wx/intl.h>
+
+namespace {
+/**
+ * The source reading the MTS-ESP master of this process through the MTS-ESP
+ * library. It owns the MTS-ESP client, registered on the first reading
+ */
+class GOMtsEspClientSource : public GOTemperamentMtsEsp::Source {
+private:
+  using ClientPtr = std::unique_ptr<MTSClient, void (*)(MTSClient *)>;
+
+  ClientPtr o_client;
+
+  /**
+   * Returns the client, registering it first if it is not registered yet
+   */
+  MTSClient *EnsureClientRegistered();
+
+public:
+  GOMtsEspClientSource() : o_client(nullptr, MTS_DeregisterClient) {}
+
+  double GetRetuning(unsigned noteNumber) override;
+  bool HasMaster() override;
+  wxString GetScaleName() override;
+};
+
+MTSClient *GOMtsEspClientSource::EnsureClientRegistered() {
+  if (!o_client)
+    o_client.reset(MTS_RegisterClient());
+  return o_client.get();
+}
+
+double GOMtsEspClientSource::GetRetuning(unsigned noteNumber) {
+  // channel -1: the master's tuning for all channels
+  return MTS_RetuningInSemitones(
+    EnsureClientRegistered(), (char)noteNumber, -1);
+}
+
+bool GOMtsEspClientSource::HasMaster() {
+  return MTS_HasMaster(EnsureClientRegistered());
+}
+
+wxString GOMtsEspClientSource::GetScaleName() {
+  return wxString::FromUTF8(MTS_GetScaleName(EnsureClientRegistered()));
+}
+} // namespace
+
+GOTemperamentMtsEsp::GOTemperamentMtsEsp()
+  : GOTemperamentMtsEsp(std::make_unique<GOMtsEspClientSource>()) {}
+
+GOTemperamentMtsEsp::GOTemperamentMtsEsp(std::unique_ptr<Source> oSource)
+  : GOTemperament(wxTRANSLATE("MTS-ESP"), wxEmptyString, false),
+    o_source(std::move(oSource)) {}
+
+unsigned GOTemperamentMtsEsp::foldNoteNumber(unsigned noteNumber) {
+  // 116-127 is the highest octave of the MTS-ESP note range
+  return noteNumber <= MAX_NOTE_NUMBER
+    ? noteNumber
+    : MAX_NOTE_NUMBER - 11 + (noteNumber - (MAX_NOTE_NUMBER - 11)) % 12;
+}
+
+wxString GOTemperamentMtsEsp::shortenLongWords(const wxString &name) {
+  const wxString ellipsis = wxT("...");
+  // '\0': no escape character, a backslash in the name stays as it is
+  wxArrayString words = wxSplit(name, ' ', '\0');
+
+  for (wxString &word : words)
+    if (word.length() > MAX_WORD_LENGTH)
+      word = word.Left(MAX_WORD_LENGTH - ellipsis.length()) + ellipsis;
+  return wxJoin(words, ' ', '\0');
+}
+
+float GOTemperamentMtsEsp::GetOffset(unsigned noteNumber) const {
+  return 100 * o_source->GetRetuning(foldNoteNumber(noteNumber));
+}
+
+wxString GOTemperamentMtsEsp::GetStatus() const {
+  wxString status = _("no master");
+
+  // the scale name is read only from a connected master: without one the
+  // client gives the name of its own local table
+  if (o_source->HasMaster()) {
+    const wxString scaleName = o_source->GetScaleName();
+
+    status = scaleName.IsEmpty() ? _("connected") : shortenLongWords(scaleName);
+  }
+  return status;
+}
