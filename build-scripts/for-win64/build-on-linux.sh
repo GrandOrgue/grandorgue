@@ -5,6 +5,7 @@
 # $3 - Go source Dir. If not set then relative to the script dir
 # $4 - pkg_suffix
 # $5 - release flag (ON/OFF, default: OFF)
+# Environment variable GO_CMAKE_EXTRA_PRMS - additional parameters for cmake
 
 set -e
 
@@ -53,7 +54,7 @@ CMAKE_WIN_PRMS="-DASIO_SDK_DIR=/usr/local/asio-sdk \
 
 CMAKE_APP_PRMS="-DGO_USE_JACK=ON $CMAKE_VERSION_PRMS $CMAKE_RELEASE_FLAG_PRM"
 
-cmake $CMAKE_MINGW_PRMS $CMAKE_WIN_PRMS $CMAKE_APP_PRMS . $SRC_DIR
+cmake $CMAKE_MINGW_PRMS $CMAKE_WIN_PRMS $CMAKE_APP_PRMS $GO_CMAKE_EXTRA_PRMS . $SRC_DIR
 make $PARALLEL_PRMS VERBOSE=1 package
 
 popd

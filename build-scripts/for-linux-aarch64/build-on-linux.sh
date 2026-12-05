@@ -5,6 +5,7 @@
 # $3 - Go source Dir. If not set then relative to the script dir
 # $4 - package suffix: empty or wx30
 # $5 - release flag (ON/OFF, default: OFF)
+# Environment variable GO_CMAKE_EXTRA_PRMS - additional parameters for cmake
 
 set -e
 
@@ -50,8 +51,8 @@ GO_PRMS="$CMAKE_RELEASE_FLAG_PRM \
   -DGO_SPLIT_DEBUG_SYMBOLS=ON \
   $($DIR/../for-linux/cmake-prm-yaml-cpp.bash arm64)"
 
-echo "cmake -G \"Unix Makefiles\" $GO_PRMS . $SRC_DIR"
-cmake -G "Unix Makefiles" $GO_PRMS $GO_ARM_PRMS . $SRC_DIR
+echo "cmake -G \"Unix Makefiles\" $GO_PRMS $GO_CMAKE_EXTRA_PRMS . $SRC_DIR"
+cmake -G "Unix Makefiles" $GO_PRMS $GO_ARM_PRMS $GO_CMAKE_EXTRA_PRMS . $SRC_DIR
 make -k $PARALLEL_PRMS VERBOSE=1 package
 
 rm -f *_all.deb *.noarch.rpm
