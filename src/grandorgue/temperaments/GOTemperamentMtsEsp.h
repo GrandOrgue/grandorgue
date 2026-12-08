@@ -23,17 +23,13 @@
  * whenever the master changes its tuning, so the temperament is live. Its
  * status tells whether a master is connected and the name of its scale.
  *
- * The temperament reads the master through a Source. The source of the
- * MTS-ESP library owns the MTS-ESP client: it registers it when it first reads
- * a tuning and deregisters it when it is destroyed, while the MTS-ESP library
- * is still loaded (deregistering at process exit crashes on Windows, where the
- * library is already detached by then).
- *
- * The offsets are read on the main thread only (temperament selection, MIDI
- * events and the organ timer all run there), so the first reading registers
- * the client without locking.
+ * The temperament reads the master through a Source: the MTS-ESP library by
+ * default, a fake one in the tests.
  */
 class GOTemperamentMtsEsp : public GOTemperament {
+  // tests the folding of note numbers and the shortening of scale names
+  friend class GOTestTemperament;
+
 public:
   /**
    * The highest MIDI note number an MTS-ESP master gives a tuning for: the
@@ -41,6 +37,12 @@ public:
    * number is read from a lower one, see foldNoteNumber()
    */
   static constexpr unsigned MAX_NOTE_NUMBER = 127;
+
+  /**
+   * The longest word of the master's scale name shown in the status: the
+   * temperament label wraps at spaces only, so a longer word would overflow it
+   */
+  static constexpr unsigned MAX_WORD_LENGTH = 18;
 
   /**
    * Where the temperament reads the master from. The methods are not const
@@ -68,14 +70,20 @@ public:
     virtual wxString GetScaleName() = 0;
   };
 
-  /**
-   * The longest word of the master's scale name shown in the status: the
-   * temperament label wraps at spaces only, so a longer word would overflow it
-   */
-  static constexpr unsigned MAX_WORD_LENGTH = 18;
-
 private:
   std::unique_ptr<Source> o_source;
+
+  /**
+   * Returns the note number in 0-MAX_NOTE_NUMBER that the tuning of the note is
+   * read from
+   */
+  static unsigned foldNoteNumber(unsigned noteNumber);
+
+  /**
+   * Returns the name with every word longer than MAX_WORD_LENGTH cut to that
+   * length, ending with "..."
+   */
+  static wxString shortenLongWords(const wxString &name);
 
 public:
   /**
@@ -113,18 +121,6 @@ public:
    * "no master". Words of the name longer than MAX_WORD_LENGTH are shortened
    */
   wxString GetStatus() const override;
-
-  /**
-   * Returns the note number in 0-MAX_NOTE_NUMBER that the tuning of the note is
-   * read from
-   */
-  static unsigned foldNoteNumber(unsigned noteNumber);
-
-  /**
-   * Returns the name with every word longer than MAX_WORD_LENGTH cut to that
-   * length, ending with "..."
-   */
-  static wxString shortenLongWords(const wxString &name);
 };
 
 #endif /* GOTEMPERAMENTMTSESP_H */
