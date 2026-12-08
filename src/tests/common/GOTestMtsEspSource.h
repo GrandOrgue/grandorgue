@@ -17,6 +17,7 @@
  */
 class GOTestMtsEspSource : public GOTemperamentMtsEsp::Source {
 public:
+  /** What the fake master answers; a test replaces them as it needs */
   std::function<double(unsigned noteNumber)> f_GetRetuning
     = [](unsigned) { return 0.0; };
   std::function<bool()> f_HasMaster = [] { return false; };

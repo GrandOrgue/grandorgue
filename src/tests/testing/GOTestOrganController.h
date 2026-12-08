@@ -89,6 +89,7 @@ private:
    */
   void TestOnStateLifecycleSending();
 
+#if defined(GO_USE_MTS_ESP)
   /*
    * The setter exists before the first loading.
    */
@@ -129,6 +130,7 @@ private:
    * label shows its status when it changes, and clearing the organ stops it.
    */
   void TestTemperamentFollower();
+#endif // GO_USE_MTS_ESP
 };
 
 #endif /* GOTESTORGANCONTROLLER_H */

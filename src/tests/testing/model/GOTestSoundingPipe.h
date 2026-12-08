@@ -18,12 +18,12 @@ private:
    * need for PreparePlayback()/UpdateAudioGroup() to have run first. */
   void TestAudioGroup();
 
+#if defined(GO_USE_MTS_ESP)
   /* A temperament gets the pipe's full MIDI note number, so pipes of the same
    * pitch class in different octaves may get different offsets; a pipe that
    * is not retuned gets none. */
   void TestTemperamentByNoteNumber();
 
-#if defined(GO_USE_MTS_ESP)
   /* Under a temperament of absolute pitch (MTS-ESP) the organ-wide and
    * windchest pitch corrections do not apply, the rank and pipe ones do;
    * other temperaments keep all of them. */

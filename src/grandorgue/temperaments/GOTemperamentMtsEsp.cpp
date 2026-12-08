@@ -16,7 +16,14 @@
 namespace {
 /**
  * The source reading the MTS-ESP master of this process through the MTS-ESP
- * library. It owns the MTS-ESP client, registered on the first reading
+ * library. It owns the MTS-ESP client: it registers it when it first reads a
+ * tuning and deregisters it when it is destroyed, while the MTS-ESP library is
+ * still loaded (deregistering at process exit crashes on Windows, where the
+ * library is already detached by then).
+ *
+ * It is read on the main thread only (temperament selection, MIDI events and
+ * the organ timer all run there), so the first reading registers the client
+ * without locking.
  */
 class GOMtsEspClientSource : public GOTemperamentMtsEsp::Source {
 private:
