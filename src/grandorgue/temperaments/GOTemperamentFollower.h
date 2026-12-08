@@ -24,8 +24,7 @@ class GOTimer;
  * the organ can show it.
  *
  * It runs on the GOTimer of the organ, on the main thread. SetTemperament() and
- * Stop() may be called any number of times; Stop() must be called before the
- * temperament or the timer is destroyed.
+ * Stop() may be called any number of times.
  */
 class GOTemperamentFollower : public GOTimerCallback {
 public:

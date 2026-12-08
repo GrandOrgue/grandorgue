@@ -36,12 +36,14 @@ private:
    */
   void TestOnStateLifecycleSending();
 
+#if defined(GO_USE_MTS_ESP)
   /*
    * A live temperament (MTS-ESP) is followed while it is selected, the
    * follower re-applies it only when its offsets change, the temperament
    * label shows its status when it changes, and clearing the organ stops it.
    */
   void TestTemperamentFollower();
+#endif // GO_USE_MTS_ESP
 };
 
 #endif /* GOTESTORGANCONTROLLER_H */
