@@ -710,7 +710,42 @@ void GOAppWindow::OnIsModifiedChanged(bool modified) {
   UpdatePanelMenu();
 }
 
+wxString GOAppWindow::GetPanelMenuSignature() const {
+  const unsigned nPanels = mp_organ
+    ? std::min(
+      mp_organ->GetPanelCount(), (unsigned)(ID_PANEL_LAST - ID_PANEL_FIRST))
+    : 0;
+  wxString signature;
+
+  for (unsigned panelI = 0; panelI < nPanels; panelI++) {
+    GOGUIPanel *pPanel = mp_organ->GetPanel(panelI);
+    const wxString &group = pPanel->GetGroupName();
+    const wxString &name = pPanel->GetName();
+
+    // the lengths keep the fields unambiguous when a name contains a separator
+    signature += wxString::Format(
+      wxT("%d|%s|%d|%s|%c\n"),
+      (int)group.length(),
+      group,
+      (int)name.length(),
+      name,
+      mp_organ->WindowExists(GOGuiOrgan::PANEL, pPanel) ? '+' : '-');
+  }
+  return signature;
+}
+
 void GOAppWindow::UpdatePanelMenu() {
+  // It is called after every change of the organ model, e.g. for every pipe
+  // moved by a voicing slider, so rebuilding the menu each time would be slow
+  const wxString signature = GetPanelMenuSignature();
+
+  if (signature != m_PanelMenuSignature) {
+    m_PanelMenuSignature = signature;
+    RebuildPanelMenu();
+  }
+}
+
+void GOAppWindow::RebuildPanelMenu() {
   unsigned panelcount = mp_organ ? mp_organ->GetPanelCount() : 0;
   panelcount = std::min(panelcount, (unsigned)(ID_PANEL_LAST - ID_PANEL_FIRST));
 

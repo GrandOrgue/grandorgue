@@ -167,10 +167,11 @@ std::vector<unsigned> GOPipeVoicing::GetVoicedMidiNotes() const {
   return std::vector<unsigned>(midiNotes.begin(), midiNotes.end());
 }
 
-std::optional<float> GOPipeVoicing::TakeSettingValueFromMidiNote(
-  unsigned midiNote, ChangedSettingSelector selector) const {
+template <typename T, typename F>
+std::optional<T> GOPipeVoicing::takeCommonValueFromMidiNote(
+  unsigned midiNote, F fTakePipeValue) const {
   const auto it = m_VoicedPipeRefIndicesByMidiNote.find(midiNote);
-  std::optional<float> value;
+  std::optional<T> value;
 
   // The note must be one of GetVoicedMidiNotes() (see the cdoc)
   assert(it != m_VoicedPipeRefIndicesByMidiNote.end());
@@ -179,15 +180,13 @@ std::optional<float> GOPipeVoicing::TakeSettingValueFromMidiNote(
   if (it != m_VoicedPipeRefIndicesByMidiNote.end()) {
     // Never empty: SetVoicedNodes() adds a note together with its first pipe
     const std::vector<unsigned> &pipeRefIndices = it->second;
-    const float firstValue = takeSettingValue(
-      m_VoicedPipeRefs[pipeRefIndices.front()].pipeNode.GetPipeConfig(),
-      selector);
+    const T firstValue
+      = fTakePipeValue(m_VoicedPipeRefs[pipeRefIndices.front()].pipeNode);
 
     // Compare the value of every pipe of the note with the first one
     const bool isSameForAllPipes = std::ranges::all_of(
-      pipeRefIndices, [this, selector, firstValue](unsigned pipeRefI) {
-        return takeSettingValue(
-                 m_VoicedPipeRefs[pipeRefI].pipeNode.GetPipeConfig(), selector)
+      pipeRefIndices, [this, &fTakePipeValue, firstValue](unsigned pipeRefI) {
+        return fTakePipeValue(m_VoicedPipeRefs[pipeRefI].pipeNode)
           == firstValue;
       });
 
@@ -195,6 +194,22 @@ std::optional<float> GOPipeVoicing::TakeSettingValueFromMidiNote(
       value = firstValue;
   }
   return value;
+}
+
+std::optional<float> GOPipeVoicing::TakeSettingValueFromMidiNote(
+  unsigned midiNote, ChangedSettingSelector selector) const {
+  return takeCommonValueFromMidiNote<float>(
+    midiNote, [selector](GOPipeConfigNode &pipeNode) {
+      return takeSettingValue(pipeNode.GetPipeConfig(), selector);
+    });
+}
+
+std::optional<int> GOPipeVoicing::TakeEffectiveToneBalanceFromMidiNote(
+  unsigned midiNote) const {
+  return takeCommonValueFromMidiNote<int>(
+    midiNote, [](GOPipeConfigNode &pipeNode) {
+      return pipeNode.GetEffectiveToneBalanceValue();
+    });
 }
 
 void GOPipeVoicing::ApplySettingValueToMidiNote(

@@ -105,6 +105,7 @@ void GOTestPipeVoicing::run() {
   GO_RUN_TEST(TestAllAndRamp())
   GO_RUN_TEST(TestValuesAreClamped())
   GO_RUN_TEST(TestVoicingWorksOnTopOfUpperLevels())
+  GO_RUN_TEST(TestEffectiveToneBalanceFromMidiNote())
   GO_RUN_TEST(TestPipeIsVoicedOnce())
 }
 
@@ -463,6 +464,38 @@ void GOTestPipeVoicing::TestVoicingWorksOnTopOfUpperLevels() {
         < 1e-5f * levelBefore
       && tree.mp_pipes[1]->GetEffectiveToneBalanceValue() == 20,
     "Revert should bring back the values inherited from the upper levels");
+}
+
+void GOTestPipeVoicing::TestEffectiveToneBalanceFromMidiNote() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  tree.o_rank1->GetPipeConfig().SetToneBalanceValue(20);
+  tree.o_rank2->GetPipeConfig().SetToneBalanceValue(20);
+  voicing.SetVoicedNodes({tree.o_rank1.get(), tree.o_rank2.get()});
+
+  this->GOAssert(
+    voicing.TakeSettingValueFromMidiNote(
+      36, GOPipeVoicing::SETTING_TONE_BALANCE)
+        == 0.0f
+      && voicing.TakeEffectiveToneBalanceFromMidiNote(36) == 20,
+    "A pipe that inherits the tone balance should have the inherited effective "
+    "one");
+
+  voicing.ApplySettingValueToMidiNote(
+    36, GOPipeVoicing::SETTING_TONE_BALANCE, -5.0f);
+
+  this->GOAssert(
+    voicing.TakeEffectiveToneBalanceFromMidiNote(36) == -5
+      && voicing.TakeEffectiveToneBalanceFromMidiNote(37) == 20,
+    "The own tone balance of the pipes should replace the inherited one");
+
+  tree.o_rank2->GetPipeConfig().SetToneBalanceValue(10);
+
+  this->GOAssert(
+    !voicing.TakeEffectiveToneBalanceFromMidiNote(37).has_value(),
+    "The effective tone balance should be empty if the pipes of the note "
+    "inherit different values");
 }
 
 void GOTestPipeVoicing::TestPipeIsVoicedOnce() {

@@ -102,6 +102,17 @@ private:
   static PipeSettings takePipeSettings(const GOPipeConfig &pipeConfig);
 
   /**
+   * Takes one value of every voiced pipe with the midi note and compares them
+   * @param midiNote the midi note number, one of GetVoicedMidiNotes()
+   * @param fTakePipeValue takes the value from the config node of a pipe
+   * @return the value if all voiced pipes with the note have the same one,
+   *   empty otherwise
+   */
+  template <typename T, typename F>
+  std::optional<T> takeCommonValueFromMidiNote(
+    unsigned midiNote, F fTakePipeValue) const;
+
+  /**
    * Takes the value of one pipe setting
    * @param pipeConfig the config of a pipe
    * @param selector the setting to take
@@ -171,6 +182,17 @@ public:
    */
   std::optional<float> TakeSettingValueFromMidiNote(
     unsigned midiNote, ChangedSettingSelector selector) const;
+
+  /**
+   * Takes the effective tone balance of the voiced pipes with the midi note:
+   * the own tone balance of a pipe or, if it is 0, the one inherited from its
+   * rank, windchest or the organ
+   * @param midiNote the midi note number, one of GetVoicedMidiNotes()
+   * @return the value if all voiced pipes with the note have the same one,
+   *   empty otherwise
+   */
+  std::optional<int> TakeEffectiveToneBalanceFromMidiNote(
+    unsigned midiNote) const;
 
   /**
    * Applies the value of a setting to every voiced pipe with the midi note

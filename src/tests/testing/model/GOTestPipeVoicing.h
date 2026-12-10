@@ -38,6 +38,10 @@ private:
    * untouched */
   void TestVoicingWorksOnTopOfUpperLevels();
 
+  /* The effective tone balance of a note includes the inherited one and is
+   * empty if the pipes of the note differ */
+  void TestEffectiveToneBalanceFromMidiNote();
+
   /* A pipe reachable from several voiced subtrees is voiced once */
   void TestPipeIsVoicedOnce();
 
