@@ -18,12 +18,19 @@
 
 class GOMemoryPool;
 class GOOrganModel;
+class GOTestOrganController;
+class GOTestSoundingPipe;
 struct GOSoundSampler;
 
 class GOSoundingPipe : public GOPipe,
                        private GOCacheObject,
                        private GOPipeUpdateCallback,
                        private GOPipeWindchestCallback {
+  // read the temperament offset and the tuning of the pipe, and set the
+  // corrections of the pipe's own level
+  friend class GOTestOrganController;
+  friend class GOTestSoundingPipe;
+
 private:
   GOOrganModel *p_OrganModel;
   GOSoundSampler *p_CurrentLoopSampler;
@@ -47,7 +54,18 @@ private:
   int m_SampleMidiKeyNumber;
   float m_SampleMidiPitchFraction;
   bool m_RetunePipe;
+  /**
+   * Whether the current temperament is original-based, so the pipe keeps the
+   * manual tuning. Set by SetTemperament(), read by UpdateTuning()
+   */
   bool m_IsTemperamentOriginalBased;
+  /**
+   * Whether the current temperament gives the absolute pitch of this pipe: the
+   * pipe accepts retuning and the temperament IsAbsolutePitch(). Set by
+   * SetTemperament() together with m_IsTemperamentOriginalBased, read by
+   * UpdateTuning()
+   */
+  bool m_IsTemperamentAbsolutePitch;
   GOSoundProviderWave m_SoundProvider;
   GOPipeConfigNode m_PipeConfigNode;
 
@@ -69,7 +87,8 @@ private:
   float GetManualTuningPitchOffset() const;
   /**
    * Calculates a pitch offset for retuning from the sample pitch
-   * to the equal temperament
+   * to the equal temperament. If the temperament gives the absolute pitch,
+   * the organ-wide and windchest corrections do not apply
    * @return pitch offset in cents
    */
   float GetAutoTuningPitchOffset() const;
