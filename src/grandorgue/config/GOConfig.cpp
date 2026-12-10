@@ -342,8 +342,8 @@ GOConfig::GOConfig(
       this,
       GENERAL,
       wxT("SamplesPerBuffer"),
-      1,
-      MAX_FRAME_SIZE,
+      MIN_N_FRAMES_PER_BUFFER,
+      MAX_N_FRAMES_PER_BUFFER,
       SAMPLES_PER_BUFFER_DEFAULT),
     SampleRate(
       this, GENERAL, wxT("SampleRate"), 1000, 192000, SAMPLE_RATE_DEFAULT),

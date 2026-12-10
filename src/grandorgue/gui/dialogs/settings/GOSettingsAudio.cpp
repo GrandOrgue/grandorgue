@@ -211,7 +211,8 @@ bool GOSettingsAudio::TransferDataToWindow() {
       wxString::Format(wxT("%d"), m_config.SampleRate())
       == m_SampleRate->GetString(i))
       m_SampleRate->Select(i);
-  m_SamplesPerBuffer->SetRange(1, MAX_FRAME_SIZE);
+  m_SamplesPerBuffer->SetRange(
+    MIN_N_FRAMES_PER_BUFFER, MAX_N_FRAMES_PER_BUFFER);
   m_SamplesPerBuffer->SetValue(m_config.SamplesPerBuffer());
 
   FillPortsWith(m_config.GetSoundPortsConfig());
