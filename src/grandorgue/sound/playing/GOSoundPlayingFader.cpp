@@ -97,7 +97,8 @@ void GOSoundPlayingFader::Process(
   if (targetExternalVolume != startExternalVolumePoint)
     m_LastExternalVolumePoint
       += (targetExternalVolume - startExternalVolumePoint)
-      // Assume that external volume is to be reached in MAX_FRAME_SIZE frames
+      // Assume that external volume is to be reached in
+      // MAX_N_FRAMES_PER_BUFFER frames
       * std::max(nFrames, EXTERNAL_VOLUME_CHANGE_FRAMES)
       / EXTERNAL_VOLUME_CHANGE_FRAMES;
 
