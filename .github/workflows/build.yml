@@ -136,46 +136,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - run_on: ubuntu-22.04
-            for: linux
-            prepare: "debian-based"
-            build_on: linux
-            wx_version: wx30
-            pkg_suffix: wx30
-
-          - run_on: ubuntu-22.04
+          - run_on: ubuntu-24.04
             for: linux
             prepare: "debian-based"
             build_on: linux
             wx_version: wx32
 
-          - run_on: ubuntu-22.04
+          - run_on: ubuntu-24.04
             for: appimage-x86_64
             prepare: "debian-based"
             build_on: linux
             wx_version: wx32
 
-          - run_on: ubuntu-22.04
-            for: linux-armhf
-            prepare: "debian-based"
-            build_on: linux
-            wx_version: wx30
-            pkg_suffix: wx30
-    
-          - run_on: ubuntu-22.04
-            for: linux-armhf
-            prepare: "debian-based"
-            build_on: linux
-            wx_version: wx32
-
-          - run_on: ubuntu-22.04-arm
-            for: linux
-            prepare: "debian-based"
-            build_on: linux
-            wx_version: wx30
-            pkg_suffix: wx30
-
-          - run_on: ubuntu-22.04-arm
+          - run_on: ubuntu-24.04-arm
             for: linux
             prepare: "debian-based"
             build_on: linux
@@ -252,7 +225,7 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Upload source RPM
-      if: matrix.for == 'linux' && matrix.run_on == 'ubuntu-22.04'
+      if: matrix.for == 'linux' && matrix.run_on == 'ubuntu-24.04'
       uses: nanoufo/action-upload-artifacts-and-release-assets@v2
       with:
         path: |
