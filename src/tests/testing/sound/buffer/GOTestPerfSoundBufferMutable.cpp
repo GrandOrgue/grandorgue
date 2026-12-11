@@ -36,6 +36,9 @@ static constexpr unsigned NUM_CHANNELS = 2;
 // 341191074 changed the iteration count) recalculated every entry as -10% of
 // the worst throughput observed in that window, rounded down to 2
 // significant figures; entries above that value were left unchanged.
+// A recalibration pass (2026-11-26..12-10) lowered the entries that fell
+// below their baselines on the shared runners: -10% of the worst throughput
+// observed in that window, rounded down to 2 significant figures.
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_FILL_WITH_SILENCE[] = {
 #ifdef NDEBUG
   {32, 2370},  // 2370 Mframes/sec (lowered: min observed 2635.2, -10% margin)
@@ -96,7 +99,7 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_FROM[] = {
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_FROM_COEFF[] = {
 #ifdef NDEBUG
-  {32, 2000},  // 2000 Mframes/sec (rebaselined 2026-10-31: min observed 2297.5
+  {32, 1600},  // 1600 Mframes/sec (rebaselined 2026-12-10: min observed 1785.2
                // on CI, -10% margin, rounded down to 2 significant figures)
   {128, 3900}, // 3900 Mframes/sec (rebaselined 2026-10-31: min observed 4412.4
                // on CI, -10% margin, rounded down to 2 significant figures)
@@ -143,9 +146,9 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_CHANNEL_FROM[] = {
   {32, 1550},  // 1550 Mframes/sec (lowered: min observed 1724.9, -10% margin)
   {128, 2100}, // 2100 Mframes/sec (rebaselined 2026-10-31: min observed 2442.7
                // on CI, -10% margin, rounded down to 2 significant figures)
-  {512, 2200}, // 2200 Mframes/sec (rebaselined 2026-10-31: min observed 2493.3
+  {512, 1700}, // 1700 Mframes/sec (rebaselined 2026-12-10: min observed 1902.9
                // on CI, -10% margin, rounded down to 2 significant figures)
-  {2048, 2200} // 2200 Mframes/sec (rebaselined 2026-10-31: min observed 2484.3
+  {2048, 1400} // 1400 Mframes/sec (rebaselined 2026-12-10: min observed 1601.5
                // on CI, -10% margin, rounded down to 2 significant figures)
 #else
   {32, 810}, // 810 Mframes/sec (debug, rebaselined 2026-10-31: min observed
@@ -164,7 +167,9 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_CHANNEL_FROM[] = {
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_CHANNEL_FROM_COEFF[]
   = {
 #ifdef NDEBUG
-    {32, 1800},  // 1800 Mframes/sec (measured: 2016.6, with 10% margin)
+    {32, 1500},  // 1500 Mframes/sec (rebaselined 2026-12-10: min observed
+                 // 1693.2 on CI, -10% margin, rounded down to 2 significant
+                 // figures)
     {128, 1900}, // 1900 Mframes/sec (rebaselined 2026-09-28: min observed
                  // 2181.2 under CI contention, -10% margin, rounded down to 2
                  // significant figures)
@@ -213,9 +218,11 @@ static constexpr GOTestPerfSoundBufferBaseline
                 // variance exceeds 10%, observed as low as 547.8 on
                 // 2026-08-26/28)
     {512,
-     640}, // 640 Mframes/sec (debug, raised: min observed 724.3, -10% margin)
+     530}, // 530 Mframes/sec (debug, rebaselined 2026-12-10: min observed
+           // 598.8 on CI, -10% margin, rounded down to 2 significant figures)
     {2048,
-     660} // 660 Mframes/sec (debug, raised: min observed 744.4, -10% margin)
+     540} // 540 Mframes/sec (debug, rebaselined 2026-12-10: min observed
+          // 607.2 on CI, -10% margin, rounded down to 2 significant figures)
 #endif
 };
 
@@ -231,9 +238,9 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_CHANNEL_FROM_MONO[]
     {2048, 2150} // 2150 Mframes/sec (widened to -20% margin: CI runs
                  // 33182952642/33186258064 observed 3028.5/2696.7)
 #else
-    {32, 800},   // 800 Mframes/sec (debug, widened to -20% margin: CI run
-                 // 33184580207 observed 1008.5, below the previous 1030
-                 // baseline)
+    {32, 640},   // 640 Mframes/sec (debug, rebaselined 2026-12-10: min
+                 // observed 719.2 on CI, -10% margin, rounded down to 2
+                 // significant figures)
     {128, 940},  // 940 Mframes/sec (debug, rebaselined 2026-09-01: min
                  // observed 1176.2 under contention, -20% margin)
     {512, 1080}, // 1080 Mframes/sec (debug, rebaselined 2026-09-04: min

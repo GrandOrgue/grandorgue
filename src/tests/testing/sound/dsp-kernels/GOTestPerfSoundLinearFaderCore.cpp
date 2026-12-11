@@ -296,8 +296,8 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_CROSSFADE_TO_PAST[] = {
   {512, 550},
   {2048, 460},
 #else
-  {32, 1300},
-  {128, 4400},
+  {32, 870},   // rebaselined 2026-12-10: 973.4 Mitems/sec on CI, -10%
+  {128, 2900}, // rebaselined 2026-12-10: 3323.6 Mitems/sec on CI, -10%
   {512, 460},
   {2048, 590},
 #endif
@@ -311,8 +311,8 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_CROSSFADE_FROM_PAST[]
     {512, 560},
     {2048, 600},
 #else
-    {32, 1800},
-    {128, 6600},
+    {32, 1200},  // rebaselined 2026-12-10: 1408.9 Mitems/sec on CI, -10%
+    {128, 4400}, // rebaselined 2026-12-10: 4951.2 Mitems/sec on CI, -10%
     {512, 470},
     {2048, 620},
 #endif
@@ -325,7 +325,7 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_CROSSFADE_HALF[] = {
   {512, 500},
   {2048, 530},
 #else
-  {32, 570},
+  {32, 490}, // rebaselined 2026-12-10: 546.5 Mitems/sec on CI, -10%
   {128, 720},
   {512, 390},
   {2048, 380},
