@@ -53,6 +53,10 @@ cmake -G "Unix Makefiles" $GO_PRMS . $SRC_DIR
 make -k $PARALLEL_PRMS VERBOSE=1 package
 
 # generate source rpm
-cpack -G RPM --config ./CPackSourceConfig.cmake
+# The source rpm does not depend on the architecture. Keep it in a separate
+# directory, so that the arm64 job does not upload a duplicate release asset
+# with the same name
+mkdir -p srcrpm
+cpack -G RPM -B srcrpm --config ./CPackSourceConfig.cmake
 
 popd
