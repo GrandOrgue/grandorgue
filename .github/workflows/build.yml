@@ -168,15 +168,15 @@ jobs:
             build_on: linux
             wx_version: wx32
 
-          - run_on: ubuntu-22.04
-            for: linux-aarch64
+          - run_on: ubuntu-22.04-arm
+            for: linux
             prepare: "debian-based"
             build_on: linux
             wx_version: wx30
             pkg_suffix: wx30
 
-          - run_on: ubuntu-22.04
-            for: linux-aarch64
+          - run_on: ubuntu-22.04-arm
+            for: linux
             prepare: "debian-based"
             build_on: linux
             wx_version: wx32
@@ -240,6 +240,18 @@ jobs:
       with:
         path: |
           build/${{ matrix.for }}/grandorgue*${{needs.calc_ver.outputs.full_ver}}*
+        upload-release-files: ${{ needs.calc_ver.outputs.release_flag }}
+        release-upload-url: ${{ needs.calc_ver.outputs.release_upload_url }}
+        if-no-files-found: error
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Upload source RPM
+      if: matrix.for == 'linux' && matrix.run_on == 'ubuntu-22.04'
+      uses: nanoufo/action-upload-artifacts-and-release-assets@v2
+      with:
+        path: |
+          build/${{ matrix.for }}/srcrpm/grandorgue*${{needs.calc_ver.outputs.full_ver}}*
         upload-release-files: ${{ needs.calc_ver.outputs.release_flag }}
         release-upload-url: ${{ needs.calc_ver.outputs.release_upload_url }}
         if-no-files-found: error
