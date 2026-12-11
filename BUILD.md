@@ -39,7 +39,7 @@ You can download the source code archive from GitHub
     - Or run the prepared scripts for certain linux distributions by a sudoer user:
         - on Fedora run ``<GO source tree>/build-scripts/for-linux/prepare-fedora.sh``
         - on OpenSuse run ``<GO source tree>/build-scripts/for-linux/prepare-opensuse.sh``
-        - on Debian 10+ or on Ubuntu 20+ run ``<GO source tree>/build-scripts/for-linux/prepare-debian-based.sh``
+        - on Debian 11+ or on Ubuntu 22.04+ run ``<GO source tree>/build-scripts/for-linux/prepare-debian-based.sh`` (it requires apt 2.1.16 or newer)
 3. Build
     - Manually
         1. Create an empty build directory, eg:
@@ -329,7 +329,7 @@ Assume you have the GrandOrgue source extracted to GrandOrgue directory
         GrandOrgue/build-scripts/for-win64/prepare-opensuse.sh
         ```
 
-	- If you have Ubuntu 20.04+, run `GrandOrgue/build-scripts/for-win64/prepare-ubuntu-20.sh`
+	- If you have Ubuntu 26.10+ or Debian 14+, run `GrandOrgue/build-scripts/for-win64/prepare-debian-based.sh`. On older releases, run it inside the `ubuntu:26.10` container as the CI does.
 
 2. run build:
 

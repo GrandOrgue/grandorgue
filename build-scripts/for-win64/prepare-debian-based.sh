@@ -7,6 +7,7 @@ set -e
 
 BASE_DIR=$(dirname "$0")
 WX_VER=$1
+APT_GET_RETRY=$(readlink -f "$BASE_DIR/../apt-get-retry.sh")
 
 case "${WX_VER:-auto}" in
 auto) ;;
@@ -17,20 +18,20 @@ auto) ;;
 esac
 
 sudo dpkg --add-architecture i386
-sudo apt-get update
+$APT_GET_RETRY update
 
 # remove an odd version of packages that prevents installing wine32
 $BASE_DIR/../for-linux/prepare-debian-based-align-libs.sh $TARGET_ARCH i386
 
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y wget
+$APT_GET_RETRY install -y wget
 
 $BASE_DIR/prepare-debian-based-mingw.sh
 
 # install dependencies for wine32
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+$APT_GET_RETRY install -y \
   libgcc-s1:i386 libstdc++6:i386
 
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+$APT_GET_RETRY install -y \
   wget unzip cmake g++ pkg-config nsis \
   docbook-xsl xsltproc gettext po4a imagemagick zip \
   wine32 winbind pipx gnupg
