@@ -514,6 +514,9 @@ Key CMake options (see `CMakeLists.txt` for full list):
   `- ` bullet marker
   - Changelog: `- Fixed heap overflow and wrong channel metering in audio output task https://github.com/GrandOrgue/grandorgue/issues/2531`
   - Commit subject: `Fixed heap overflow and wrong channel metering in audio output task https://github.com/GrandOrgue/grandorgue/issues/2531`
+- `Co-Authored-By` must name the model and its version, not the tool
+  - ✅ `Co-Authored-By: deepseek-v4.1-flash <noreply@anthropic.com>`
+  - ❌ `Co-Authored-By: Claude Code <noreply@anthropic.com>`
 
 ## Important Patterns
 
