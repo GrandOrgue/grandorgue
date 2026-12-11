@@ -1,3 +1,5 @@
+- Removed support of linux distributions with GLIBC versions before 2.39 (ubuntu<24.04, debian<13, mint<22, fedora<40, opensuse leap<16, oracle linux<10) https://github.com/GrandOrgue/grandorgue/discussions/2766
+- Removed the ready-made armhf and wxWidgets 3.0 linux builds https://github.com/GrandOrgue/grandorgue/discussions/2766
 - Raised the minimum number of samples per audio buffer from 1 to 2 https://github.com/GrandOrgue/grandorgue/issues/709
 - Limited the MIDI note numbers of rank pipes to 0-255
 - Fixed the audio output gain of exactly +40 dB being muted instead of applied
