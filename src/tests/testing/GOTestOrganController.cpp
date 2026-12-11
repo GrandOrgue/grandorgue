@@ -481,12 +481,13 @@ void GOTestOrganController::TestTemperamentFollower() {
   const wxString &label = controller->GetTemperamentLabel()->GetContent();
   const GOTemperament fixed(wxT("Fixed"));
   GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
-  // stops following however the test ends, before `live` is destroyed
-  struct StopOnExit {
+  // clears the followed temperament however the test ends, before `live` is
+  // destroyed
+  struct ClearTemperamentOnExit {
     GOTemperamentFollower &r_follower;
 
-    ~StopOnExit() { r_follower.Stop(); }
-  } stopFollower{follower};
+    ~ClearTemperamentOnExit() { r_follower.ClearTemperament(); }
+  } clearTemperament{follower};
 
   // a rank with one retuned pipe of note 61, owned by the organ
   auto oRank = std::make_unique<GORank>(*controller);
@@ -550,7 +551,7 @@ void GOTestOrganController::TestTemperamentFollower() {
   unsigned &nChanges = listener.nChanges;
   unsigned &nStatusChanges = listener.nStatusChanges;
   GOTemperamentFollower counting(*controller->m_timer, listener);
-  StopOnExit stopCounting{counting};
+  ClearTemperamentOnExit clearCounting{counting};
 
   retunings.fill(0);
   hasMaster = false;
@@ -588,16 +589,14 @@ void GOTestOrganController::TestTemperamentFollower() {
     nChanges == 3,
     "Setting the same temperament again should not hide a change, got: "
       + std::to_string(nChanges));
-  counting.Stop();
+  counting.ClearTemperament();
   retunings[61] = 0.5;
   counting.HandleTimer();
   GOAssert(nChanges == 3, "A stopped follower should not re-apply");
 
   // clearing the organ stops following before the ranks are freed
   controller->SetTemperament(live);
-  controller->ClearOrganCoreData();
-  GOAssert(
-    !follower.IsFollowing(),
-    "Clearing the organ core data should stop following");
+  controller->Clear();
+  GOAssert(!follower.IsFollowing(), "Clearing the organ should stop following");
 }
 #endif // GO_USE_MTS_ESP

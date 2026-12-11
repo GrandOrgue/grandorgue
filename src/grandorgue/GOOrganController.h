@@ -203,17 +203,23 @@ private:
    */
   void SendOnStateMidi(bool isOn);
   GOHashType GenerateCacheHash();
-  void SetTemperament(const GOTemperament &temperament);
-  /**
-   * Sets the offsets of the temperament to the pipes of all ranks, without
-   * touching the temperament label
-   */
-  void ApplyTemperamentToRanks(const GOTemperament &temperament);
   /**
    * Shows the title of the temperament in the temperament label, followed by
    * its status if it has one
    */
   void UpdateTemperamentLabel(const GOTemperament &temperament);
+  /**
+   * Sets the offsets of the temperament to the pipes of all ranks, without
+   * touching the temperament label
+   */
+  void ApplyTemperamentToRanks(const GOTemperament &temperament);
+  void SetTemperament(const GOTemperament &temperament);
+  /**
+   * The counterpart of SetTemperament() for the teardown in Clear(): stops
+   * following the selected temperament; the ranks and the label are destroyed
+   * by the caller
+   */
+  void ClearTemperament();
   // Callbacks for GOTemperamentFollowerListener
   void OnTemperamentOffsetsChanged(const GOTemperament &temperament) override;
   void OnTemperamentStatusChanged(const GOTemperament &temperament) override;

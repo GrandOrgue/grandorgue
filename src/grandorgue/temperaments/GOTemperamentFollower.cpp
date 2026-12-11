@@ -6,6 +6,8 @@
 
 #include "GOTemperamentFollower.h"
 
+#include <cassert>
+
 #include "GOTemperament.h"
 #include "GOTemperamentFollowerListener.h"
 #include "GOTimer.h"
@@ -14,9 +16,11 @@ GOTemperamentFollower::GOTemperamentFollower(
   GOTimer &timer, GOTemperamentFollowerListener &listener)
   : r_timer(timer), r_listener(listener) {}
 
-GOTemperamentFollower::~GOTemperamentFollower() { Stop(); }
+GOTemperamentFollower::~GOTemperamentFollower() { ClearTemperament(); }
 
 void GOTemperamentFollower::ReadOffsets(std::vector<float> &outOffsets) const {
+  assert(p_temperament);
+
   const unsigned nLiveNotes = p_temperament->GetNLiveNotes();
 
   outOffsets.resize(nLiveNotes);
@@ -26,7 +30,7 @@ void GOTemperamentFollower::ReadOffsets(std::vector<float> &outOffsets) const {
 
 void GOTemperamentFollower::SetTemperament(const GOTemperament &temperament) {
   if (&temperament != p_temperament) {
-    Stop();
+    ClearTemperament();
     if (temperament.IsLive()) {
       p_temperament = &temperament;
       ReadOffsets(m_offsets);
@@ -36,7 +40,7 @@ void GOTemperamentFollower::SetTemperament(const GOTemperament &temperament) {
   }
 }
 
-void GOTemperamentFollower::Stop() {
+void GOTemperamentFollower::ClearTemperament() {
   if (p_temperament) {
     r_timer.DeleteTimer(this);
     p_temperament = nullptr;

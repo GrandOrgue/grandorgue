@@ -1691,9 +1691,9 @@ void GOTemperamentList::InitTemperaments() {
     0,
     4,
     -1));
+#if defined(GO_USE_MTS_ESP)
   // follows the tuning of an MTS-ESP master; after the built-in temperaments,
   // before the user ones
-#if defined(GO_USE_MTS_ESP)
   m_Temperaments.push_back(new GOTemperamentMtsEsp());
 #endif
 }

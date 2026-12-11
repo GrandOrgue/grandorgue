@@ -146,6 +146,8 @@ GOOrganController::~GOOrganController() {
   m_elementcreators.clear();
   m_setter = nullptr;
   m_FileStore.CloseArchives();
+  // the counterpart of the constructor: the follower dies before its timer
+  o_TemperamentFollower.reset();
   if (m_timer)
     delete m_timer;
 }
@@ -164,9 +166,6 @@ void GOOrganController::ClearObjects() {
 }
 
 void GOOrganController::ClearOrganCoreData() {
-  // the follower must not re-apply a temperament to the ranks freed below, and
-  // must be stopped while m_timer is alive
-  o_TemperamentFollower->Stop();
   if (m_IsOrganCoreDataLoaded) {
     // the element creators in the reverse order of loading
     const auto creatorsBegin = m_elementcreators.begin();
@@ -203,6 +202,8 @@ void GOOrganController::ClearOrganCoreData() {
 }
 
 void GOOrganController::Clear() {
+  // the mirror of Load(), which selects the temperament last
+  ClearTemperament();
   // OnClear() destroys the GUI objects, they unregister themselves
   SetFrozen(false);
   ClearObjects();
@@ -1072,15 +1073,6 @@ void GOOrganController::Reset() {
   m_setter->ResetCmbButtons();
 }
 
-void GOOrganController::SetTemperament(const GOTemperament &temperament) {
-  // the follower reads the offsets and the status first (unless it follows
-  // this temperament already), so a change of them after the reading is
-  // applied by the next timer tick
-  o_TemperamentFollower->SetTemperament(temperament);
-  UpdateTemperamentLabel(temperament);
-  ApplyTemperamentToRanks(temperament);
-}
-
 void GOOrganController::UpdateTemperamentLabel(
   const GOTemperament &temperament) {
   const wxString title = temperament.GetTitle();
@@ -1094,6 +1086,19 @@ void GOOrganController::ApplyTemperamentToRanks(
   const GOTemperament &temperament) {
   for (auto *pRank : m_ranks)
     pRank->SetTemperament(temperament);
+}
+
+void GOOrganController::SetTemperament(const GOTemperament &temperament) {
+  // the follower reads the offsets and the status first (unless it follows
+  // this temperament already), so a change of them after the reading is
+  // applied by the next timer tick
+  o_TemperamentFollower->SetTemperament(temperament);
+  UpdateTemperamentLabel(temperament);
+  ApplyTemperamentToRanks(temperament);
+}
+
+void GOOrganController::ClearTemperament() {
+  o_TemperamentFollower->ClearTemperament();
 }
 
 void GOOrganController::OnTemperamentOffsetsChanged(
