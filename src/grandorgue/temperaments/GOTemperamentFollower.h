@@ -24,7 +24,7 @@ class GOTimer;
  * the organ can show it.
  *
  * It runs on the GOTimer of the organ, on the main thread. SetTemperament() and
- * Stop() may be called any number of times.
+ * ClearTemperament() may be called any number of times.
  */
 class GOTemperamentFollower : public GOTimerCallback {
 public:
@@ -65,8 +65,8 @@ public:
   GOTemperamentFollower(
     GOTimer &timer, GOTemperamentFollowerListener &listener);
   /**
-   * Stops following. The timer must be still alive if a temperament is
-   * followed
+   * Clears the followed temperament. The timer must be still alive if a
+   * temperament is followed
    */
   ~GOTemperamentFollower();
 
@@ -77,9 +77,10 @@ public:
   void SetTemperament(const GOTemperament &temperament);
 
   /**
-   * Stops following. Does nothing if nothing is followed
+   * Clears the followed temperament: stops the timer. Does nothing if nothing
+   * is followed
    */
-  void Stop();
+  void ClearTemperament();
 
   /**
    * Whether a live temperament is being followed

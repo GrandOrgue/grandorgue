@@ -63,8 +63,7 @@ void GOTestSoundingPipe::TestTemperamentByNoteNumber() {
   GOSoundingPipe pipeFixed(this->controller, &rank, 1, 73, 8, 100, 100, false);
 
   // as a rank does: through GOPipe, where SetTemperament() is public
-  for (GOPipe *pPipe :
-       {(GOPipe *)&pipe61, (GOPipe *)&pipe73, (GOPipe *)&pipeFixed})
+  for (GOPipe *pPipe : {&pipe61, &pipe73, &pipeFixed})
     pPipe->SetTemperament(temperament);
   this->GOAssert(
     std::abs(pipe61.m_TemperamentOffset - 61) < 1e-3,
@@ -79,9 +78,11 @@ void GOTestSoundingPipe::TestTemperamentByNoteNumber() {
 }
 
 void GOTestSoundingPipe::TestAbsolutePitchTemperament() {
-  // a fake master in the equal temperament
-  const GOTemperamentMtsEsp master(std::make_unique<GOTestMtsEspSource>());
-  const GOTemperamentCent equal(
+  // the MTS-ESP temperament over a fake master that stays in the equal
+  // temperament
+  const GOTemperamentMtsEsp absoluteTemperament(
+    std::make_unique<GOTestMtsEspSource>());
+  const GOTemperamentCent equalTemperament(
     wxT("Equal"), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
   GOPipeConfigNode &organNode = this->controller->GetRootPipeConfigNode();
   GOWindchest windchest(*this->controller);
@@ -102,17 +103,17 @@ void GOTestSoundingPipe::TestAbsolutePitchTemperament() {
   const auto fGetCents
     = [&pipe]() { return 1200 * std::log2(pipe.m_SoundProvider.GetTuning()); };
 
-  asPipe.SetTemperament(equal);
+  asPipe.SetTemperament(equalTemperament);
   this->GOAssert(
     std::abs(fGetCents() - 100) < 1e-2,
     "In the equal temperament the corrections of all four levels should "
     "apply");
-  asPipe.SetTemperament(master);
+  asPipe.SetTemperament(absoluteTemperament);
   this->GOAssert(
     std::abs(fGetCents() - 20) < 1e-2,
     "Under a temperament of absolute pitch only the rank and pipe corrections "
     "should apply, so the pipe sounds at the master's pitch");
-  asPipe.SetTemperament(equal);
+  asPipe.SetTemperament(equalTemperament);
   this->GOAssert(
     std::abs(fGetCents() - 100) < 1e-2,
     "Leaving the temperament of absolute pitch should restore the organ-wide "

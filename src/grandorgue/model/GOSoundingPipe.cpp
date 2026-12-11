@@ -396,24 +396,14 @@ float GOSoundingPipe::GetAutoTuningPitchOffset() const {
       + ((int)m_MidiKeyNumber - m_SampleMidiKeyNumber) * 100 // note correction
       - m_SampleMidiPitchFraction; // fraction correction
   }
+  return pitchAdjustment + m_PipeConfigNode.GetEffectiveAutoTuningPitchOffset();
+}
 
-  float correction = m_PipeConfigNode.GetEffectivePitchCorrection()
-    + m_PipeConfigNode.GetEffectiveAutoTuningCorection(); // final correction
+float GOSoundingPipe::GetAutoTuningWindchestPitchOffset() const {
+  const GOPipeConfigNode *pWindchestNode = m_Rank->GetPipeConfig().GetParent();
 
-  if (m_IsTemperamentAbsolutePitch) {
-    // The temperament gives the pitch of the whole organ or division, so the
-    // organ-wide and windchest corrections do not apply; the rank and pipe
-    // ones correct the samples and voice the ranks (e.g. a celeste). The
-    // windchest node is the parent of the rank and its effective corrections
-    // include the organ-wide ones
-    const GOPipeConfigNode *pWindchestNode
-      = m_Rank->GetPipeConfig().GetParent();
-
-    assert(pWindchestNode);
-    correction -= pWindchestNode->GetEffectivePitchCorrection()
-      + pWindchestNode->GetEffectiveAutoTuningCorection();
-  }
-  return pitchAdjustment + correction;
+  assert(pWindchestNode);
+  return pWindchestNode->GetEffectiveAutoTuningPitchOffset();
 }
 
 void GOSoundingPipe::Validate() {
@@ -562,6 +552,12 @@ void GOSoundingPipe::UpdateTuning() {
     ? GetManualTuningPitchOffset()
     : GetAutoTuningPitchOffset();
 
+  // the temperament gives the pitch of the whole organ or division, so the
+  // organ-wide and windchest corrections do not apply; the rank and pipe ones
+  // correct the samples and voice the ranks (e.g. a celeste)
+  if (m_IsTemperamentAbsolutePitch)
+    pitchAdjustment -= GetAutoTuningWindchestPitchOffset();
+
   m_SoundProvider.SetTuning(pitchAdjustment + m_TemperamentOffset);
 }
 
@@ -593,8 +589,8 @@ void GOSoundingPipe::SetTemperament(const GOTemperament &temperament) {
   // the pipe keeps the manual tuning under an original-based temperament, so
   // the absolute pitch is meaningful only for the other ones
   assert(
-    !temperament.IsAbsolutePitch()
-    || !temperament.IsTemperamentOriginalBased());
+    !temperament.IsTemperamentOriginalBased()
+    || !temperament.IsAbsolutePitch());
   m_IsTemperamentAbsolutePitch = m_RetunePipe && temperament.IsAbsolutePitch();
   if (!m_RetunePipe)
     m_TemperamentOffset = 0;

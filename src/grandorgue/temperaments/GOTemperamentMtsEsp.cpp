@@ -37,10 +37,16 @@ private:
   MTSClient *EnsureClientRegistered();
 
 public:
+  /** Creates the source with the MTS-ESP client not registered yet */
   GOMtsEspClientSource() : o_client(nullptr, MTS_DeregisterClient) {}
 
+  /** Returns the master's retuning of a note in semitones, for all channels */
   double GetRetuning(unsigned noteNumber) override;
+
+  /** Returns whether a master is connected */
   bool HasMaster() override;
+
+  /** Returns the name of the master's scale, empty if it has none */
   wxString GetScaleName() override;
 };
 
@@ -72,11 +78,14 @@ GOTemperamentMtsEsp::GOTemperamentMtsEsp(std::unique_ptr<Source> oSource)
   : GOTemperament(wxTRANSLATE("MTS-ESP"), wxEmptyString, false),
     o_source(std::move(oSource)) {}
 
+// 116-127 is the highest octave of the MTS-ESP note range
+static const unsigned FIRST_FOLDED_NOTE
+  = GOTemperamentMtsEsp::MAX_NOTE_NUMBER - 11;
+
 unsigned GOTemperamentMtsEsp::foldNoteNumber(unsigned noteNumber) {
-  // 116-127 is the highest octave of the MTS-ESP note range
-  return noteNumber <= MAX_NOTE_NUMBER
+  return noteNumber <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER
     ? noteNumber
-    : MAX_NOTE_NUMBER - 11 + (noteNumber - (MAX_NOTE_NUMBER - 11)) % 12;
+    : FIRST_FOLDED_NOTE + (noteNumber - FIRST_FOLDED_NOTE) % 12;
 }
 
 wxString GOTemperamentMtsEsp::shortenLongWords(const wxString &name) {
