@@ -89,7 +89,6 @@ private:
    */
   void TestOnStateLifecycleSending();
 
-#if defined(GO_USE_MTS_ESP)
   /*
    * The setter exists before the first loading.
    */
@@ -124,6 +123,7 @@ private:
    */
   void TestClearResetsButtonShortcuts();
 
+#if defined(GO_USE_MTS_ESP)
   /*
    * A live temperament (MTS-ESP) is followed while it is selected, the
    * follower re-applies it only when its offsets change, the temperament

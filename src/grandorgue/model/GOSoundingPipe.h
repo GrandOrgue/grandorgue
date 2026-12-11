@@ -87,11 +87,25 @@ private:
   float GetManualTuningPitchOffset() const;
   /**
    * Calculates a pitch offset for retuning from the sample pitch
-   * to the equal temperament. If the temperament gives the absolute pitch,
-   * the organ-wide and windchest corrections do not apply
+   * to the equal temperament
    * @return pitch offset in cents
    */
   float GetAutoTuningPitchOffset() const;
+  /**
+   * Returns the pitch corrections that GetAutoTuningPitchOffset() adds to the
+   * sample retuning - the sum of the effective PitchCorrection and
+   * AutoTuningCorrection - at the windchest node instead of the pipe node,
+   * that is the windchest and organ-wide ones without the rank and pipe ones;
+   * only for a temperament of absolute pitch, which sounds at the pitch the
+   * master gives
+   *
+   * The windchest node is the parent of the rank node, and the effective
+   * corrections of a node add its own settings to the effective ones of its
+   * parents
+   *
+   * @return pitch offset in cents
+   */
+  float GetAutoTuningWindchestPitchOffset() const;
   void Validate();
 
   // Callbacks for GOCacheObject
