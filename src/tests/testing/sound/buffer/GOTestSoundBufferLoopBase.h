@@ -5,13 +5,13 @@
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
-#ifndef GOTESTSOUNDTYPEDBUFFERLOOPBASE_H
-#define GOTESTSOUNDTYPEDBUFFERLOOPBASE_H
+#ifndef GOTESTSOUNDBUFFERLOOPBASE_H
+#define GOTESTSOUNDBUFFERLOOPBASE_H
 
 #include "GOTest.h"
 
-/** Tests of GOSoundTypedBufferLoopBase::LoopPosition. */
-class GOTestSoundTypedBufferLoopBase : public GOTest {
+/** Tests of GOSoundBufferLoopBase::LoopPosition. */
+class GOTestSoundBufferLoopBase : public GOTest {
 private:
   static const std::string TEST_NAME;
 
@@ -29,4 +29,4 @@ public:
   void run() override;
 };
 
-#endif /* GOTESTSOUNDTYPEDBUFFERLOOPBASE_H */
+#endif /* GOTESTSOUNDBUFFERLOOPBASE_H */

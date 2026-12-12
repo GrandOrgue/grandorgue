@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "model/GOTremulant.h"
-#include "sound/buffer/GOSoundTypedBufferLoopBase.h"
+#include "sound/buffer/GOSoundBufferLoopBase.h"
 #include "sound/dsp-kernels/GOSoundResample.h"
 #include "sound/tasks/GOSoundTremulantWaveForm.h"
 
@@ -21,7 +21,7 @@
 const std::string GOTestSoundTremulantWaveForm::TEST_NAME
   = "GOTestSoundTremulantWaveForm";
 
-using LoopPosition = GOSoundTypedBufferLoopBase::LoopPosition;
+using LoopPosition = GOSoundBufferLoopBase::LoopPosition;
 
 static constexpr unsigned N_CHUNK = 4;
 static constexpr float TOLERANCE = 1e-4f;
@@ -111,7 +111,7 @@ void GOTestSoundTremulantWaveForm::TestAmplitudeTail() {
 
   const GOSoundTremulantWaveForm waveForm(
     make_desc(6, deviations, {}, 0, 0), N_CHUNK);
-  const GOSoundTypedBufferLoopMonoManaged<uint16_t> &ampUnits
+  const GOSoundTypedBufferMonoLoopManaged<uint16_t> &ampUnits
     = waveForm.GetAmpUnits();
   LoopPosition pos(6);
 
