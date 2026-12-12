@@ -138,7 +138,7 @@ include(CheckIncludeFileCXX)
 include(CheckFunctionExists)
 include(FindPkgConfig)
 include(${CMAKE_SOURCE_DIR}/cmake/AddOption.cmake)
-include(${CMAKE_SOURCE_DIR}/cmake/AddCXXOption.cmake)
+include(CheckCXXCompilerFlag)
 include(${CMAKE_SOURCE_DIR}/cmake/FindTools.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/BuildLibrary.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/BuildExecutable.cmake)
@@ -192,6 +192,11 @@ else()
   add_option(-funroll-loops)
   add_option(-ffast-math)
 endif ()
+
+# GO_CPU_FLAGS and GO_CPU_REQUIRED apply to the whole build, including the
+# bundled libraries, except the generated start check, which overrides the CPU
+# options for itself (see src/core/CMakeLists.txt)
+include(${CMAKE_SOURCE_DIR}/cmake/AddCpuOptions.cmake)
 
 if (RTAUDIO_USE_JACK OR RTMIDI_USE_JACK OR GO_USE_JACK)
   pkg_check_modules(JACK REQUIRED IMPORTED_TARGET jack)

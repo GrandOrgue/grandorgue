@@ -1,5 +1,6 @@
 - Discontinued macOS Intel builds on GitHub because Homebrew 7.0.0 stopped routine Intel bottle builds https://brew.sh/2026/09/13/homebrew-7.0.0
 - Raised the minimum number of samples per audio buffer from 1 to 2 https://github.com/GrandOrgue/grandorgue/issues/709
+- Dropped support of x86_64 CPUs without AVX2 and armhf CPUs without NEON or VFPv4 in the ready-made builds; such CPUs can still be supported by building GrandOrgue from the sources, see "Building for old processors" in BUILD.md https://github.com/GrandOrgue/grandorgue/discussions/2745
 - Limited the MIDI note numbers of rank pipes to 0-255
 - Fixed the audio output gain of exactly +40 dB being muted instead of applied
 - Fixed distorted sound of pipes and reverb impulse responses loaded from 8-bit PCM wave files

@@ -88,6 +88,71 @@ You can download the source code archive from GitHub
 
         The built packages will appear in the build/linux subdirectory of current directory, the executables - in build/linux/bin
 
+## Building for old processors
+
+The ready-made packages and the default build require:
+
+- x86_64: a CPU with AVX2 and the related extensions (x86-64-v3: Intel Haswell,
+  2013, AMD Excavator, 2015, and newer). GrandOrgue checks it at start and exits
+  with a message if the CPU is not suitable
+- armhf: NEON and VFPv4 (Cortex-A7 and newer, for example Raspberry Pi 2 and
+  newer; not Cortex-A8 and A9). GrandOrgue checks it at start and exits with a
+  message if the CPU is not suitable
+- aarch64 and macOS arm64: nothing special
+- 32-bit x86: the default build has no special requirements
+
+To build GrandOrgue for an older CPU, set two cmake variables:
+
+- `GO_CPU_FLAGS` - a list of compiler options for the CPU separated by `;`.
+  Empty means the compiler defaults
+- `GO_CPU_REQUIRED` - a list of CPU features (x86_64: `avx2`, `sse3`, ...;
+  armhf: `neon`, `vfpv3`, `vfpv4`) that are checked at start. Empty disables
+  the check
+
+Set the architecture options only with `GO_CPU_FLAGS`, not with `CMAKE_CXX_FLAGS`
+or `CXXFLAGS`: they are added before `GO_CPU_FLAGS`, which overrides the
+architecture options among them.
+
+The message about an unsuitable processor is printed to stderr only. On Windows
+the GUI application should be started from `cmd` with `2> log.txt` to see it.
+
+The `build-scripts/*/build-on-*.sh` scripts pass the `GO_CMAKE_EXTRA_PRMS`
+environment variable to `cmake`, for example:
+
+```
+GO_CMAKE_EXTRA_PRMS="-DGO_CPU_FLAGS=-march=x86-64;-msse3 -DGO_CPU_REQUIRED=" build-scripts/for-linux/build-on-linux.sh
+```
+
+On x86_64 the options start with `-march=x86-64`, because some compilers target
+a newer architecture by default (for example, GCC on Ubuntu 26.04 targets
+x86-64-v3), and `-msse3` alone does not lower it.
+
+The start check is the only part of GrandOrgue that is compiled for the oldest
+CPU of the architecture; everything else, including the core library and the
+bundled libraries, is compiled with `GO_CPU_FLAGS`.
+
+Examples of the parameters:
+
+- Linux x86_64 and AppImage without AVX2:
+  `-DGO_CPU_FLAGS=-march=x86-64;-msse3 -DGO_CPU_REQUIRED=` (without inner
+  quotes in `GO_CMAKE_EXTRA_PRMS`)
+- Linux 32-bit (built on a 32-bit system, not supported by CI):
+  `-DGO_CPU_FLAGS=-msse3;-mfpmath=sse -DGO_CPU_REQUIRED=` (without inner quotes)
+- armhf without NEON (`build-scripts/for-linux-armhf`): `-DGO_CPU_FLAGS=
+  -DGO_CPU_REQUIRED=`
+- armhf with NEON but without VFPv4, for example Cortex-A8 and A9:
+  `-DGO_CPU_FLAGS=-mfpu=neon;-funsafe-math-optimizations -DGO_CPU_REQUIRED=neon`
+- macOS Intel without AVX2 (for example, Mac Pro 2013, `build-scripts/for-osx`):
+  `-DGO_CPU_FLAGS=-march=x86-64;-msse3 -DGO_CPU_REQUIRED=`
+- Windows:
+  `set GO_CMAKE_EXTRA_PRMS=-DGO_CPU_FLAGS=-march=x86-64;-msse3 -DGO_CPU_REQUIRED=`
+  before running `build-on-windows.cmd`
+- Manual cross-building for Windows: see the step "Build GO for windows" of
+  "Cross-building for Windows on Linux" below
+
+To keep the check at start on an old processor, set the features it must have,
+for example `-DGO_CPU_REQUIRED=sse3`.
+
 ## Building AppImage for Linux on Linux (x86_64, without jack support)
 1. Make sure that GrandOrgue source tree has been extracted to some subdirectory ``<GO source tree>``
 2. Install required software
@@ -240,29 +305,44 @@ This is the recommended way for Windows-only contributors to build GrandOrgue - 
 
     To build with AddressSanitizer enabled, pass `asan` as the 6th argument, eg. `build-on-windows.cmd "" "" "" "" OFF asan` (the earlier positional arguments - version, build version, source dir, package suffix, release flag - can be left empty to use their defaults).
 
-## Cross-building for Windows-64 bit on Linux
+## Cross-building for Windows on Linux (64-bit and 32-bit)
 
-1. Install mingw-w64 (On Debian/Ubuntu, install the package mingw-w64) and all packages needed to build GO under Linux.
-2. Prepare 5 directories:
-    1. extracted wxWidgets sources [use the latest release] to a directory (/wxsrc)
-    2. extract GO trunk sources to a directory (/gosrc)
-    3. create empty install directory (/inst)
-    4. create empty win build directory (/buildwin)
-    5. create empty linux build directory (/buildlinux)
+1. Install the mingw-w64 cross toolchain and all packages needed to build GO under Linux.
+    - 64-bit: the UCRT toolchain with GCC 16 (Ubuntu 26.10 / Debian 14): the packages `g++-mingw-w64-ucrt64` and
+      `gcc-mingw-w64-ucrt64`, see `build-scripts/for-win64/prepare-debian-based-mingw.sh`
+    - 32-bit: the package `g++-mingw-w64-i686` (it uses msvcrt, there is no UCRT toolchain for 32-bit)
+2. Prepare 4 directories:
+    1. extract GO trunk sources to a directory (/gosrc)
+    2. create empty install directory (/inst)
+    3. create empty win build directory (/buildwin)
+    4. create empty linux build directory (/buildlinux)
 
 
-    In the following, I use the short path from above - normally you would put them somewhere under $HOME and use something like /home/user/GO/wxsrc.
+    In the following, I use the short path from above - normally you would put them somewhere under $HOME and use something like /home/user/GO/gosrc.
 
-3. Build wxWidgets
+3. Install the libraries (wxWidgets and others) from the MSYS2 repositories. The tool `msys2dl` downloads them and converts to
+   deb packages:
 
-    ```
-    cd /wxsrc
-    ./configure --host=i686-w64-mingw32 --prefix=/inst --enable-unicode
-    git apply /gosrc/wxWidgets/wxWidgets-fix-build-3.0.2.patch
-    (cd locale && make allmo)
-    make
-    make install
-    ```
+    - 64-bit:
+
+        ```
+        pipx install msys2dl==2.2.0
+        source /gosrc/build-scripts/for-win64/msys2-packages.sh
+        msys2dl make-deb --output ./msys2 --env ucrt64 --exclude mingw-w64-ucrt-x86_64-gcc-libs -- "${MSYS2_LIB_PACKAGES[@]}"
+        sudo dpkg -i msys2/*.deb
+        ```
+
+        The libraries are installed to /ucrt64
+
+    - 32-bit (the MSYS2 mingw32 repository has no wxWidgets 3.3, so 3.2 is used; jack2 is not installed, JACK is switched off
+      at the step 6):
+
+        ```
+        msys2dl make-deb --output ./msys2-32 --env mingw32 -- curl-winssl fftw wavpack yaml-cpp wxwidgets3.2-msw
+        sudo dpkg -i msys2-32/*.deb
+        ```
+
+        The libraries are installed to /mingw32
 
 4. Build the tools for linux
 
@@ -272,39 +352,61 @@ This is the recommended way for Windows-only contributors to build GrandOrgue - 
     make
     ```
 
-5. Create toolchain definition for windows, file /inst/toolchain.def:
+5. Create toolchain definition for windows
 
-    ```
-    # the name of the target operating system
-    SET(CMAKE_SYSTEM_NAME Windows)
-    SET(MSYS 1)
+    - 64-bit, file /inst/toolchain64.def:
 
-     # which compilers to use for C and C++
-    SET(CMAKE_C_COMPILER i686-w64-mingw32-gcc)
-    SET(CMAKE_CXX_COMPILER i686-w64-mingw32-g++)
-    SET(CMAKE_RC_COMPILER i686-w64-mingw32-windres)
-    SET(PKG_CONFIG_EXECUTABLE i686-w64-mingw32-pkg-config)
+        ```
+        # the name of the target operating system and processor
+        SET(CMAKE_SYSTEM_NAME Windows)
+        SET(CMAKE_SYSTEM_PROCESSOR x86_64)
+        SET(MSYS 1)
 
-     # here is the target environment located
-    SET(CMAKE_FIND_ROOT_PATH  /usr/i686-w64-mingw32 /inst)
+         # which compilers to use for C and C++
+        SET(CMAKE_C_COMPILER /usr/bin/x86_64-w64-mingw32ucrt-gcc)
+        SET(CMAKE_CXX_COMPILER /usr/bin/x86_64-w64-mingw32ucrt-g++)
+        SET(CMAKE_RC_COMPILER /usr/bin/x86_64-w64-mingw32ucrt-windres)
 
-     # adjust the default behaviour of the FIND_XXX() commands:
-     # search headers and libraries in the target environment, search 
-     # programs in the host environment
-    set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-    set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
-    set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
-    ```
+         # here is the target environment located
+        SET(CMAKE_PREFIX_PATH /ucrt64)
+        SET(CMAKE_LIBRARY_PATH /ucrt64/lib)
+
+         # adjust the default behaviour of the FIND_XXX() commands:
+         # search headers and libraries in the target environment, search
+         # programs in the host environment
+        set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+        set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+        set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+        ```
+
+    - 32-bit, file /inst/toolchain32.def: the same, but with `SET(CMAKE_SYSTEM_PROCESSOR i686)`, the compilers
+      `/usr/bin/i686-w64-mingw32-gcc`, `/usr/bin/i686-w64-mingw32-g++`, `/usr/bin/i686-w64-mingw32-windres`, and `/mingw32`,
+      `/mingw32/lib` instead of `/ucrt64`, `/ucrt64/lib`.
+
+        The 32-bit build is not supported by the build scripts and CI, and this recipe has not been tested. The MSYS2 packages
+        for 32-bit are frozen but still available. The GCC version of the toolchain must match the GCC version that the MSYS2
+        packages were built with (see the comment in `.github/workflows/build.yml`).
 
 6. Build GO for windows
 
     ```
+    sudo cp /gosrc/build-scripts/for-win64/cygpath /usr/local/bin/
+    export PKG_CONFIG_PATH=/ucrt64/lib/pkgconfig
+    export WX_CONFIG=/ucrt64/bin/wx-config
     cd /buildwin
-    cmake -DCMAKE_TOOLCHAIN_FILE=/inst/toolchain.def /gosrc -DCMAKE_INSTALL_PREFIX=/inst -DSTATIC=1 -DIMPORT_EXECUTABLES=/buildlinux/ImportExecutables.cmake -DRTAUDIO_USE_ASIO=OFF
+    cmake -DCMAKE_TOOLCHAIN_FILE=/inst/toolchain64.def /gosrc -DCMAKE_INSTALL_PREFIX=/inst -DSTATIC=1 -DIMPORT_EXECUTABLES=/buildlinux/ImportExecutables.cmake -DRTAUDIO_USE_ASIO=OFF
     make
     ```
 
+    `cygpath` is a stub that wx-config from MSYS2 requires.
+
     -DRTAUDIO_USE_ASIO=OFF turns building ASIO off - else you need to put the ASIO SDK into the sources
+
+    - For 32-bit use `toolchain32.def`, `/mingw32` instead of `/ucrt64` in `PKG_CONFIG_PATH` and `WX_CONFIG`, and add
+      `-DRTAUDIO_USE_JACK=OFF -DRTMIDI_USE_JACK=OFF -DGO_USE_JACK=OFF` (JACK is required if any of the three is on).
+    - The build requires a CPU with AVX2 by default. To build for a CPU without AVX2 add
+      `-DGO_CPU_FLAGS="-march=x86-64;-msse3" -DGO_CPU_REQUIRED=` (32-bit: `-DGO_CPU_FLAGS="-msse3;-mfpmath=sse" -DGO_CPU_REQUIRED=`), see
+      "Building for old processors".
 
 7. If you have installed NSIS too, run
 
@@ -313,8 +415,6 @@ This is the recommended way for Windows-only contributors to build GrandOrgue - 
     ```
 
     to create an installer
-
-- If you want to build a 64bit version, replace everywhere in this instruction i686-w64-mingw32 with x86_64-w64-mingw32.
 
 ### Simplified cross-compiling for Windows on Linux
 

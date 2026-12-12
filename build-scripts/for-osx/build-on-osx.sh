@@ -5,6 +5,7 @@
 # $3 - Go source Dir. If not set then relative to the script dir
 # $4 - pkg_suffix
 # $5 - release flag (ON/OFF, default: OFF)
+# Environment variable GO_CMAKE_EXTRA_PRMS - additional parameters for cmake
 
 set -e
 
@@ -33,7 +34,7 @@ case `arch` in
   ;;
 esac
 GO_PRMS="$CMAKE_RELEASE_FLAG_PRM $CMAKE_VERSION_PRMS"
-cmake -G "Unix Makefiles" $OS_PRMS $GO_PRMS . $SRC_DIR
+cmake -G "Unix Makefiles" $OS_PRMS $GO_PRMS $GO_CMAKE_EXTRA_PRMS . $SRC_DIR
 
 echo "Phase 1"
 
