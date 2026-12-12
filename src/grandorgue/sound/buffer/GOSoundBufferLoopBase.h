@@ -5,8 +5,8 @@
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
-#ifndef GOSOUNDTYPEDBUFFERLOOPBASE_H
-#define GOSOUNDTYPEDBUFFERLOOPBASE_H
+#ifndef GOSOUNDBUFFERLOOPBASE_H
+#define GOSOUNDBUFFERLOOPBASE_H
 
 #include <cassert>
 #include <climits>
@@ -24,7 +24,7 @@
  * (for example the amplitude and the pitch of one tremulant, so that their
  * phase relation is exact by construction).
  */
-class GOSoundTypedBufferLoopBase {
+class GOSoundBufferLoopBase {
 public:
   /**
    * A cursor in the loop, counted in frames. It is not bound to a buffer: it
@@ -80,11 +80,11 @@ public:
      * @return true if the position belongs to a loop and points into it
      *   (m_index < m_NLoopFrames; this implies a positive length); false for
      *   a default constructed one. Advance() and
-     *   GOSoundTypedBufferLoopMonoManaged::GetChunk() require a valid position.
+     *   GOSoundTypedBufferMonoLoopManaged::GetChunk() require a valid position.
      */
     inline bool IsValid() const { return m_index < m_NLoopFrames; }
 
-    inline unsigned GetNLoopFrames() const { return m_NLoopFrames; }
+    inline unsigned GetNFrames() const { return m_NLoopFrames; }
 
     /** @return the index of the current frame within the loop */
     inline unsigned GetIndex() const { return m_index; }
@@ -137,4 +137,4 @@ public:
   inline bool IsValid() const { return m_NLoopFrames; }
 };
 
-#endif /* GOSOUNDTYPEDBUFFERLOOPBASE_H */
+#endif /* GOSOUNDBUFFERLOOPBASE_H */

@@ -118,7 +118,7 @@ void GOTestSoundBufferManaged::TestSubBufferCompatibility() {
   // Get a sub-buffer (mutable)
   GOSoundBufferMutable subBuffer = buffer.GetSubBuffer(1, 2);
 
-  GOAssert(subBuffer.isValid(), "Sub-buffer should be valid");
+  GOAssert(subBuffer.IsValid(), "Sub-buffer should be valid");
   GOAssert(
     subBuffer.GetNFrames() == 2,
     std::format(

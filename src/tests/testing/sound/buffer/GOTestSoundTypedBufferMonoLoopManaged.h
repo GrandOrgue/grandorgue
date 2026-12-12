@@ -5,13 +5,13 @@
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
-#ifndef GOTESTSOUNDTYPEDBUFFERLOOPMONOMANAGED_H
-#define GOTESTSOUNDTYPEDBUFFERLOOPMONOMANAGED_H
+#ifndef GOTESTSOUNDTYPEDBUFFERMONOLOOPMANAGED_H
+#define GOTESTSOUNDTYPEDBUFFERMONOLOOPMANAGED_H
 
 #include "GOTest.h"
 
-/** Tests of GOSoundTypedBufferLoopMonoManaged. */
-class GOTestSoundTypedBufferLoopMonoManaged : public GOTest {
+/** Tests of GOSoundTypedBufferMonoLoopManaged. */
+class GOTestSoundTypedBufferMonoLoopManaged : public GOTest {
 private:
   static const std::string TEST_NAME;
 
@@ -33,4 +33,4 @@ public:
   void run() override;
 };
 
-#endif /* GOTESTSOUNDTYPEDBUFFERLOOPMONOMANAGED_H */
+#endif /* GOTESTSOUNDTYPEDBUFFERMONOLOOPMANAGED_H */
