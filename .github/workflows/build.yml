@@ -181,10 +181,14 @@ jobs:
             build_on: linux
             wx_version: wx32
 
-          - run_on: macos-15-intel # x86_64
-            for: osx
-            prepare: osx
-            build_on: osx
+          # Homebrew 7.0.0 moved Intel Macs to Tier 3 and stopped routine
+          # bottle builds, so preparing this runner builds all dependencies
+          # from source and takes too long.
+          # https://brew.sh/2026/09/13/homebrew-7.0.0
+          # - run_on: macos-26-intel # x86_64
+          #   for: osx
+          #   prepare: osx
+          #   build_on: osx
 
           - run_on: macos-15 # arm64
             for: osx
