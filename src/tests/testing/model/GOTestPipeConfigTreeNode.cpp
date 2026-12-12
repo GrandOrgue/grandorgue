@@ -6,11 +6,33 @@
 
 #include "GOTestPipeConfigTreeNode.h"
 
+#include <atomic>
+#include <filesystem>
+#include <format>
+#include <fstream>
 #include <memory>
 
+#include "config/GOConfigFileReader.h"
+#include "config/GOConfigReader.h"
+#include "config/GOConfigReaderDB.h"
 #include "model/pipe-config/GOPipeConfigTreeNode.h"
 
 #include "GOTestScope.h"
+
+/**
+ * Writes the text to a temporary file, reads it with the reader and removes
+ * the file.
+ */
+static void read_text(
+  const std::string &text, GOConfigFileReader &outFileReader) {
+  static std::atomic<unsigned> counter(0);
+  const std::filesystem::path path = std::filesystem::temp_directory_path()
+    / std::format("GOTestPipeConfigTreeNode-{}.ini", counter++);
+
+  std::ofstream(path) << text;
+  outFileReader.Read(wxString(path.string()));
+  std::filesystem::remove(path);
+}
 
 GOTestPipeConfigTreeNode::~GOTestPipeConfigTreeNode() {}
 
@@ -18,6 +40,7 @@ void GOTestPipeConfigTreeNode::run() {
   GO_RUN_TEST(TestChildInheritsAudioGroup())
   GO_RUN_TEST(TestChildDestructorDetachesFromParent())
   GO_RUN_TEST(TestParentDestructorDetachesChildren())
+  GO_RUN_TEST(TestLegacyTuningIsClamped())
 }
 
 void GOTestPipeConfigTreeNode::TestChildDestructorDetachesFromParent() {
@@ -63,6 +86,26 @@ void GOTestPipeConfigTreeNode::TestChildInheritsAudioGroup() {
   this->GOAssert(
     child.GetEffectiveAudioGroup() == "Group A",
     "A child with no audio group of its own should inherit its parent's");
+}
+
+void GOTestPipeConfigTreeNode::TestLegacyTuningIsClamped() {
+  GOConfigFileReader odfFile;
+  GOConfigFileReader cmbFile;
+  GOConfigReaderDB ini;
+
+  // A legacy CMB stores the total tuning: here the manual one is -2400 cent
+  read_text("[Rank]\nPitchTuning=1200\n", odfFile);
+  read_text("[Rank]\nTuning=-1200\n", cmbFile);
+  ini.ReadData(odfFile, ODFSetting, false);
+  ini.ReadData(cmbFile, CMBSetting, false);
+
+  GOConfigReader cfg(ini, false, false);
+  GOPipeConfigTreeNode node(nullptr, this->controller, nullptr);
+
+  node.Load(cfg, wxT("Rank"), wxEmptyString);
+  this->GOAssert(
+    node.GetPipeConfig().GetManualTuning() == -GOPipeConfig::MAX_TUNING_CENTS,
+    "A legacy tuning beyond the manual tuning range should be clamped");
 }
 
 std::string GOTestPipeConfigTreeNode::GetName() { return name; }
