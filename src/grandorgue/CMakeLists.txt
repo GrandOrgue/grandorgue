@@ -2,7 +2,6 @@
 # Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
 # License GPL-2.0 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
 
-include(${CMAKE_SOURCE_DIR}/cmake/AddLinkerOption.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/CopyWxTranslations.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/CopyDependencies.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/AddCpuOptions.cmake)
@@ -289,7 +288,11 @@ if (WIN32)
   set_source_files_properties("${RESOURCEDIR}/GrandOrgue.rc" PROPERTIES GENERATED "YES")
   add_executable(GrandOrgue WIN32 gui/GOGuiApp.cpp "${RESOURCEDIR}/GrandOrgue.rc")
   add_dependencies(GrandOrgue resources) # GrandOrgue.rc and GrandOrgue.manifest & GOIcon.ico referenced from GrandOrgue.rc
-  add_linker_option(GrandOrgue large-address-aware)
+  if (CMAKE_SIZEOF_VOID_P EQUAL 4)
+    # 64-bit executables are always large address aware, and the 64-bit linker
+    # rejects this option
+    target_link_options(GrandOrgue PRIVATE -Wl,--large-address-aware)
+  endif ()
 else ()
    add_executable(GrandOrgue gui/GOGuiApp.cpp)
 endif ()
