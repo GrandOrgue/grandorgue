@@ -26,21 +26,21 @@ const std::string GOTestPerfSoundVibratoProcessor::TEST_NAME
 
 static constexpr unsigned TEST_SAMPLE_RATE = 96000;
 
-/* Reports Mitems/sec (MAX_OUTPUT_CHANNELS items per frame), not
- * Mframes/sec, since every call processes MAX_OUTPUT_CHANNELS channels
- * together - see run()'s RunAndEvaluateTest() calls, isItemsPerSecond=true.
+/* Every call processes MAX_OUTPUT_CHANNELS channels together, so the
+ * RunAndEvaluateTest() calls pass MAX_OUTPUT_CHANNELS and the throughput is
+ * in MItems/s (MAX_OUTPUT_CHANNELS items per frame).
  * Calibration rule throughout this file: worst observed run, minus 10%,
  * floored to 2 significant digits - from three local runs each (Release
  * and Debug), at TEST_SAMPLE_RATE, lowered where CI runs were slower. */
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_LINEAR[] = {
 #ifdef NDEBUG
-  // Release, worst of 3 runs 409.0/560.9/587.0/507.6 Mitems/sec, minus 10%
+  // Release, worst of 3 runs 409.0/560.9/587.0/507.6 MItems/s, minus 10%
   {32, 360},
   {128, 500},
   {512, 520},
   {2048, 450},
 #else
-  // Debug, worst of local and CI runs 78.2/90.3/89.8/90.1 Mitems/sec, minus
+  // Debug, worst of local and CI runs 78.2/90.3/89.8/90.1 MItems/s, minus
   // 10%
   {32, 70},
   {128, 81},
@@ -51,14 +51,14 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_LINEAR[] = {
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_POLYPHASE[] = {
 #ifdef NDEBUG
-  // Release, worst of local and CI runs 351.3/430.0/450.5/437.2 Mitems/sec,
+  // Release, worst of local and CI runs 351.3/430.0/450.5/437.2 MItems/s,
   // minus 10%
   {32, 310},
   {128, 380},
   {512, 400},
   {2048, 390},
 #else
-  // Debug, worst of local and CI runs 35.0/39.8/41.0/41.0 Mitems/sec, minus
+  // Debug, worst of local and CI runs 35.0/39.8/41.0/41.0 MItems/s, minus
   // 10%
   {32, 31},
   {128, 35},
@@ -67,7 +67,7 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_POLYPHASE[] = {
 #endif
 };
 
-/* GetResamplerPositionIncrementsForUse(): Mitems/sec like above, so the figures
+/* GetResamplerPositionIncrementsForUse(): MItems/s like above, so the figures
  * are comparable with Process(): one call serves a period of all
  * MAX_OUTPUT_CHANNELS channels, i.e. MAX_OUTPUT_CHANNELS items per frame (the
  * call itself is the same for any number of channels). The same calibration
@@ -78,17 +78,17 @@ static constexpr GOTestPerfSoundBufferBaseline
 /* The call is O(1) here (a few ns), so the figures are noisy and the margin
  * is wider than the usual 10% */
 #ifdef NDEBUG
-    // Release, worst of local and CI runs 11448/47452/189940/734676 Mitems/sec
+    // Release, worst of local and CI runs 11448/47452/189940/734676 MItems/s
     {32, 10000},
     {128, 42000},
     {512, 170000},
     {2048, 660000},
 #else
-    // Debug, worst of local and CI runs 8602/29391/116640/425698 Mitems/sec;
+    // Debug, worst of local and CI runs 8602/29391/116640/425698 MItems/s;
     // lowered after the CI runs of 2026-11-15 and 2026-11-17 gave
-    // 5712/22852/91455/361349 Mitems/sec: -10%, floored to 2 significant
+    // 5712/22852/91455/361349 MItems/s: -10%, floored to 2 significant
     // figures
-    // 2026-11-26..12-10 CI runs gave 5047.3 and 80823.0 Mitems/sec at sizes
+    // 2026-11-26..12-10 CI runs gave 5047.3 and 80823.0 MItems/s at sizes
     // 32 and 512: those two entries lowered again, -10%, floored to
     // 2 significant figures
     {32, 4500},
@@ -103,7 +103,7 @@ static constexpr GOTestPerfSoundBufferBaseline
   = {
 #ifdef NDEBUG
     // Release, worst of local and CI runs 1050.0/1837.1/1687.0/1068.5
-    // Mitems/sec, minus 10%, floored to 2 significant figures (sizes 128 and
+    // MItems/s, minus 10%, floored to 2 significant figures (sizes 128 and
     // 512 rebaselined 2026-10-31: the run on an Intel Xeon Platinum 8573C was
     // 8..20% below all the earlier ones)
     {32, 940},
@@ -111,7 +111,7 @@ static constexpr GOTestPerfSoundBufferBaseline
     {512, 1500},
     {2048, 960},
 #else
-    // Debug, worst of local and CI runs 613.8/820.6/840.4/543.8 Mitems/sec,
+    // Debug, worst of local and CI runs 613.8/820.6/840.4/543.8 MItems/s,
     // minus 10% (sizes 32 and 128 lowered after local runs 533.2 and 618.4,
     // size 512 after CI runs 722.7..725.4)
     // size 32 lowered after the 2026-12-10 CI run gave 448.7
@@ -156,11 +156,10 @@ void GOTestPerfSoundVibratoProcessor::RunActiveBaseline(
     RunAndEvaluateTest(
       functionName,
       baseline,
+      MAX_OUTPUT_CHANNELS,
       [&untypedProcessor, &oState, &buffer]() {
         untypedProcessor.Process(*oState, buffer);
-      },
-      MAX_OUTPUT_CHANNELS,
-      true);
+      });
   }
 }
 
@@ -212,16 +211,11 @@ void GOTestPerfSoundVibratoProcessor::RunIncrementsBaseline(
        nFrames,
        rateMultiplier * GOSoundResample::UPSAMPLE_FACTOR * nFrames});
 
-    RunAndEvaluateTest(
-      functionName,
-      baseline,
-      [&]() {
-        // The sum keeps the optimiser from dropping the call
-        sink += *processor.GetResamplerPositionIncrementsForUse(
-          fraction, availRead, availWrite, tmpIncrements.data());
-      },
-      MAX_OUTPUT_CHANNELS,
-      true);
+    RunAndEvaluateTest(functionName, baseline, MAX_OUTPUT_CHANNELS, [&]() {
+      // The sum keeps the optimiser from dropping the call
+      sink += *processor.GetResamplerPositionIncrementsForUse(
+        fraction, availRead, availWrite, tmpIncrements.data());
+    });
     if (sink == 1)
       std::cout << "";
   }

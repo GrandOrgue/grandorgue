@@ -26,7 +26,7 @@ using Core = GOSoundLinearFaderCore;
 // on GrandOrgue/grandorgue (GitHub runners: AMD EPYC 7763, 9V74, 9V45, Intel
 // Xeon Platinum 8573C),
 // minus 10%, rounded down to two significant digits, separately for Release
-// and Debug; a baseline is only ever lowered by it. Mitems/sec: the frames of
+// and Debug; a baseline is only ever lowered by it. MItems/s: the frames of
 // an iteration * the channels. CI runners are noisy: sizes 512 and 2048 were
 // seen there at a fraction of the local throughput. Format: {buffer_size,
 // min_MItems_per_second}.
@@ -296,8 +296,8 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_CROSSFADE_TO_PAST[] = {
   {512, 550},
   {2048, 460},
 #else
-  {32, 870},   // rebaselined 2026-12-10: 973.4 Mitems/sec on CI, -10%
-  {128, 2900}, // rebaselined 2026-12-10: 3323.6 Mitems/sec on CI, -10%
+  {32, 870},   // rebaselined 2026-12-10: 973.4 MItems/s on CI, -10%
+  {128, 2900}, // rebaselined 2026-12-10: 3323.6 MItems/s on CI, -10%
   {512, 460},
   {2048, 590},
 #endif
@@ -311,8 +311,8 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_CROSSFADE_FROM_PAST[]
     {512, 560},
     {2048, 600},
 #else
-    {32, 1200},  // rebaselined 2026-12-10: 1408.9 Mitems/sec on CI, -10%
-    {128, 4400}, // rebaselined 2026-12-10: 4951.2 Mitems/sec on CI, -10%
+    {32, 1200},  // rebaselined 2026-12-10: 1408.9 MItems/s on CI, -10%
+    {128, 4400}, // rebaselined 2026-12-10: 4951.2 MItems/s on CI, -10%
     {512, 470},
     {2048, 620},
 #endif
@@ -325,7 +325,7 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_CROSSFADE_HALF[] = {
   {512, 500},
   {2048, 530},
 #else
-  {32, 490}, // rebaselined 2026-12-10: 546.5 Mitems/sec on CI, -10%
+  {32, 490}, // rebaselined 2026-12-10: 546.5 MItems/s on CI, -10%
   {128, 720},
   {512, 390},
   {2048, 380},
@@ -360,15 +360,10 @@ static void run_fade(
     const Core::GainRamp ramp = makeRamp(nFrames);
     const unsigned offset = getOffset(nFrames);
 
-    evaluate(
-      name,
-      baseline,
-      [&]() {
-        std::copy(ones.begin(), ones.end(), data.begin());
-        Core::fade<nChannels>(ramp, offset, nFrames, data.data());
-      },
-      nChannels,
-      true);
+    evaluate(name, baseline, nChannels, [&]() {
+      std::copy(ones.begin(), ones.end(), data.begin());
+      Core::fade<nChannels>(ramp, offset, nFrames, data.data());
+    });
   }
 }
 
@@ -458,15 +453,10 @@ static void run_fade_planar(
     const Core::GainRamp ramp = makeRamp(nFrames);
     const unsigned offset = getOffset(nFrames);
 
-    evaluate(
-      name,
-      baseline,
-      [&]() {
-        std::copy(ones.begin(), ones.end(), data.begin());
-        Core::fadePlanar(ramp, offset, inOutBuffer);
-      },
-      nChannels,
-      true);
+    evaluate(name, baseline, nChannels, [&]() {
+      std::copy(ones.begin(), ones.end(), data.begin());
+      Core::fadePlanar(ramp, offset, inOutBuffer);
+    });
   }
 }
 
@@ -530,15 +520,10 @@ static void run_crossfade_interleaved(
     const Core::CrossfadeRamp ramp(direction, getRampFrames(nFrames));
     const unsigned offset = getOffset(nFrames);
 
-    evaluate(
-      name,
-      baseline,
-      [&]() {
-        std::copy(zeros.begin(), zeros.end(), data.begin());
-        Core::crossfade<2>(ramp, offset, nFrames, other.data(), data.data());
-      },
-      2,
-      true);
+    evaluate(name, baseline, 2, [&]() {
+      std::copy(zeros.begin(), zeros.end(), data.begin());
+      Core::crossfade<2>(ramp, offset, nFrames, other.data(), data.data());
+    });
   }
 }
 
@@ -606,15 +591,10 @@ static void run_crossfade(
     const Core::CrossfadeRamp ramp(direction, getRampFrames(nFrames));
     const unsigned offset = getOffset(nFrames);
 
-    evaluate(
-      name,
-      baseline,
-      [&]() {
-        std::copy(ones.begin(), ones.end(), data.begin());
-        Core::crossfadePlanar(ramp, offset, otherBuffer, inOutBuffer);
-      },
-      nChannels,
-      true);
+    evaluate(name, baseline, nChannels, [&]() {
+      std::copy(ones.begin(), ones.end(), data.begin());
+      Core::crossfadePlanar(ramp, offset, otherBuffer, inOutBuffer);
+    });
   }
 }
 
