@@ -9,6 +9,7 @@
 # $4 - pkg_suffix (unused for now, accepted for parity with build-on-linux.sh)
 # $5 - release flag (ON/OFF, default: OFF)
 # $6 - optional: "asan" to enable AddressSanitizer
+# Environment variable GO_CMAKE_EXTRA_PRMS - additional parameters for cmake
 
 set -e
 
@@ -66,7 +67,8 @@ CMAKE_WIN_PRMS=(-DASIO_SDK_DIR=/usr/local/asio-sdk
 
 CMAKE_APP_PRMS=(-DGO_USE_JACK=ON ${CMAKE_VERSION_PRMS} ${CMAKE_RELEASE_FLAG_PRM} ${ASAN_FLAG})
 
-cmake -G "MSYS Makefiles" "${CMAKE_WIN_PRMS[@]}" "${CMAKE_APP_PRMS[@]}" . "$SRC_DIR"
+# GO_CMAKE_EXTRA_PRMS is expanded without quotes on purpose: it is a string of several parameters
+cmake -G "MSYS Makefiles" "${CMAKE_WIN_PRMS[@]}" "${CMAKE_APP_PRMS[@]}" ${GO_CMAKE_EXTRA_PRMS} . "$SRC_DIR"
 make $PARALLEL_PRMS VERBOSE=1 package
 
 popd

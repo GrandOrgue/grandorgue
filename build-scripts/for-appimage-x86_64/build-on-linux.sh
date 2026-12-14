@@ -5,6 +5,7 @@
 # $3 - Go source Dir. If not set then relative to the script dir
 # $4 - pkg_suffix
 # $5 - release flag (ON/OFF, default: OFF)
+# Environment variable GO_CMAKE_EXTRA_PRMS - additional parameters for cmake
 
 set -e
 
@@ -31,8 +32,8 @@ GO_PRMS="-DCMAKE_INSTALL_PREFIX=/usr \
   -DGO_USE_JACK=OFF \
   $CMAKE_RELEASE_FLAG_PRM \
   $CMAKE_VERSION_PRMS"
-echo "cmake -G \"Unix Makefiles\" $GO_PRMS . $SRC_DIR"
-cmake -G "Unix Makefiles" $GO_PRMS . $SRC_DIR
+echo "cmake -G \"Unix Makefiles\" $GO_PRMS $GO_CMAKE_EXTRA_PRMS . $SRC_DIR"
+cmake -G "Unix Makefiles" $GO_PRMS $GO_CMAKE_EXTRA_PRMS . $SRC_DIR
 make -k $PARALLEL_PRMS
 make install DESTDIR=AppDir
 
