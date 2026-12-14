@@ -572,6 +572,6 @@ When eliminating redundant methods, prefer using existing object methods rather 
 - **License**: GPL-2.0-or-later
 - **Main branch**: `master`
 - **C++ Standard**: C++20
-- **Build system**: CMake 3.10+
+- **Build system**: CMake 3.13+
 - **GUI Framework**: wxWidgets
 - **Primary platforms**: Linux, Windows, macOS
