@@ -18,9 +18,9 @@
 
 class GOMemoryPool;
 class GOOrganModel;
+struct GOSoundSampler;
 class GOTestOrganController;
 class GOTestSoundingPipe;
-struct GOSoundSampler;
 
 class GOSoundingPipe : public GOPipe,
                        private GOCacheObject,

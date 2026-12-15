@@ -6,6 +6,7 @@
 
 #include "GOTemperamentMtsEsp.h"
 
+#include <cassert>
 #include <memory>
 #include <utility>
 
@@ -57,9 +58,10 @@ MTSClient *GOMtsEspClientSource::EnsureClientRegistered() {
 }
 
 double GOMtsEspClientSource::GetRetuning(unsigned noteNumber) {
+  assert(noteNumber <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER);
   // channel -1: the master's tuning for all channels
   return MTS_RetuningInSemitones(
-    EnsureClientRegistered(), (char)noteNumber, -1);
+    EnsureClientRegistered(), static_cast<char>(noteNumber), -1);
 }
 
 bool GOMtsEspClientSource::HasMaster() {
