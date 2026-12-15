@@ -298,8 +298,15 @@ void GOTestPerfSoundBufferPlanarMutable::TestPerfFillWithSilence() {
 
     fill_with_sine_wave(buffer);
 
-    RunAndEvaluateTest("FillWithSilence", baseline, NUM_CHANNELS, [&buffer]() {
-      buffer.FillWithSilence();
+    // The view gets a size the optimizer cannot prove constant: see
+    // getOpaqueSize(). Without it, the compiler fully unrolls
+    // FillWithSilence() into straight-line code that runtime-sized buffers
+    // never take.
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferPlanarMutable view(buffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest("FillWithSilence", baseline, NUM_CHANNELS, [&view]() {
+      view.FillWithSilence();
     });
   }
 }
@@ -316,9 +323,16 @@ void GOTestPerfSoundBufferPlanarMutable::TestPerfCopyFrom() {
     fill_with_sine_wave(srcBuffer);
     dstBuffer.FillWithSilence();
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferPlanarMutable srcView(
+      srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferPlanarMutable dstView(
+      dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
     RunAndEvaluateTest(
-      "CopyFrom", baseline, NUM_CHANNELS, [&dstBuffer, &srcBuffer]() {
-        dstBuffer.CopyFrom(srcBuffer);
+      "CopyFrom", baseline, NUM_CHANNELS, [&dstView, &srcView]() {
+        dstView.CopyFrom(srcView);
       });
   }
 }
@@ -335,9 +349,16 @@ void GOTestPerfSoundBufferPlanarMutable::TestPerfAddFrom() {
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstBuffer);
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferPlanarMutable srcView(
+      srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferPlanarMutable dstView(
+      dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
     RunAndEvaluateTest(
-      "AddFrom", baseline, NUM_CHANNELS, [&dstBuffer, &srcBuffer]() {
-        dstBuffer.AddFrom(srcBuffer);
+      "AddFrom", baseline, NUM_CHANNELS, [&dstView, &srcView]() {
+        dstView.AddFrom(srcView);
       });
   }
 }
@@ -362,8 +383,7 @@ void GOTestPerfSoundBufferPlanarMutable::TestPerfAddFromWithCoefficient() {
     // scalar code instead of the packed vector loop real (runtime-sized)
     // buffers get, making this test measure a code path production traffic
     // never actually takes.
-    unsigned nFrames = GOTestPerfOpaqueSize(baseline.m_BufferSize);
-
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     GOSoundBufferPlanarMutable srcView(
       srcBuffer.GetData(), NUM_CHANNELS, nFrames);
     GOSoundBufferPlanarMutable dstView(
@@ -389,10 +409,16 @@ void GOTestPerfSoundBufferPlanarMutable::TestPerfCopyChannelFrom() {
     fill_with_sine_wave(srcBuffer);
     dstBuffer.FillWithSilence();
 
-    RunAndEvaluateTest(
-      "CopyChannelFrom", baseline, 1, [&dstBuffer, &srcBuffer]() {
-        dstBuffer.CopyChannelFrom(srcBuffer, 0, 1);
-      });
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferPlanarMutable srcView(
+      srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferPlanarMutable dstView(
+      dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest("CopyChannelFrom", baseline, 1, [&dstView, &srcView]() {
+      dstView.CopyChannelFrom(srcView, 0, 1);
+    });
   }
 }
 
@@ -409,10 +435,16 @@ void GOTestPerfSoundBufferPlanarMutable::TestPerfAddChannelFrom() {
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstBuffer);
 
-    RunAndEvaluateTest(
-      "AddChannelFrom", baseline, 1, [&dstBuffer, &srcBuffer]() {
-        dstBuffer.AddChannelFrom(srcBuffer, 0, 1);
-      });
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferPlanarMutable srcView(
+      srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferPlanarMutable dstView(
+      dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest("AddChannelFrom", baseline, 1, [&dstView, &srcView]() {
+      dstView.AddChannelFrom(srcView, 0, 1);
+    });
   }
 }
 
@@ -434,8 +466,7 @@ void GOTestPerfSoundBufferPlanarMutable::
     constexpr float coeff = 0.5f;
 
     // See TestPerfAddFromWithCoefficient() above for why this view exists.
-    unsigned nFrames = GOTestPerfOpaqueSize(baseline.m_BufferSize);
-
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     GOSoundBufferPlanarMutable srcView(
       srcBuffer.GetData(), NUM_CHANNELS, nFrames);
     GOSoundBufferPlanarMutable dstView(
@@ -463,9 +494,15 @@ void GOTestPerfSoundBufferPlanarMutable::TestPerfDeinterleaveFrom() {
     srcBuffer.FillWithSilence();
     dstBuffer.FillWithSilence();
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferPlanarMutable dstView(
+      dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
     RunAndEvaluateTest(
-      "DeinterleaveFrom", baseline, NUM_CHANNELS, [&dstBuffer, &srcBuffer]() {
-        dstBuffer.DeinterleaveFrom(srcBuffer);
+      "DeinterleaveFrom", baseline, NUM_CHANNELS, [&dstView, &srcView]() {
+        dstView.DeinterleaveFrom(srcView);
       });
   }
 }
@@ -485,12 +522,15 @@ void GOTestPerfSoundBufferPlanarMutable::TestPerfAddDeinterleaveFrom() {
     srcBuffer.FillWithSilence();
     fill_with_sine_wave(dstBuffer);
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferPlanarMutable dstView(
+      dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
     RunAndEvaluateTest(
-      "AddDeinterleavedFrom",
-      baseline,
-      NUM_CHANNELS,
-      [&dstBuffer, &srcBuffer]() {
-        dstBuffer.AddDeinterleavedFrom(srcBuffer);
+      "AddDeinterleavedFrom", baseline, NUM_CHANNELS, [&dstView, &srcView]() {
+        dstView.AddDeinterleavedFrom(srcView);
       });
   }
 }
@@ -509,9 +549,15 @@ void GOTestPerfSoundBufferPlanarMutable::TestPerfInterleaveTo() {
     fill_with_sine_wave(srcBuffer);
     dstBuffer.FillWithSilence();
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferPlanarMutable srcView(
+      srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
     RunAndEvaluateTest(
-      "InterleaveTo", baseline, NUM_CHANNELS, [&srcBuffer, &dstBuffer]() {
-        srcBuffer.InterleaveTo(dstBuffer);
+      "InterleaveTo", baseline, NUM_CHANNELS, [&srcView, &dstView]() {
+        srcView.InterleaveTo(dstView);
       });
   }
 }

@@ -13,10 +13,12 @@
 #include <format>
 #include <iostream>
 
-// Deliberately not inline and not static, so it stays a real cross-TU call
-// (see GOTestPerfOpaqueSize() in the header) instead of being folded back
-// into a compile-time constant by the optimizer.
-unsigned GOTestPerfOpaqueSize(unsigned bufferSize) { return bufferSize; }
+// Deliberately out of line, so it stays a real cross-TU call (see
+// getOpaqueSize() in the header) instead of being folded back into a
+// compile-time constant by the optimizer.
+unsigned GOTestPerfSoundBufferBase::getOpaqueSize(unsigned bufferSize) {
+  return bufferSize;
+}
 
 unsigned GOTestPerfSoundBufferBase::GetNIterations(
   unsigned bufferSize, unsigned nItemsPerFrame, double mItemsPerSecond) const {

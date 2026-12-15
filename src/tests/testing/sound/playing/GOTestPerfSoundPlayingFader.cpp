@@ -124,7 +124,9 @@ void GOTestPerfSoundPlayingFader::TestPerfConstantGain() {
   std::cout << "\nPerformance test: GOSoundPlayingFader::Process, "
                "constant gain\n";
   for (const GOTestPerfSoundBufferBaseline &baseline : BASELINE_CONSTANT_GAIN) {
-    const unsigned nFrames = baseline.m_BufferSize;
+    // The buffer gets a size the optimizer cannot prove constant: see
+    // getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     const std::vector<float> ones(nFrames * N_CHANNELS, 1.0f);
     std::vector<float> data(ones);
     GOSoundBufferMutable buffer(data.data(), N_CHANNELS, nFrames);
@@ -146,7 +148,8 @@ void GOTestPerfSoundPlayingFader::TestPerfRamp() {
   std::cout << "\nPerformance test: GOSoundPlayingFader::Process, "
                "ramp over the whole block\n";
   for (const GOTestPerfSoundBufferBaseline &baseline : BASELINE_RAMP) {
-    const unsigned nFrames = baseline.m_BufferSize;
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     const std::vector<float> ones(nFrames * N_CHANNELS, 1.0f);
     std::vector<float> data(ones);
     GOSoundBufferMutable buffer(data.data(), N_CHANNELS, nFrames);
@@ -169,7 +172,8 @@ void GOTestPerfSoundPlayingFader::TestPerfGrowthToDecay() {
                "growth turned to decay inside the block (2 calls)\n";
   for (const GOTestPerfSoundBufferBaseline &baseline :
        BASELINE_GROWTH_TO_DECAY) {
-    const unsigned nFrames = baseline.m_BufferSize;
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     const std::vector<float> ones(nFrames * N_CHANNELS, 1.0f);
     std::vector<float> data(ones);
     GOSoundBufferMutable buffer(data.data(), N_CHANNELS, nFrames);
@@ -196,7 +200,8 @@ void GOTestPerfSoundPlayingFader::TestPerfTargetReachedMidBlock() {
                "target reached in the middle of the block\n";
   for (const GOTestPerfSoundBufferBaseline &baseline :
        BASELINE_TARGET_REACHED_MID_BLOCK) {
-    const unsigned nFrames = baseline.m_BufferSize;
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     const std::vector<float> ones(nFrames * N_CHANNELS, 1.0f);
     std::vector<float> data(ones);
     GOSoundBufferMutable buffer(data.data(), N_CHANNELS, nFrames);
