@@ -40,12 +40,11 @@ void GOTestTemperament::TestOriginalHasNoOffset() {
   GOAssert(
     original.IsTemperamentOriginalBased(),
     "The first temperament should be the original-based one");
-  for (unsigned noteNumber = 0; noteNumber < N_NOTES; ++noteNumber)
+  for (unsigned noteI = 0; noteI < N_NOTES; ++noteI)
     GOAssert(
-      original.GetOffset(noteNumber) == 0,
+      original.GetOffset(noteI) == 0,
       std::format(
-        "The original temperament should have no offset for note {}",
-        noteNumber));
+        "The original temperament should have no offset for note {}", noteI));
 }
 
 void GOTestTemperament::TestNotLiveOffsetsRepeatEveryOctave() {
@@ -65,16 +64,16 @@ void GOTestTemperament::TestNotLiveOffsetsRepeatEveryOctave() {
     // a live temperament reads an external source (the MTS-ESP master of the
     // machine), so its offsets are not fixed
     if (!temperament.IsLive()) {
-      for (unsigned noteNumber = 0; noteNumber < N_NOTES; ++noteNumber) {
-        const float offset = temperament.GetOffset(noteNumber);
+      for (unsigned noteI = 0; noteI < N_NOTES; ++noteI) {
+        const float offset = temperament.GetOffset(noteI);
 
         GOAssert(
-          offset == temperament.GetOffset(noteNumber % 12),
+          offset == temperament.GetOffset(noteI % 12),
           std::format(
             "{}: the offset of note {} should equal the one of note {}",
             temperament.GetName().ToStdString(),
-            noteNumber,
-            noteNumber % 12));
+            noteI,
+            noteI % 12));
         if (offset != 0)
           hasOffset = true;
       }
@@ -138,37 +137,35 @@ void GOTestTemperament::TestMtsEspOffsetsByNoteNumber() {
 
   const GOTemperamentMtsEsp temperament(std::move(oSource));
 
-  for (unsigned noteNumber = 0;
-       noteNumber <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER;
-       ++noteNumber)
+  for (unsigned noteI = 0; noteI <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER;
+       ++noteI)
     GOAssert(
-      std::abs(temperament.GetOffset(noteNumber) - noteNumber) < 1e-3,
+      std::abs(temperament.GetOffset(noteI) - noteI) < 1e-3,
       std::format(
         "Note {} should get the master's retuning of note {} in cents, got {}",
-        noteNumber,
-        noteNumber,
-        temperament.GetOffset(noteNumber)));
+        noteI,
+        noteI,
+        temperament.GetOffset(noteI)));
   GOAssert(
     std::abs(temperament.GetOffset(128) - 116) < 1e-3
       && std::abs(temperament.GetOffset(139) - 127) < 1e-3
       && std::abs(temperament.GetOffset(140) - 116) < 1e-3
       && std::abs(temperament.GetOffset(255) - 123) < 1e-3,
     "A note above 127 should be folded down by octaves into 116-127");
-  for (unsigned noteNumber = 0; noteNumber < N_NOTES; ++noteNumber) {
+  for (unsigned noteI = 0; noteI < N_NOTES; ++noteI) {
     const unsigned maxNoteNumber = GOTemperamentMtsEsp::MAX_NOTE_NUMBER;
-    const unsigned folded = GOTemperamentMtsEsp::foldNoteNumber(noteNumber);
+    const unsigned folded = GOTemperamentMtsEsp::foldNoteNumber(noteI);
     const bool isInRange = folded <= maxNoteNumber;
-    const bool isSamePitchClass = folded % 12 == noteNumber % 12;
-    const bool isHighestOrSame = noteNumber > maxNoteNumber
-      ? folded + 12 > maxNoteNumber
-      : folded == noteNumber;
+    const bool isSamePitchClass = folded % 12 == noteI % 12;
+    const bool isHighestOrSame
+      = noteI > maxNoteNumber ? folded + 12 > maxNoteNumber : folded == noteI;
 
     GOAssert(
       isInRange && isSamePitchClass && isHighestOrSame,
       std::format(
         "Note {} should fold to the highest note 0-127 of its pitch class, "
         "got {}",
-        noteNumber,
+        noteI,
         folded));
   }
 }
