@@ -1,0 +1,126 @@
+/*
+ * Copyright 2026 GrandOrgue contributors (see AUTHORS)
+ * License GPL-2.0 or later
+ * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
+ */
+
+#ifndef GOTEMPERAMENTMTSESP_H
+#define GOTEMPERAMENTMTSESP_H
+
+#include <memory>
+
+#include "GOTemperament.h"
+
+/**
+ * A temperament that follows an MTS-ESP tuning master: a separate program or
+ * plugin (ODDSound MTS-ESP), e.g. a tuning plugin in a DAW, that publishes the
+ * tuning of all MIDI notes to every MTS-ESP client in the system, GrandOrgue
+ * being one of them.
+ *
+ * The offset of a pipe is the master's retuning of the pipe's MIDI note number
+ * from the equal temperament. Without a master it is 0 for every note, so the
+ * organ plays in the equal temperament at A = 440 Hz. The offsets change
+ * whenever the master changes its tuning, so the temperament is live. Its
+ * status tells whether a master is connected and the name of its scale.
+ *
+ * The temperament reads the master through a Source: the MTS-ESP library by
+ * default, a fake one in the tests.
+ */
+class GOTemperamentMtsEsp : public GOTemperament {
+  // tests the folding of note numbers and the shortening of scale names
+  friend class GOTestTemperament;
+
+public:
+  /**
+   * The highest MIDI note number an MTS-ESP master gives a tuning for: the
+   * MTS-ESP client takes a 7-bit MIDI note number. The tuning of a higher note
+   * number is read from a lower one, see foldNoteNumber()
+   */
+  static constexpr unsigned MAX_NOTE_NUMBER = 127;
+
+  /**
+   * The longest word of the master's scale name shown in the status: the
+   * temperament label wraps at spaces only, so a longer word would overflow it
+   */
+  static constexpr unsigned MAX_WORD_LENGTH = 18;
+
+  /**
+   * Where the temperament reads the master from. The methods are not const
+   * because the source of the MTS-ESP library registers its client when it
+   * first reads
+   */
+  class Source {
+  public:
+    virtual ~Source() {}
+
+    /**
+     * Returns the retuning in semitones of a MIDI note number
+     * 0-MAX_NOTE_NUMBER from the equal temperament
+     */
+    virtual double GetRetuning(unsigned noteNumber) = 0;
+
+    /**
+     * Returns whether a master is connected
+     */
+    virtual bool HasMaster() = 0;
+
+    /**
+     * Returns the name of the master's scale, empty if it has none
+     */
+    virtual wxString GetScaleName() = 0;
+  };
+
+private:
+  std::unique_ptr<Source> o_source;
+
+  /**
+   * Returns the note number in 0-MAX_NOTE_NUMBER that the tuning of the note is
+   * read from
+   */
+  static unsigned foldNoteNumber(unsigned noteNumber);
+
+  /**
+   * Returns the name with every word longer than MAX_WORD_LENGTH cut to that
+   * length, ending with "..."
+   */
+  static wxString shortenLongWords(const wxString &name);
+
+public:
+  /**
+   * Creates the temperament reading the MTS-ESP master of this process
+   */
+  GOTemperamentMtsEsp();
+
+  /**
+   * Creates the temperament reading the given source (for tests)
+   */
+  explicit GOTemperamentMtsEsp(std::unique_ptr<Source> oSource);
+
+  /**
+   * Returns the master's retuning of the note in cents. A note number above
+   * MAX_NOTE_NUMBER is folded down by octaves to the highest note with the same
+   * pitch class
+   */
+  float GetOffset(unsigned noteNumber) const override;
+
+  /**
+   * The master may change the tuning at any time, so the organ re-reads it
+   * periodically. A note number above MAX_NOTE_NUMBER is folded to a lower
+   * one, so all notes of the master are live
+   */
+  unsigned GetNLiveNotes() const override { return MAX_NOTE_NUMBER + 1; }
+
+  /**
+   * The organ sounds at the pitch the master gives, so the organ-wide and
+   * windchest pitch corrections do not apply
+   */
+  bool IsAbsolutePitch() const override { return true; }
+
+  /**
+   * Returns the name of the master's scale ("connected" if it has none), or
+   * "no master". Words of the name longer than MAX_WORD_LENGTH are shortened
+   */
+  wxString GetStatus() const override;
+};
+
+#endif /* GOTEMPERAMENTMTSESP_H */
