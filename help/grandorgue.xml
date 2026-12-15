@@ -571,8 +571,13 @@ Opens a bunch of menus and sub menus allowing to select a new tuning temperament
             To use this item, the MTS-ESP runtime library installed by any
             ODDSound MTS-ESP product must be present on the system;
             GrandOrgue loads it at start and connects to a running master
-            automatically. The item is absent in a build made without
-            MTS-ESP support.
+            automatically. It is looked for only at the place where the
+            ODDSound installers put it: LIBMTS.dll in the MTS-ESP folder of
+            the common program files on Windows,
+            /Library/Application Support/MTS-ESP/libMTS.dylib on macOS and
+            /usr/local/lib/libMTS.so on Linux. Without it the item plays in
+            the equal temperament at A = 440 Hz. The item is absent in a
+            build made without MTS-ESP support.
           </para>
 
           <para>
