@@ -5,7 +5,7 @@ rem install MSYS2 itself and its packages, which need admin rights. Set
 rem MSYS2_DIR to control/detect a non-default MSYS2 location
 rem (default C:\msys64).
 rem
-rem Accepts, in any order: [wx32 | auto] [tests | notests] [asan | noasan]
+rem Accepts, in any order: [wxXY | auto] [tests | notests] [asan | noasan]
 rem (see prepare-msys2.sh)
 
 setlocal

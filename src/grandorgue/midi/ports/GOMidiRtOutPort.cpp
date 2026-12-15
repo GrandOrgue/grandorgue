@@ -42,7 +42,7 @@ bool GOMidiRtOutPort::Open(unsigned id) {
   Close(false);
   if (!m_port)
     try {
-      m_port = new RtMidiOut(m_api, (const char *)GetClientName().fn_str());
+      m_port = new RtMidiOut(m_api, GetClientName().ToStdString());
     } catch (RtMidiError &e) {
       wxString error = wxString::FromAscii(e.getMessage().c_str());
       wxLogError(_("RtMidi error: %s"), error.c_str());
@@ -52,7 +52,7 @@ bool GOMidiRtOutPort::Open(unsigned id) {
   try {
     for (unsigned i = 0; i < m_port->getPortCount(); i++) {
       if (m_DeviceName == wxString::FromAscii(m_port->getPortName(i).c_str())) {
-        m_port->openPort(i, (const char *)GetMyNativePortName().fn_str());
+        m_port->openPort(i, GetMyNativePortName().ToStdString());
         m_IsActive = true;
         break;
       }
