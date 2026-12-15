@@ -6,6 +6,7 @@
 set -e
 
 DIR=`dirname $0`
+APT_GET_RETRY=$(readlink -f "$DIR/../apt-get-retry.sh")
 
 . $DIR/prepare-parse-prms.bash
 
@@ -25,7 +26,7 @@ wx30)
   WX_PKG_NAME=libwxgtk3.0-gtk3-dev
   ;;
 *)
-  sudo apt-get update
+  $APT_GET_RETRY update
   # search for the last available version of libwxgtk
   WX_PKG_NAME=$(
     apt-cache pkgnames libwxgtk \
@@ -46,30 +47,30 @@ OS_DISTR=$(awk -F= '$1=="ID" {print $2;}' /etc/os-release)
 
 if [[ "$TARGET_ARCH" == "$CURRENT_ARCH" ]]; then
   GCC_SUFFIX=""
-  sudo apt update
+  $APT_GET_RETRY update
 else
   sudo dpkg --add-architecture "$TARGET_ARCH"
 
   # ubuntu has different urls for different architectures
   [[ "$OS_DISTR" == "ubuntu" ]] && $DIR/prepare-ubuntu-multiarch-repos.sh
-  sudo apt update
+  $APT_GET_RETRY update
 
   # remove an odd version of packages that prevents installing same packages for foreign arch
   $DIR/prepare-debian-based-align-libs.sh $TARGET_ARCH
 
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y dpkg-dev
+  $APT_GET_RETRY install -y dpkg-dev
   GCC_SUFFIX=-$(dpkg-architecture -A $TARGET_ARCH -q DEB_TARGET_MULTIARCH)
 fi
 
 # it is necessary for future installing wx
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+$APT_GET_RETRY install -y \
   libcups2:$TARGET_ARCH
 
 OPTIONAL_PKGS=""
 [[ "$INSTALL_TESTS" == "tests" ]] && OPTIONAL_PKGS="$OPTIONAL_PKGS gcovr"
 # libasan.a (static) is included in the gcc package, no extra install needed for ASAN
 
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+$APT_GET_RETRY install -y \
   cmake \
   docbook-xsl \
   dpkg-dev \
@@ -103,7 +104,7 @@ pushd deb
 wget \
   https://github.com/GrandOrgue/YamlCppAdd/releases/download/0.6.2-5.go/libyaml-cpp-static_0.6.2-5.go_all.deb
 
-sudo apt-get install -y \
+$APT_GET_RETRY install -y \
   ./libyaml-cpp-static_0.6.2-5.go_all.deb
 popd
 
