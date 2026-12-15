@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# $1 - wx version: empty or auto. wxWidgets 3.3 from the MSYS2 ucrt64
-#      repository is used
+# $1 - wx version: empty or auto chooses the latest version available in the
+#      MSYS2 ucrt64 repository; wxXY pins a version, e.g. wx34
 
 set -e
 
@@ -10,9 +10,9 @@ WX_VER=$1
 APT_GET_RETRY=$(readlink -f "$BASE_DIR/../apt-get-retry.sh")
 
 case "${WX_VER:-auto}" in
-auto) ;;
+auto | wx[0-9][0-9]*) ;;
 *)
-  echo "Unsupported wx version $WX_VER: only auto is available" >&2
+  echo "Unsupported wx version $WX_VER: use auto or wxXY, e.g. wx34" >&2
   exit 1
   ;;
 esac
@@ -53,7 +53,7 @@ pushd deb
 
 # MSYS2 packages are built against newer libstdc++.
 # It will be downloaded as a dependency for the packages below.
-source $BASE_DIR/msys2-packages.sh
+source "$BASE_DIR/msys2-packages.sh" "${WX_VER:-auto}"
 PACKAGES_FROM_MSYS2=("${MSYS2_LIB_PACKAGES[@]}")
 DEB_PACKAGES_FROM_MSYS2=("${PACKAGES_FROM_MSYS2[@]/%/-msys2-ucrt64}")
 if ! dpkg -l "${DEB_PACKAGES_FROM_MSYS2[@]}" &>/dev/null; then
@@ -67,6 +67,9 @@ if ! dpkg -l "${DEB_PACKAGES_FROM_MSYS2[@]}" &>/dev/null; then
   # so it reports a conflict even though the installed gcc-libs is the
   # newer, compatible version. Excluding it is safe since it carries no
   # files of its own.
+  # msys2dl downloads its package database only if it is missing, so a stale
+  # cached database may not know the wxWidgets version chosen above.
+  rm -rf "${MSYS2DL_HOME:-$HOME/.local/share/msys2dl}/db"
   msys2dl make-deb --output ./msys2 --env ucrt64 --exclude mingw-w64-ucrt-x86_64-gcc-libs -- "${PACKAGES_FROM_MSYS2[@]}"
   sudo dpkg -i msys2/*.deb
 fi

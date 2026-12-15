@@ -203,6 +203,7 @@ jobs:
             for: win64
             prepare: "debian-based"
             build_on: linux
+            wx_version: auto
             # The GCC 16 UCRT-targeting mingw-w64 cross toolchain is packaged
             # by Ubuntu 26.10 (gcc-mingw-w64 29). It must be the same GCC
             # generation as the libstdc++ runtime downloaded from MSYS2:

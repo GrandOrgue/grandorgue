@@ -1,3 +1,4 @@
+- Fixed Windows builds after MSYS2 replaced wxWidgets 3.3 with 3.4 by selecting the latest available wxWidgets MSYS2 package automatically
 - Dropped support of x86_64 CPUs without AVX2 and armhf CPUs without NEON or VFPv4 in the ready-made builds; such CPUs can still be supported by building GrandOrgue from the sources, see "Building for old processors" in BUILD.md https://github.com/GrandOrgue/grandorgue/discussions/2745
 - Fixed the Organ settings dialog being reloaded, with its unapplied changes lost, when opened again while already open
 - Discontinued macOS Intel builds on GitHub because Homebrew 7.0.0 stopped routine Intel bottle builds https://brew.sh/2026/09/13/homebrew-7.0.0
