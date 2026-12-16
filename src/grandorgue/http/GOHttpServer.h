@@ -84,7 +84,8 @@ public:
    * the next shorter prefix
    */
   virtual bool HandleHttpRequest(
-    const GOHttpRequest &request, GOHttpResponse &response) = 0;
+    const GOHttpRequest &request, GOHttpResponse &response)
+    = 0;
 };
 
 /**

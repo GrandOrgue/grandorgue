@@ -32,9 +32,8 @@ GOMidiSystem::GOMidiSystem(GOConfig &config)
 
     AddPendingEvent(event);
   });
-  m_HttpServer.SetMainThreadEventProcessor([this]() {
-    ProcessPendingEvents();
-  });
+  m_HttpServer.SetMainThreadEventProcessor(
+    [this]() { ProcessPendingEvents(); });
   m_HttpServer.RegisterHandler("/", &m_RemoteHandler);
 }
 
