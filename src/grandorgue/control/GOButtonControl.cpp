@@ -11,7 +11,6 @@
 
 #include <nlohmann/json.hpp>
 #include <wx/intl.h>
-#include <wx/strconv.h>
 
 #include "config/GOConfigReader.h"
 #include "gui/GOGuiOrgan.h"
@@ -119,9 +118,9 @@ void GOButtonControl::TriggerElementActions(unsigned no) {
 static nlohmann::json buttonToJson(const GOButtonControl &button) {
   nlohmann::json json;
 
-  json["path"] = std::string(button.GetPath().ToStdString(wxConvUTF8));
-  json["name"] = std::string(button.GetName().ToStdString(wxConvUTF8));
-  json["type"] = std::string(button.GetMidiTypeCode().ToStdString(wxConvUTF8));
+  json["path"] = std::string(button.GetPath().utf8_str().data());
+  json["name"] = std::string(button.GetName().utf8_str().data());
+  json["type"] = std::string(button.GetMidiTypeCode().utf8_str().data());
   json["isPushbutton"] = button.IsPushbutton();
   json["isEngaged"] = button.IsEngaged();
   json["isReadOnly"] = button.IsReadOnly();

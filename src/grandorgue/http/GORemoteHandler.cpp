@@ -10,7 +10,6 @@
 #include <string>
 
 #include <nlohmann/json.hpp>
-#include <wx/strconv.h>
 
 #include "control/GOButtonControl.h"
 #include "gui/GOGuiOrgan.h"
@@ -31,7 +30,7 @@ static const char *const HTML_STYLE
     "</style>";
 
 static std::string toUtf8(const wxString &str) {
-  return std::string(str.ToStdString(wxConvUTF8));
+  return std::string(str.utf8_str().data());
 }
 
 static std::string escapeHtml(const std::string &str) {

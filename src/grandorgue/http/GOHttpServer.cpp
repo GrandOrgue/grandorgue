@@ -21,7 +21,6 @@
 #include <utility>
 #include <vector>
 
-#include <wx/strconv.h>
 #include <wx/string.h>
 
 #include "httplib.h"
@@ -80,7 +79,7 @@ private:
   }
 
   static std::string normalizePrefix(const wxString &prefix) {
-    std::string res = prefix.ToStdString(wxConvUTF8);
+    std::string res = prefix.utf8_str().data();
 
     if (res.empty() || res[0] != '/')
       res = "/" + res;
