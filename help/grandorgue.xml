@@ -6797,7 +6797,7 @@ sample set customization in the current preset file. It has the same usage as th
       </sect2>
       <sect2>
         <title>Transposer</title>
-        <para>The third row controls the transposer. The transposer state is mirrored in the <link linkend="transposer">transposer</link> spinner in the toolbar.</para>
+        <para>The left half of the third row controls the transposer. The transposer state is mirrored in the <link linkend="transposer">transposer</link> spinner in the toolbar.</para>
         <informaltable frame="none">
           <tgroup cols="2">
             <colspec colname="c1" colsep="0" rowsep="0" colwidth="100px"/>
@@ -6814,6 +6814,30 @@ sample set customization in the current preset file. It has the same usage as th
               <row valign="top">
                 <entry><emphasis role="strong">Label in between</emphasis></entry>
                 <entry>This label displays the current transposer state. It is an "active" label, and as such supports a <link linkend="activelabel">MIDI send</link> configuration</entry>
+              </row>
+            </tbody>
+          </tgroup>
+        </informaltable>
+      </sect2>
+      <sect2>
+        <title>Volume</title>
+        <para>The right half of the third row controls the master volume. The volume is mirrored in the <link linkend="volumecontrol">volume</link> control in the toolbar.</para>
+        <informaltable frame="none">
+          <tgroup cols="2">
+            <colspec colname="c1" colsep="0" rowsep="0" colwidth="100px"/>
+            <colspec colname="c2" colsep="0" rowsep="0" />
+            <tbody>
+              <row valign="top">
+                <entry><emphasis role="strong">- button</emphasis></entry>
+                <entry>Decrease the master volume by 1 dB</entry>
+              </row>
+              <row valign="top">
+                <entry><emphasis role="strong">+ button</emphasis></entry>
+                <entry>Increase the master volume by 1 dB</entry>
+              </row>
+              <row valign="top">
+                <entry><emphasis role="strong">Label in between</emphasis></entry>
+                <entry>This label displays the current volume in dB. It is an "active" label, and as such supports a <link linkend="activelabel">MIDI send</link> configuration</entry>
               </row>
             </tbody>
           </tgroup>
