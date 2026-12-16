@@ -28,6 +28,8 @@ message("YAML_CPP_INCLUDE_DIRS=${YAML_CPP_INCLUDE_DIRS}")
 message("YAML_CPP_LIBRARIES=${YAML_CPP_LIBRARIES}")
 
 include_directories(${CMAKE_BINARY_DIR}/src/core/go_defs.h ${CMAKE_CURRENT_SOURCE_DIR}/resource ${CMAKE_SOURCE_DIR}/src/core)
+include_directories(${CMAKE_SOURCE_DIR}/submodules/cpp-httplib)
+include_directories(${CMAKE_SOURCE_DIR}/submodules/json/single_include)
 include_directories(${RT_INCLUDE_DIRS})
 include_directories(${PORTAUDIO_INCLUDE_DIRS})
 include_directories(${ZITACONVOLVER_INCLUDE_DIRS})
@@ -143,6 +145,7 @@ gui/wxcontrols/GORightVisiblePicker.cpp
 gui/wxcontrols/go_gui_utils.cpp
 help/GOHelpController.cpp
 help/GOHelpRequestor.cpp
+http/GOHttpServer.cpp
 loader/GOFileStore.cpp
 loader/GOLoaderFilename.cpp
 loader/GOLoadThread.cpp
@@ -285,6 +288,8 @@ add_library(golib STATIC ${grandorgue_src})
 set(go_libs ${wxWidgets_LIBRARIES} ${YAML_CPP_LIBRARIES} ${RT_LIBRARIES} ${PORTAUDIO_LIBRARIES} ${FFTW_LIBRARIES} ${ZITACONVOLVER_LIBRARIES} CURL::libcurl)
 set(go_libdir ${wxWidgets_LIBRARY_DIRS} ${RT_LIBDIR} ${PORTAUDIO_LIBDIR} ${FFTW_LIBDIR})
 target_include_directories(golib PUBLIC ${YAML_CPP_INCLUDE_DIRS})
+target_include_directories(golib PUBLIC ${CMAKE_SOURCE_DIR}/submodules/cpp-httplib)
+target_include_directories(golib PUBLIC ${CMAKE_SOURCE_DIR}/submodules/json/single_include)
 target_link_libraries(golib GrandOrgueImages GrandOrgueCore ${go_libs})
 link_directories(${go_libdir})
 

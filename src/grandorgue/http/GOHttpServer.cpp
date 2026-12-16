@@ -1,0 +1,243 @@
+/*
+ * Copyright 2006 Milan Digital Audio LLC
+ * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * License GPL-2.0 or later
+ * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
+ */
+
+#include "GOHttpServer.h"
+
+#include <algorithm>
+#include <atomic>
+#include <cctype>
+#include <map>
+#include <mutex>
+#include <shared_mutex>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include <wx/strconv.h>
+#include <wx/string.h>
+
+#include "httplib.h"
+
+static const size_t MAX_PAYLOAD_LENGTH = 1024;
+static const time_t REQUEST_TIMEOUT_SEC = 5;
+
+GOHttpRequest::GOHttpRequest(
+  std::string method,
+  std::string path,
+  std::map<std::string, std::string, std::less<>> headers,
+  std::string body)
+  : m_Method(std::move(method)),
+    m_Path(std::move(path)),
+    m_Headers(std::move(headers)),
+    m_Body(std::move(body)) {}
+
+const std::string &GOHttpRequest::GetHeader(const std::string &name) const {
+  static const std::string empty;
+
+  auto it = m_Headers.find(name);
+
+  return it != m_Headers.end() ? it->second : empty;
+}
+
+class GOHttpServer::Impl {
+private:
+  struct Route {
+    std::string prefix;
+    GOHttpHandler *p_handler;
+  };
+
+  httplib::Server m_Server;
+  std::thread m_Thread;
+  std::atomic_bool m_IsRunning{false};
+  mutable std::shared_mutex m_RoutesMutex;
+  std::vector<Route> m_Routes;
+
+  static bool isPathMatching(
+    const std::string &prefix, const std::string &path) {
+    bool isOk;
+
+    if (prefix == "/")
+      isOk = true;
+    else if (path == prefix)
+      isOk = true;
+    else
+      isOk = path.size() > prefix.size()
+        && path.compare(0, prefix.size(), prefix) == 0
+        && path[prefix.size()] == '/';
+    return isOk;
+  }
+
+  static std::string normalizePrefix(const wxString &prefix) {
+    std::string res = prefix.ToStdString(wxConvUTF8);
+
+    if (res.empty() || res[0] != '/')
+      res = "/" + res;
+    while (res.size() > 1 && res.back() == '/')
+      res.pop_back();
+    return res;
+  }
+
+  bool handleRequest(const httplib::Request &req, httplib::Response &res) {
+    GOHttpRequest request(
+      req.method, req.path, toLowerHeaders(req.headers), req.body);
+    GOHttpResponse response;
+    bool isHandled = false;
+
+    {
+      std::shared_lock<std::shared_mutex> lock(m_RoutesMutex);
+      std::vector<Route> matching;
+
+      for (const Route &route : m_Routes)
+        if (isPathMatching(route.prefix, req.path))
+          matching.push_back(route);
+      std::sort(
+        matching.begin(),
+        matching.end(),
+        [](const Route &one, const Route &two) {
+          return one.prefix.size() > two.prefix.size();
+        });
+      for (const Route &route : matching) {
+        if (!isHandled && route.p_handler->HandleHttpRequest(request, response))
+          isHandled = true;
+      }
+    }
+    if (!isHandled) {
+      response.SetStatus(404);
+      response.SetBody(
+        R"({"error":{"code":"NOT_FOUND","message":"Not found"}})");
+    }
+    res.status = response.GetStatus();
+    res.set_header("Cache-Control", "no-store");
+    res.set_header("Content-Type", response.GetContentType());
+    res.body = response.GetBody();
+    return true;
+  }
+
+  static std::map<std::string, std::string, std::less<>> toLowerHeaders(
+    const httplib::Headers &headers) {
+    std::map<std::string, std::string, std::less<>> res;
+
+    for (const auto &header : headers) {
+      std::string key = header.first;
+
+      for (char &c : key)
+        c = tolower((unsigned char)c);
+      res[key] = header.second;
+    }
+    return res;
+  }
+
+public:
+  Impl() {
+    m_Server.set_payload_max_length(MAX_PAYLOAD_LENGTH);
+    m_Server.set_read_timeout(REQUEST_TIMEOUT_SEC);
+    m_Server.set_write_timeout(REQUEST_TIMEOUT_SEC);
+    m_Server.set_socket_options([](socket_t sock) {
+#ifndef _WIN32
+      // SO_REUSEADDR lets a quick restart bind again without allowing a second
+      // listener on the same port like SO_REUSEPORT does
+      httplib::set_socket_opt(sock, SOL_SOCKET, SO_REUSEADDR, 1);
+#endif
+    });
+
+    auto handler = [this](const httplib::Request &req, httplib::Response &res) {
+      handleRequest(req, res);
+    };
+
+    m_Server.Get(".*", handler);
+    m_Server.Post(".*", handler);
+    m_Server.Put(".*", handler);
+    m_Server.Delete(".*", handler);
+    m_Server.Patch(".*", handler);
+    m_Server.set_exception_handler(
+      [](const httplib::Request &, httplib::Response &res,
+         std::exception_ptr) {
+        res.status = 500;
+        res.set_header("Content-Type", "application/json; charset=utf-8");
+        res.body
+          = R"({"error":{"code":"INTERNAL","message":"Internal error"}})";
+      });
+  }
+
+  bool Start(unsigned port) {
+    bool isStarted = false;
+
+    if (!m_IsRunning.load()) {
+      if (m_Server.bind_to_port("0.0.0.0", (int)port)) {
+        m_IsRunning.store(true);
+        try {
+          m_Thread = std::thread([this]() {
+            m_Server.listen_after_bind();
+            m_IsRunning.store(false);
+          });
+          isStarted = true;
+        } catch (const std::system_error &) {
+          m_IsRunning.store(false);
+          m_Server.stop();
+        }
+      }
+    }
+    return isStarted;
+  }
+
+  void Stop() {
+    if (m_Thread.joinable()) {
+      m_Server.stop();
+      m_Thread.join();
+    }
+    m_IsRunning.store(false);
+  }
+
+  bool IsRunning() const { return m_IsRunning.load(); }
+
+  void RegisterHandler(const wxString &prefix, GOHttpHandler *pHandler) {
+    const std::string normalized = normalizePrefix(prefix);
+    bool isFound = false;
+
+    std::unique_lock<std::shared_mutex> lock(m_RoutesMutex);
+
+    for (Route &route : m_Routes)
+      if (route.p_handler == pHandler) {
+        route.prefix = normalized;
+        isFound = true;
+      }
+    if (!isFound)
+      m_Routes.push_back(Route{normalized, pHandler});
+  }
+
+  void UnregisterHandler(GOHttpHandler *pHandler) {
+    std::unique_lock<std::shared_mutex> lock(m_RoutesMutex);
+
+    m_Routes.erase(
+      std::remove_if(
+        m_Routes.begin(),
+        m_Routes.end(),
+        [pHandler](const Route &route) { return route.p_handler == pHandler; }),
+      m_Routes.end());
+  }
+};
+
+GOHttpServer::GOHttpServer() : mp_impl(std::make_unique<Impl>()) {}
+
+GOHttpServer::~GOHttpServer() { Stop(); }
+
+bool GOHttpServer::Start(unsigned port) { return mp_impl->Start(port); }
+
+void GOHttpServer::Stop() { mp_impl->Stop(); }
+
+bool GOHttpServer::IsRunning() const { return mp_impl->IsRunning(); }
+
+void GOHttpServer::RegisterHandler(
+  const wxString &prefix, GOHttpHandler *pHandler) {
+  mp_impl->RegisterHandler(prefix, pHandler);
+}
+
+void GOHttpServer::UnregisterHandler(GOHttpHandler *pHandler) {
+  mp_impl->UnregisterHandler(pHandler);
+}
