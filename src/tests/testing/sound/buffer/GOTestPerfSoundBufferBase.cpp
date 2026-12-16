@@ -22,13 +22,16 @@ unsigned GOTestPerfSoundBufferBase::getOpaqueSize(unsigned bufferSize) {
 
 unsigned GOTestPerfSoundBufferBase::GetNIterations(
   unsigned bufferSize, unsigned nItemsPerFrame, double mItemsPerSecond) const {
+  const double minMeasurementSeconds = GetMinMeasurementSeconds();
+
   assert(bufferSize > 0);
   assert(nItemsPerFrame > 0);
+  assert(minMeasurementSeconds > 0.0);
 
   // double: the frames of a fast operation may exceed the unsigned range
   const double nFramesPerSecond
     = mItemsPerSecond / static_cast<double>(nItemsPerFrame);
-  const double nMinFrames = nFramesPerSecond * 1e6 * MIN_MEASUREMENT_SECONDS;
+  const double nMinFrames = nFramesPerSecond * 1e6 * minMeasurementSeconds;
   const double nFrames = std::max<double>(GetNFrames(), nMinFrames);
   const double nIterations = nFrames / bufferSize;
 
