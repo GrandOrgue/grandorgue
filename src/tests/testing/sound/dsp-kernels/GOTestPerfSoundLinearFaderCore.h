@@ -14,7 +14,7 @@
 
 /**
  * Measures the throughput of GOSoundLinearFaderCore::fade() and crossfade()
- * (Mitems/sec). Every iteration refills the data first (a repeated in-place
+ * (MItems/s). Every iteration refills the data first (a repeated in-place
  * fade would drive the data to denormals); the refill is a part of the
  * measured time.
  */

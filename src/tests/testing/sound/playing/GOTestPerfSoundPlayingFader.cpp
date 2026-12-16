@@ -21,7 +21,7 @@ const std::string GOTestPerfSoundPlayingFader::TEST_NAME
 
 // Calibration rule: worst of all local and CI runs (GrandOrgue/grandorgue and
 // the fork), minus 10%, rounded down to two significant digits, separately
-// for Release and Debug. Mitems/sec: the frames of an iteration * 2 channels *
+// for Release and Debug. MItems/s: the frames of an iteration * 2 channels *
 // the Process() calls of the iteration. CI runners are noisy: sizes 512 and
 // 2048 were seen there at a fraction of the local throughput.
 // Rebaselined 2026-10-31 against the CI runs of both repos from 2026-10-17..31
@@ -133,13 +133,12 @@ void GOTestPerfSoundPlayingFader::TestPerfConstantGain() {
     RunAndEvaluateTest(
       "FaderConstantGain",
       baseline,
+      N_CHANNELS,
       [&fader, &buffer, &data, &ones]() {
         std::copy(ones.begin(), ones.end(), data.begin());
         fader.Setup(0.5f, 1.0f);
         fader.Process(1.0f, buffer);
-      },
-      N_CHANNELS,
-      true);
+      });
   }
 }
 
@@ -156,13 +155,12 @@ void GOTestPerfSoundPlayingFader::TestPerfRamp() {
     RunAndEvaluateTest(
       "FaderRamp",
       baseline,
+      N_CHANNELS,
       [&fader, &buffer, &data, &ones, nFrames]() {
         std::copy(ones.begin(), ones.end(), data.begin());
         fader.Setup(1.0f, 1.0f, nFrames * 4);
         fader.Process(1.0f, buffer);
-      },
-      N_CHANNELS,
-      true);
+      });
   }
 }
 
@@ -182,15 +180,14 @@ void GOTestPerfSoundPlayingFader::TestPerfGrowthToDecay() {
     RunAndEvaluateTest(
       "FaderGrowthToDecay",
       baseline,
+      N_CHANNELS * 2,
       [&fader, &buffer, &data, &ones, nFrames]() {
         std::copy(ones.begin(), ones.end(), data.begin());
         fader.Setup(1.0f, 1.0f, nFrames * 2);
         fader.Process(1.0f, buffer);
         fader.StartDecreasingVolume(nFrames * 2);
         fader.Process(1.0f, buffer);
-      },
-      N_CHANNELS * 2,
-      true);
+      });
   }
 }
 
@@ -208,13 +205,12 @@ void GOTestPerfSoundPlayingFader::TestPerfTargetReachedMidBlock() {
     RunAndEvaluateTest(
       "FaderTargetReachedMidBlock",
       baseline,
+      N_CHANNELS,
       [&fader, &buffer, &data, &ones, nFrames]() {
         std::copy(ones.begin(), ones.end(), data.begin());
         fader.Setup(1.0f, 1.0f, nFrames / 2);
         fader.Process(1.0f, buffer);
-      },
-      N_CHANNELS,
-      true);
+      });
   }
 }
 

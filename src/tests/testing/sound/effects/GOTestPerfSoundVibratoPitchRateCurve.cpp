@@ -27,8 +27,9 @@ using Curve = GOSoundVibratoPitchRateCurve;
 static constexpr unsigned UNIT_RATE = GOSoundResample::UPSAMPLE_FACTOR;
 static constexpr unsigned N_FRAMES_PER_PROCESS = 128;
 
-/* The unit is Mcells/s of the curve (the curve length is the "size"), for the
- * cursor Mperiods/s (the size is 1). Calibration rule throughout this file:
+/* The unit is cells of the curve, so the printed MItems/s is Mcells/s (the
+ * curve length is the "size"); for the cursor the size is 1 and one item is
+ * one period, so it is Mperiods/s. Calibration rule throughout this file:
  * worst observed run, minus 10%, floored to 2 significant digits - from local
  * runs and from the CI runs on the fork (Release and Debug); a baseline is
  * only ever lowered by it. */
@@ -127,7 +128,7 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_BUILD_NORMALISED[] = {
 #endif
 };
 
-/* One period per call; the harness prints the unit as Mframes/sec, it is
+/* One period per call; the harness prints the unit as MItems/s, it is
  * Mperiods/s here. The per-case baselines are in BASELINE_POSITION_PERIODS,
  * in the order of the loops in TestPerfChunkDescriptionAdvance(). */
 static constexpr double BASELINE_POSITION_PERIODS[] = {
@@ -189,7 +190,7 @@ void GOTestPerfSoundVibratoPitchRateCurve::TestPerfApplyAffineTransform() {
     std::vector<uint16_t> work(len);
 
     m_NFrames = get_n_frames(len);
-    RunAndEvaluateTest("ApplyAffineTransform", baseline, [&]() {
+    RunAndEvaluateTest("ApplyAffineTransform", baseline, 1, [&]() {
       std::copy(master.begin(), master.end(), work.begin());
       Curve::applyAffineTransform(
         work.data(), len, Curve::AffineCoefficients{1, 2, UNIT_RATE / 2});
@@ -213,7 +214,7 @@ void GOTestPerfSoundVibratoPitchRateCurve::TestPerfNormaliseShift() {
     std::vector<uint16_t> work(len);
 
     m_NFrames = get_n_frames(len);
-    RunAndEvaluateTest("NormaliseShift", baseline, [&]() {
+    RunAndEvaluateTest("NormaliseShift", baseline, 1, [&]() {
       std::copy(master.begin(), master.end(), work.begin());
       Curve::normalisePitchRateCurve(work.data(), len, masterSum, target);
     });
@@ -240,7 +241,7 @@ void GOTestPerfSoundVibratoPitchRateCurve::TestPerfNormalisePressed() {
     std::vector<uint16_t> work(len);
 
     m_NFrames = get_n_frames(len);
-    RunAndEvaluateTest("NormalisePressed", baseline, [&]() {
+    RunAndEvaluateTest("NormalisePressed", baseline, 1, [&]() {
       std::copy(master.begin(), master.end(), work.begin());
       Curve::normalisePitchRateCurve(work.data(), len, masterSum, target);
     });
@@ -257,7 +258,7 @@ void GOTestPerfSoundVibratoPitchRateCurve::TestPerfBuildNotNormalised() {
     Curve curve;
 
     m_NFrames = get_n_frames(len);
-    RunAndEvaluateTest("BuildNotNormalised", baseline, [&]() {
+    RunAndEvaluateTest("BuildNotNormalised", baseline, 1, [&]() {
       curve.BuildInternal(deviations.data(), len, N_FRAMES_PER_PROCESS, false);
       // The curve must be empty for the next run
       curve.Destroy();
@@ -275,7 +276,7 @@ void GOTestPerfSoundVibratoPitchRateCurve::TestPerfBuildNormalised() {
     Curve curve;
 
     m_NFrames = get_n_frames(len);
-    RunAndEvaluateTest("BuildNormalised", baseline, [&]() {
+    RunAndEvaluateTest("BuildNormalised", baseline, 1, [&]() {
       curve.Build(deviations.data(), len, N_FRAMES_PER_PROCESS);
       // The curve must be empty for the next run
       curve.Destroy();
@@ -297,7 +298,7 @@ void GOTestPerfSoundVibratoPitchRateCurve::TestPerfCopy() {
     const GOTestPerfSoundBufferBaseline noBaseline = {len, 0.0};
 
     m_NFrames = get_n_frames(len);
-    RunAndEvaluateTest("Copy", noBaseline, [&]() {
+    RunAndEvaluateTest("Copy", noBaseline, 1, [&]() {
       std::copy(master.begin(), master.end(), work.begin());
     });
   }
@@ -321,6 +322,7 @@ void GOTestPerfSoundVibratoPitchRateCurve::TestPerfChunkDescriptionAdvance() {
         "PositionPeriod" + std::to_string(nFrames) + "/"
           + std::to_string(loopLen),
         GOTestPerfSoundBufferBaseline{1, BASELINE_POSITION_PERIODS[caseI++]},
+        1,
         [&]() {
           // The sum is used so that the optimiser cannot drop the call
           checksum += curve.GetChunkDescription(pos).nTotalUnits;
