@@ -115,8 +115,20 @@ private:
     }
   }
 
+  class ActiveRequestGuard {
+  private:
+    std::atomic_uint &r_ActiveRequests;
+
+  public:
+    ActiveRequestGuard(std::atomic_uint &activeRequests)
+      : r_ActiveRequests(activeRequests) {
+      r_ActiveRequests.fetch_add(1);
+    }
+    ~ActiveRequestGuard() { r_ActiveRequests.fetch_sub(1); }
+  };
+
   void handleRequest(const httplib::Request &req, httplib::Response &res) {
-    m_ActiveRequests.fetch_add(1);
+    ActiveRequestGuard guard(m_ActiveRequests);
 
     if (m_IsStopping.load()) {
       res.status = 503;
@@ -161,7 +173,6 @@ private:
       res.set_header("Content-Type", response.GetContentType());
       res.body = response.GetBody();
     }
-    m_ActiveRequests.fetch_sub(1);
   }
 
   static std::map<std::string, std::string, std::less<>> toLowerHeaders(
