@@ -61,13 +61,14 @@ static std::string escapeHtml(const std::string &str) {
   return res;
 }
 
-static std::string encodeUrlPath(const std::string &str) {
+static std::string encodeUrlPath(const std::string &str, bool isKeepSlash) {
   static const char *const HEX = "0123456789ABCDEF";
   std::string res;
 
   for (unsigned char c : str) {
     const bool isUnreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
-      || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~';
+      || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~'
+      || (isKeepSlash && c == '/');
 
     if (isUnreserved)
       res += (char)c;
@@ -119,7 +120,7 @@ void GORemoteHandler::serveHomePage(GOHttpResponse &response) {
       const GOGUIPanel *pPanel = r_GuiOrgan.GetPanel(panelI);
       const std::string name = toUtf8(pPanel->GetName());
 
-      html += "<li><a href=\"/ui/panels/" + encodeUrlPath(name) + "\">"
+      html += "<li><a href=\"/ui/panels/" + encodeUrlPath(name, false) + "\">"
         + escapeHtml(name) + "</a></li>";
     }
     html += "</ul>";
@@ -148,7 +149,7 @@ void GORemoteHandler::servePanelPage(
     if (pButton) {
       const std::string path = toUtf8(pButton->GetPath());
       const std::string name = toUtf8(pButton->GetName());
-      const std::string apiPath = "/api/" + path;
+      const std::string apiPath = "/api/" + encodeUrlPath(path, true);
 
       html += "<button class=\"btn\" data-path=\"" + escapeHtml(apiPath)
         + "\" data-pushbutton=\"" + (pButton->IsPushbutton() ? "1" : "0")
@@ -159,6 +160,7 @@ void GORemoteHandler::servePanelPage(
     }
   }
   html += "</div><script>"
+          "const btns = [...document.querySelectorAll('.btn')];"
           "const refresh = async (btn) => {"
           "  try {"
           "    const r = await fetch(btn.dataset.path);"
@@ -167,16 +169,15 @@ void GORemoteHandler::servePanelPage(
           "    btn.classList.toggle('on', !!j.isEngaged);"
           "  } catch (e) {}"
           "};"
-          "document.querySelectorAll('.btn').forEach(btn => {"
+          "btns.forEach(btn => {"
           "  refresh(btn);"
-          "  setInterval(() => refresh(btn), 1000);"
           "  btn.addEventListener('click', async () => {"
           "    if (btn.disabled) return;"
           "    try {"
           "      const r0 = await fetch(btn.dataset.path);"
           "      const j0 = r0.ok ? await r0.json() : {};"
-          "      const want = btn.dataset.pushbutton === '1' ? true "
-          "        : !j0.isEngaged;"
+          "      const want = btn.dataset.pushbutton === '1'"
+          "        ? true : !j0.isEngaged;"
           "      await fetch(btn.dataset.path, {"
           "        method: 'PUT',"
           "        headers: {'Content-Type': 'application/json'},"
@@ -186,6 +187,8 @@ void GORemoteHandler::servePanelPage(
           "    } catch (e) {}"
           "  });"
           "});"
+          "if (btns.length)"
+          "  setInterval(() => btns.forEach(refresh), 1000);"
           "</script></body></html>";
   response.SetBody(html, "text/html; charset=utf-8");
 }
