@@ -62,6 +62,7 @@ static const wxString MIDI_IN(wxT("MIDIIn"));
 static const wxString MIDI_OUT(wxT("MIDIOut"));
 static const wxString SOUND_PORTS = wxT("SoundPorts");
 static const wxString GENERAL = wxT("General");
+static const wxString REMOTE = wxT("Remote");
 static const wxString WX_USER_ADDED = wxT("User-added");
 static const wxString WX_MIDI_INITIAL_COUNT = wxT("MidiInitialCount");
 static const wxString WX_MIDI_INITIAL_FMT = wxT("MidiInitial%03u");
@@ -356,6 +357,8 @@ GOConfig::GOConfig(
     Transpose(this, GENERAL, wxT("Transpose"), -11, 11, 0),
     IsToAutoAddMidi(this, MIDI_IN, wxT("IsToAutoAddMidi"), true),
     IsToCheckMidiOnStart(this, MIDI_IN, wxT("IsToCheckMidiOnStart"), true),
+    RemoteEnabled(this, REMOTE, wxT("Enabled"), false),
+    RemotePort(this, REMOTE, wxT("Port"), 1, 65535, 8080),
     MidiRecorderOutputDevice(
       this, MIDI_OUT, wxT("MIDIRecorderDevice"), wxEmptyString),
     OrganPath(this, GENERAL, wxT("OrganPath"), wxEmptyString),

@@ -11,6 +11,8 @@
 #include <wx/event.h>
 
 #include "config/GOPortsConfig.h"
+#include "http/GOHttpServer.h"
+#include "http/GORemoteHandler.h"
 #include "ports/GOMidiPortFactory.h"
 #include "ptrvector.h"
 
@@ -21,6 +23,7 @@ class GOMidiMap;
 class GOConfig;
 class GOOrganController;
 class GOMidiWxEvent;
+class wxHttpTaskEvent;
 
 /**
  * This class represents a GrandOrgue-wide MIDI system. It may be used even
@@ -38,6 +41,8 @@ private:
   int m_transpose;
   std::vector<GOMidiListener *> m_Listeners;
   GOMidiPortFactory m_MidiFactory;
+  GORemoteHandler m_RemoteHandler;
+  GOHttpServer m_HttpServer;
 
 public:
   GOMidiSystem(GOConfig &settings);
@@ -49,6 +54,7 @@ public:
   void Recv(const GOMidiEvent &e);
   void PlayEvent(const GOMidiEvent &e);
   void OnMidiEvent(GOMidiWxEvent &e);
+  void OnHttpTask(wxHttpTaskEvent &e);
   void Send(const GOMidiEvent &e);
 
   const ptr_vector<GOMidiPort> &GetInDevices() const {
@@ -64,6 +70,8 @@ public:
   void Unregister(GOMidiListener *listener);
 
   GOMidiMap &GetMidiMap() { return m_MidiMap; }
+  GOHttpServer &GetHttpServer() { return m_HttpServer; }
+  GORemoteHandler &GetRemoteHandler() { return m_RemoteHandler; }
 
   DECLARE_EVENT_TABLE()
 };

@@ -81,7 +81,7 @@ bool GOGUIPanel::IsKeyboardInputUsed() const {
     });
 }
 
-const wxString &GOGUIPanel::GetName() { return m_Name; }
+const wxString &GOGUIPanel::GetName() const { return m_Name; }
 
 const wxString &GOGUIPanel::GetGroupName() { return m_GroupName; }
 

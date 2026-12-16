@@ -186,6 +186,10 @@ public:
 
   GOSettingBool IsToAutoAddMidi;
   GOSettingBool IsToCheckMidiOnStart;
+  /** Whether the remote HTTP server is enabled */
+  GOSettingBool RemoteEnabled;
+  /** The TCP port the remote HTTP server listens on */
+  GOSettingUnsigned RemotePort;
   GOSettingString MidiRecorderOutputDevice;
 
   GOSettingDirectory OrganPath;

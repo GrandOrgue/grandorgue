@@ -103,7 +103,7 @@ public:
   GODocumentBase *GetDocument() const;
 
   GOOrganController *GetOrganFile();
-  const wxString &GetName();
+  const wxString &GetName() const;
   const wxString &GetGroupName();
 
   // gets the current size info of the window
@@ -111,6 +111,7 @@ public:
 
   void AddEvent(GOGUIControl *control);
   void AddControl(GOGUIControl *control);
+  const ptr_vector<GOGUIControl> &GetControls() const { return m_controls; }
   GOGUIDisplayMetrics *GetDisplayMetrics();
   GOGUILayoutEngine *GetLayoutEngine();
   void PrepareDraw(double scale, GOBitmap *background);

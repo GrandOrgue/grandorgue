@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2023 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -16,6 +16,22 @@ DEFINE_LOCAL_EVENT_TYPE(wxEVT_SETVALUE)
 DEFINE_LOCAL_EVENT_TYPE(wxEVT_WINTITLE)
 DEFINE_LOCAL_EVENT_TYPE(wxEVT_SHOWMSG)
 DEFINE_LOCAL_EVENT_TYPE(wxEVT_RENAMEFILE)
+DEFINE_LOCAL_EVENT_TYPE(wxEVT_HTTP_TASK)
+
+wxHttpTaskEvent::wxHttpTaskEvent(const std::function<void()> &task)
+  : wxEvent(0, wxEVT_HTTP_TASK), m_Task(task) {}
+
+wxHttpTaskEvent::wxHttpTaskEvent(const wxHttpTaskEvent &e)
+  : wxEvent(e), m_Task(e.m_Task) {}
+
+void wxHttpTaskEvent::Run() const {
+  if (m_Task)
+    m_Task();
+}
+
+wxEvent *wxHttpTaskEvent::Clone() const { return new wxHttpTaskEvent(*this); }
+
+IMPLEMENT_DYNAMIC_CLASS(wxHttpTaskEvent, wxEvent)
 
 wxMsgBoxEvent::wxMsgBoxEvent(
   const wxString &title, const wxString &text, long style)

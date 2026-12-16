@@ -42,6 +42,8 @@ class GOSettingsOptions : public wxPanel {
     ID_VOLUME,
     ID_LANGUAGE,
     ID_NEW_BAS_MEL,
+    ID_REMOTE_ENABLED,
+    ID_REMOTE_PORT,
   };
 
 private:
@@ -71,6 +73,8 @@ private:
   wxSpinCtrl *m_MemoryLimit;
   wxChoice *m_Language;
   wxCheckBox *m_CheckForUpdatesAtStartup;
+  wxCheckBox *m_RemoteEnabled;
+  wxSpinCtrl *m_RemotePort;
 
   wxString m_OldLanguageCode;
   unsigned m_OldChannels;

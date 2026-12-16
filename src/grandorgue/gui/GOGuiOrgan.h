@@ -8,6 +8,7 @@
 #ifndef GOGUIORGAN_H
 #define GOGUIORGAN_H
 
+#include <memory>
 #include <optional>
 
 #include <wx/string.h>

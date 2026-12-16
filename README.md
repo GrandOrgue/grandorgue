@@ -27,6 +27,9 @@ See [INSTALL.md](INSTALL.md) for the downloading and installation prebuilt Grand
 ## Building from sources
 See [BUILD.md](BUILD.md) for instructions on how to build GrandOrgue from the source code.
 
+## Web Remote
+See [WEB_REMOTE.md](WEB_REMOTE.md) for the remote HTTP API and web interface.
+
 ## External libraries
 
 ![ASIO](https://user-images.githubusercontent.com/19529533/139595107-954ae23d-fa37-4346-ada6-3f69f203dcd2.jpg)

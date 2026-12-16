@@ -48,9 +48,11 @@ GOGuiOrgan::GOGuiOrgan(
     m_OrganFileReady(false),
     m_listener() {
   m_listener.Register(&r_MidiSystem);
+  r_MidiSystem.GetRemoteHandler().SetGuiOrgan(this);
 }
 
 GOGuiOrgan::~GOGuiOrgan() {
+  r_MidiSystem.GetRemoteHandler().SetGuiOrgan(nullptr);
   m_listener.SetCallback(NULL);
   CloseOrgan();
 }
