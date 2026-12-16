@@ -11,6 +11,7 @@
 #include <wx/event.h>
 
 #include "config/GOPortsConfig.h"
+#include "http/GOHttpServer.h"
 #include "ports/GOMidiPortFactory.h"
 #include "ptrvector.h"
 
@@ -38,6 +39,7 @@ private:
   int m_transpose;
   std::vector<GOMidiListener *> m_Listeners;
   GOMidiPortFactory m_MidiFactory;
+  GOHttpServer m_HttpServer;
 
 public:
   GOMidiSystem(GOConfig &settings);
@@ -64,6 +66,7 @@ public:
   void Unregister(GOMidiListener *listener);
 
   GOMidiMap &GetMidiMap() { return m_MidiMap; }
+  GOHttpServer &GetHttpServer() { return m_HttpServer; }
 
   DECLARE_EVENT_TABLE()
 };

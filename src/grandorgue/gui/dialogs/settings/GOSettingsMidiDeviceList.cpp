@@ -64,7 +64,7 @@ void GOSettingsMidiDeviceList::RefreshDevices(
                            port->GetDefaultRegEx(),
                            portName,
                            apiName,
-                           isToAutoEnable && port->IsToAutoEnable(),
+                           isToAutoEnable,
                            physicalName);
 
       m_ListedConfs.push_back(pConfTmp);

@@ -399,6 +399,36 @@ GOSettingsOptions::GOSettingsOptions(GOConfig &settings, wxWindow *parent)
     5);
   m_ODFHw1Check->SetValue(m_config.ODFHw1Check());
 
+  item6 = new wxStaticBoxSizer(wxVERTICAL, this, _("&Remote"));
+  item9->Add(item6, 0, wxEXPAND | wxALL, 5);
+  item6->Add(
+    m_RemoteEnabled = new wxCheckBox(
+      this, ID_REMOTE_ENABLED, _("Enable the remote HTTP server")),
+    0,
+    wxEXPAND | wxALL,
+    5);
+  wxBoxSizer *remotePortSizer = new wxBoxSizer(wxHORIZONTAL);
+  remotePortSizer->Add(
+    new wxStaticText(this, wxID_ANY, _("Port:")),
+    0,
+    wxALIGN_CENTER_VERTICAL | wxRIGHT,
+    5);
+  remotePortSizer->Add(
+    m_RemotePort = new wxSpinCtrl(
+      this,
+      ID_REMOTE_PORT,
+      wxEmptyString,
+      wxDefaultPosition,
+      wxDefaultSize,
+      wxSP_ARROW_KEYS,
+      1,
+      65535),
+    0,
+    wxALIGN_CENTER_VERTICAL);
+  item6->Add(remotePortSizer, 0, wxLEFT | wxRIGHT | wxBOTTOM, 5);
+  m_RemoteEnabled->SetValue(m_config.RemoteEnabled());
+  m_RemotePort->SetValue(m_config.RemotePort());
+
   item6 = new wxStaticBoxSizer(wxVERTICAL, this, _("&Updates"));
   item9->Add(item6, 0, wxEXPAND | wxALL, 5);
   item6->Add(
@@ -442,6 +472,8 @@ bool GOSettingsOptions::TransferDataFromWindow() {
   m_config.m_InterpolationType(m_Interpolation->GetSelection());
   m_config.MemoryLimit(m_MemoryLimit->GetValue());
   m_config.CheckForUpdatesAtStartup(m_CheckForUpdatesAtStartup->GetValue());
+  m_config.RemoteEnabled(m_RemoteEnabled->IsChecked());
+  m_config.RemotePort(m_RemotePort->GetValue());
 
   // Language
   const wxStringClientData *const langData

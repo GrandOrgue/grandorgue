@@ -9,8 +9,6 @@
 
 #include <wx/intl.h>
 
-#include "config/GOConfig.h"
-#include "midi/elements/GOMidiReceiver.h"
 #include "model/GOOrganModel.h"
 
 GOMidiPlayingObject::GOMidiPlayingObject(
@@ -33,24 +31,10 @@ const GOMidiObject *GOMidiPlayingObject::FindInitialMidiObject() const {
 }
 
 void GOMidiPlayingObject::AfterMidiLoaded() {
-  const GOMidiObject *pInitialObj = FindInitialMidiObject();
+  if (!IsMidiConfigured()) {
+    const GOMidiObject *pInitialObj = FindInitialMidiObject();
 
-  if (pInitialObj) {
-    if (!IsMidiConfigured())
+    if (pInitialObj)
       CopyMidiSettingFrom(*pInitialObj);
-    else if (!IsReadOnly()) {
-      // Already configured objects still pick up the Web Remote events, so
-      // the phone also works with organs set up before it existed. Other
-      // devices are left alone: they are the user's own choices.
-      GOMidiReceiver *pRecv = GetMidiReceiver();
-      const GOMidiReceiver *pInitialRecv = pInitialObj->GetMidiReceiver();
-      const unsigned webRemoteId
-        = r_OrganModel.GetConfig().GetWebRemoteDeviceId();
-
-      // id 0 would mean "any device" and is only there if the config was
-      // never loaded
-      if (pRecv && pInitialRecv && webRemoteId)
-        pRecv->AddMissingEventsFrom(*pInitialRecv, webRemoteId);
-    }
   }
 }

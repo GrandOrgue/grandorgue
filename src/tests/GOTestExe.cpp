@@ -31,8 +31,6 @@
 #include "testing/midi/GOTestMidiEvent.h"
 #include "testing/midi/GOTestMidiPlayerContent.h"
 #include "testing/midi/GOTestMidiSendProxy.h"
-#include "testing/midi/GOTestMidiWebInPort.h"
-#include "testing/midi/GOTestWebRemoteDefaults.h"
 #include "testing/model/GOTestDrawStop.h"
 #include "testing/model/GOTestEnclosure.h"
 #include "testing/model/GOTestOrganModel.h"
@@ -283,8 +281,6 @@ int main(int argc, char *argv[]) {
   GOTestMidiSendProxy testMidiSendProxy;
   GOTestMidiEvent testMidiEvent;
   GOTestMidiPlayerContent testMidiPlayerContent;
-  GOTestWebRemoteDefaults testWebRemoteDefaults;
-  GOTestMidiWebInPort testMidiWebInPort;
   GOTestSoundBuffer goTestSoundBuffer;
   GOTestSoundBufferManaged testSoundBufferManaged;
   GOTestSoundBufferMono testSoundBufferMono;

@@ -7,25 +7,25 @@
 
 #include "GOMidiSystem.h"
 
+#include <wx/intl.h>
+#include <wx/log.h>
+
 #include "GOEvent.h"
 #include "GOMidiListener.h"
 #include "config/GOConfig.h"
 #include "config/GOMidiDeviceConfig.h"
+#include "http/GOHttpServer.h"
 #include "midi/events/GOMidiWxEvent.h"
 #include "ports/GOMidiInPort.h"
 #include "ports/GOMidiOutPort.h"
 #include "ports/GOMidiPortFactory.h"
-#include "ports/GOMidiWebInPort.h"
 
 BEGIN_EVENT_TABLE(GOMidiSystem, wxEvtHandler)
 EVT_MIDI(GOMidiSystem::OnMidiEvent)
 END_EVENT_TABLE()
 
 GOMidiSystem::GOMidiSystem(GOConfig &config)
-  : m_config(config), m_MidiMap(config.GetMidiMap()) {
-  // not a real device so the port factory knows nothing about it
-  m_midi_in_devices.push_back(new GOMidiWebInPort(this, config));
-}
+  : m_config(config), m_MidiMap(config.GetMidiMap()) {}
 
 void GOMidiSystem::UpdateDevices(const GOPortsConfig &portsConfig) {
   m_MidiFactory.addMissingInDevices(this, portsConfig, m_midi_in_devices);
@@ -33,6 +33,7 @@ void GOMidiSystem::UpdateDevices(const GOPortsConfig &portsConfig) {
 }
 
 GOMidiSystem::~GOMidiSystem() {
+  m_HttpServer.Stop();
   m_midi_in_devices.clear();
   m_midi_out_devices.clear();
 
@@ -43,6 +44,14 @@ void GOMidiSystem::Open() {
   const bool isToAutoAdd = m_config.IsToAutoAddMidi();
   const GOPortsConfig &portsConfig(m_config.GetMidiPortsConfig());
   GOMidiDeviceConfigList &midiIn = m_config.m_MidiIn;
+
+  m_HttpServer.Stop();
+  if (
+    m_config.RemoteEnabled()
+    && !m_HttpServer.Start(m_config.RemotePort()))
+    wxLogError(
+      _("Remote: cannot listen on port %u. Is it used by something else?"),
+      m_config.RemotePort());
 
   UpdateDevices(portsConfig);
 
@@ -61,7 +70,7 @@ void GOMidiSystem::Open() {
           pPort->GetDefaultRegEx(),
           portName,
           apiName,
-          pPort->IsToAutoEnable(),
+          true,
           physicalName);
     }
     if (pDevConf && pDevConf->m_IsEnabled)
