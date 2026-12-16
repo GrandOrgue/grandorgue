@@ -61,6 +61,9 @@ set(go_tests
     sound/mappers/GOTestSoundEnclosureShelfMapper.cpp
     sound/mappers/GOTestSoundTremulantVibratoMapper.cpp
     sound/playing/GOTestPerfSoundPlayingFader.cpp
+    sound/playing/GOTestPerfSoundSamplerPlayer.cpp
+    sound/playing/GOTestPerfSoundStream.cpp
+    sound/playing/GOTestPerfSoundToneBalanceFilter.cpp
     sound/playing/GOTestReleaseAlignTable.cpp
     sound/playing/GOTestSoundItemAccessor.cpp
     sound/playing/GOTestSoundPlayingFader.cpp
@@ -70,6 +73,7 @@ set(go_tests
     sound/processing/GOSoundProcessingTestImpls.cpp
     sound/processing/GOTestSoundProcessingChain.cpp
     sound/processing/GOTestSoundProcessorTyped.cpp
+    sound/providers/GOSoundSineProviderTestImpl.cpp
     sound/providers/GOTestSoundTremulantProviderSynth.cpp
     sound/reverb/GOTestSoundReverb.cpp
     sound/tasks/GOSoundCooperativeTaskTestImpl.cpp
