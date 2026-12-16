@@ -12,6 +12,7 @@
 
 #include <wx/string.h>
 
+#include "http/GOHttpServer.h"
 #include "midi/objects/GOMidiObjectWithShortcut.h"
 
 #include "GOControl.h"
@@ -22,7 +23,9 @@ class GOMidiEvent;
 class GOMidiMap;
 class GOOrganModel;
 
-class GOButtonControl : public GOControl, public GOMidiObjectWithShortcut {
+class GOButtonControl : public GOControl,
+                        public GOMidiObjectWithShortcut,
+                        public GOHttpHandler {
 protected:
   bool m_Pushbutton;
   bool m_Displayed;
@@ -61,6 +64,8 @@ public:
   void SetDisplayed(bool displayed) { m_Displayed = displayed; }
   bool IsReadOnly() const override { return m_ReadOnly; }
   bool IsPiston() const { return m_IsPiston; }
+  /** @return whether the button is a momentary push button */
+  bool IsPushbutton() const { return m_Pushbutton; }
   /**
    * Whether the button is engaged. Safe to call from any thread
    */
@@ -77,6 +82,8 @@ public:
   wxString GetElementStatus() override;
   std::vector<wxString> GetElementActions() override;
   void TriggerElementActions(unsigned no) override;
+  bool HandleHttpRequest(
+    const GOHttpRequest &request, GOHttpResponse &response) override;
 };
 
 #endif

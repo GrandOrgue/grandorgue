@@ -22,6 +22,7 @@ class GOMidiMap;
 class GOConfig;
 class GOOrganController;
 class GOMidiWxEvent;
+class wxHttpTaskEvent;
 
 /**
  * This class represents a GrandOrgue-wide MIDI system. It may be used even
@@ -51,6 +52,7 @@ public:
   void Recv(const GOMidiEvent &e);
   void PlayEvent(const GOMidiEvent &e);
   void OnMidiEvent(GOMidiWxEvent &e);
+  void OnHttpTask(wxHttpTaskEvent &e);
   void Send(const GOMidiEvent &e);
 
   const ptr_vector<GOMidiPort> &GetInDevices() const {

@@ -8,11 +8,14 @@
 #ifndef GOHTTPSERVER_H
 #define GOHTTPSERVER_H
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
 
 #include <wx/string.h>
+
+using GOHttpMainThreadInvoker = std::function<void(std::function<void()>)>;
 
 /**
  * An HTTP request received by GOHttpServer.
@@ -119,6 +122,13 @@ public:
    */
   void RegisterHandler(const wxString &prefix, GOHttpHandler *pHandler);
   void UnregisterHandler(GOHttpHandler *pHandler);
+
+  /**
+   * Sets a callback that runs tasks synchronously on the main thread.
+   * When set, handlers are invoked on the main thread instead of on a server
+   * thread.
+   */
+  void SetMainThreadInvoker(GOHttpMainThreadInvoker invoker);
 };
 
 #endif

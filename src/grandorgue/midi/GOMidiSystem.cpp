@@ -21,11 +21,18 @@
 #include "ports/GOMidiPortFactory.h"
 
 BEGIN_EVENT_TABLE(GOMidiSystem, wxEvtHandler)
+EVT_HTTP_TASK(GOMidiSystem::OnHttpTask)
 EVT_MIDI(GOMidiSystem::OnMidiEvent)
 END_EVENT_TABLE()
 
 GOMidiSystem::GOMidiSystem(GOConfig &config)
-  : m_config(config), m_MidiMap(config.GetMidiMap()) {}
+  : m_config(config), m_MidiMap(config.GetMidiMap()) {
+  m_HttpServer.SetMainThreadInvoker([this](std::function<void()> task) {
+    wxHttpTaskEvent event(task);
+
+    AddPendingEvent(event);
+  });
+}
 
 void GOMidiSystem::UpdateDevices(const GOPortsConfig &portsConfig) {
   m_MidiFactory.addMissingInDevices(this, portsConfig, m_midi_in_devices);
@@ -119,6 +126,8 @@ void GOMidiSystem::PlayEvent(const GOMidiEvent &e) {
 void GOMidiSystem::OnMidiEvent(GOMidiWxEvent &e) {
   PlayEvent(e.GetMidiEvent());
 }
+
+void GOMidiSystem::OnHttpTask(wxHttpTaskEvent &e) { e.Run(); }
 
 void GOMidiSystem::Send(const GOMidiEvent &e) {
   for (unsigned j = 0; j < m_midi_out_devices.size(); j++)

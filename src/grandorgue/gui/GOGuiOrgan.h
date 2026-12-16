@@ -8,6 +8,7 @@
 #ifndef GOGUIORGAN_H
 #define GOGUIORGAN_H
 
+#include <memory>
 #include <optional>
 
 #include <wx/string.h>
@@ -28,6 +29,7 @@ class GOConfig;
 class GOConfigReader;
 class GOGUIPanel;
 class GOGUIPanelCreator;
+class GORemoteHandler;
 class GOMidiDialogListener;
 class GOMidiObject;
 class GOMidiSystem;
@@ -126,6 +128,9 @@ private:
    * organ's CMB. Unlike mp_MainWindowData/m_panels, has no auto-save path
    * via RegisterSaveableObject(), so SaveOrganGui() writes it explicitly. */
   GOSizeKeeper m_StopWindowSizeKeeper;
+
+  /** Serves the remote home page and panel pages while this organ is loaded */
+  std::unique_ptr<GORemoteHandler> mp_remoteHandler;
 
   /*
    * lifecycle-hook bodies, in Controller's OnLoad/BeforeSave/OnSave/OnClear

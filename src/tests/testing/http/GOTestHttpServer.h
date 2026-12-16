@@ -18,6 +18,7 @@ private:
   void TestRoutesAndLongestPrefix();
   void TestUnregisterAndNotFound();
   void TestStartStopAndBusyPort();
+  void TestButtonApi();
 
 public:
   std::string GetName() override { return TEST_NAME; }

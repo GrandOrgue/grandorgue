@@ -29,6 +29,7 @@
 #include "gui/panels/GOGUIRecorderPanel.h"
 #include "gui/panels/GOGUISequencerPanel.h"
 #include "gui/size/GOResizable.h"
+#include "http/GORemoteHandler.h"
 #include "loader/GOProgressMonitor.h"
 #include "midi/GOMidiSystem.h"
 #include "midi/events/GOMidiEvent.h"
@@ -48,9 +49,12 @@ GOGuiOrgan::GOGuiOrgan(
     m_OrganFileReady(false),
     m_listener() {
   m_listener.Register(&r_MidiSystem);
+  mp_remoteHandler = std::make_unique<GORemoteHandler>(*this);
+  r_MidiSystem.GetHttpServer().RegisterHandler("/", mp_remoteHandler.get());
 }
 
 GOGuiOrgan::~GOGuiOrgan() {
+  r_MidiSystem.GetHttpServer().UnregisterHandler(mp_remoteHandler.get());
   m_listener.SetCallback(NULL);
   CloseOrgan();
 }

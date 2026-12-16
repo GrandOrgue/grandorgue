@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <condition_variable>
+#include <exception>
 #include <map>
 #include <mutex>
 #include <shared_mutex>
@@ -52,9 +54,10 @@ private:
     GOHttpHandler *p_handler;
   };
 
-  httplib::Server m_Server;
+  std::unique_ptr<httplib::Server> mp_server;
   std::thread m_Thread;
   std::atomic_bool m_IsRunning{false};
+  GOHttpMainThreadInvoker m_MainThreadInvoker;
   mutable std::shared_mutex m_RoutesMutex;
   std::vector<Route> m_Routes;
 
@@ -83,40 +86,72 @@ private:
     return res;
   }
 
-  bool handleRequest(const httplib::Request &req, httplib::Response &res) {
-    GOHttpRequest request(
-      req.method, req.path, toLowerHeaders(req.headers), req.body);
-    GOHttpResponse response;
+  void dispatchRequest(
+    const GOHttpRequest &request, GOHttpResponse &response) {
+    std::vector<Route> matching;
     bool isHandled = false;
 
     {
       std::shared_lock<std::shared_mutex> lock(m_RoutesMutex);
-      std::vector<Route> matching;
 
       for (const Route &route : m_Routes)
-        if (isPathMatching(route.prefix, req.path))
+        if (isPathMatching(route.prefix, request.GetPath()))
           matching.push_back(route);
-      std::sort(
-        matching.begin(),
-        matching.end(),
-        [](const Route &one, const Route &two) {
-          return one.prefix.size() > two.prefix.size();
-        });
-      for (const Route &route : matching) {
-        if (!isHandled && route.p_handler->HandleHttpRequest(request, response))
-          isHandled = true;
-      }
+    }
+    std::sort(
+      matching.begin(),
+      matching.end(),
+      [](const Route &one, const Route &two) {
+        return one.prefix.size() > two.prefix.size();
+      });
+    for (const Route &route : matching) {
+      if (!isHandled && route.p_handler->HandleHttpRequest(request, response))
+        isHandled = true;
     }
     if (!isHandled) {
       response.SetStatus(404);
       response.SetBody(
         R"({"error":{"code":"NOT_FOUND","message":"Not found"}})");
     }
+  }
+
+  void handleRequest(const httplib::Request &req, httplib::Response &res) {
+    GOHttpRequest request(
+      req.method, req.path, toLowerHeaders(req.headers), req.body);
+    GOHttpResponse response;
+
+    if (m_MainThreadInvoker) {
+      std::mutex mutex;
+      std::condition_variable cv;
+      bool isDone = false;
+      std::exception_ptr error;
+
+      m_MainThreadInvoker([&]() {
+        try {
+          dispatchRequest(request, response);
+        } catch (...) {
+          error = std::current_exception();
+        }
+        {
+          std::lock_guard<std::mutex> lock(mutex);
+
+          isDone = true;
+        }
+        cv.notify_one();
+      });
+      {
+        std::unique_lock<std::mutex> lock(mutex);
+
+        cv.wait(lock, [&isDone]() { return isDone; });
+      }
+      if (error)
+        std::rethrow_exception(error);
+    } else
+      dispatchRequest(request, response);
     res.status = response.GetStatus();
     res.set_header("Cache-Control", "no-store");
     res.set_header("Content-Type", response.GetContentType());
     res.body = response.GetBody();
-    return true;
   }
 
   static std::map<std::string, std::string, std::less<>> toLowerHeaders(
@@ -133,12 +168,11 @@ private:
     return res;
   }
 
-public:
-  Impl() {
-    m_Server.set_payload_max_length(MAX_PAYLOAD_LENGTH);
-    m_Server.set_read_timeout(REQUEST_TIMEOUT_SEC);
-    m_Server.set_write_timeout(REQUEST_TIMEOUT_SEC);
-    m_Server.set_socket_options([](socket_t sock) {
+  void configureServer(httplib::Server &server) {
+    server.set_payload_max_length(MAX_PAYLOAD_LENGTH);
+    server.set_read_timeout(REQUEST_TIMEOUT_SEC);
+    server.set_write_timeout(REQUEST_TIMEOUT_SEC);
+    server.set_socket_options([](socket_t sock) {
 #ifndef _WIN32
       // SO_REUSEADDR lets a quick restart bind again without allowing a second
       // listener on the same port like SO_REUSEPORT does
@@ -150,12 +184,12 @@ public:
       handleRequest(req, res);
     };
 
-    m_Server.Get(".*", handler);
-    m_Server.Post(".*", handler);
-    m_Server.Put(".*", handler);
-    m_Server.Delete(".*", handler);
-    m_Server.Patch(".*", handler);
-    m_Server.set_exception_handler(
+    server.Get(".*", handler);
+    server.Post(".*", handler);
+    server.Put(".*", handler);
+    server.Delete(".*", handler);
+    server.Patch(".*", handler);
+    server.set_exception_handler(
       [](const httplib::Request &, httplib::Response &res,
          std::exception_ptr) {
         res.status = 500;
@@ -165,32 +199,39 @@ public:
       });
   }
 
+public:
   bool Start(unsigned port) {
     bool isStarted = false;
 
     if (!m_IsRunning.load()) {
-      if (m_Server.bind_to_port("0.0.0.0", (int)port)) {
+      mp_server = std::make_unique<httplib::Server>();
+      configureServer(*mp_server);
+      if (mp_server->bind_to_port("0.0.0.0", (int)port)) {
         m_IsRunning.store(true);
         try {
           m_Thread = std::thread([this]() {
-            m_Server.listen_after_bind();
+            mp_server->listen_after_bind();
             m_IsRunning.store(false);
           });
           isStarted = true;
         } catch (const std::system_error &) {
           m_IsRunning.store(false);
-          m_Server.stop();
+          mp_server->stop();
+          mp_server.reset();
         }
-      }
+      } else
+        mp_server.reset();
     }
     return isStarted;
   }
 
   void Stop() {
     if (m_Thread.joinable()) {
-      m_Server.stop();
+      if (mp_server)
+        mp_server->stop();
       m_Thread.join();
     }
+    mp_server.reset();
     m_IsRunning.store(false);
   }
 
@@ -221,6 +262,10 @@ public:
         [pHandler](const Route &route) { return route.p_handler == pHandler; }),
       m_Routes.end());
   }
+
+  void SetMainThreadInvoker(GOHttpMainThreadInvoker invoker) {
+    m_MainThreadInvoker = std::move(invoker);
+  }
 };
 
 GOHttpServer::GOHttpServer() : mp_impl(std::make_unique<Impl>()) {}
@@ -240,4 +285,8 @@ void GOHttpServer::RegisterHandler(
 
 void GOHttpServer::UnregisterHandler(GOHttpHandler *pHandler) {
   mp_impl->UnregisterHandler(pHandler);
+}
+
+void GOHttpServer::SetMainThreadInvoker(GOHttpMainThreadInvoker invoker) {
+  mp_impl->SetMainThreadInvoker(std::move(invoker));
 }

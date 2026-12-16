@@ -7,7 +7,11 @@
 
 #include "GOButtonControl.h"
 
+#include <string>
+
+#include <nlohmann/json.hpp>
 #include <wx/intl.h>
+#include <wx/strconv.h>
 
 #include "config/GOConfigReader.h"
 #include "gui/GOGuiOrgan.h"
@@ -110,4 +114,67 @@ std::vector<wxString> GOButtonControl::GetElementActions() {
 void GOButtonControl::TriggerElementActions(unsigned no) {
   if (no == 0)
     Push();
+}
+
+static nlohmann::json buttonToJson(const GOButtonControl &button) {
+  nlohmann::json json;
+
+  json["path"] = std::string(button.GetPath().ToStdString(wxConvUTF8));
+  json["name"] = std::string(button.GetName().ToStdString(wxConvUTF8));
+  json["type"]
+    = std::string(button.GetMidiTypeCode().ToStdString(wxConvUTF8));
+  json["isPushbutton"] = button.IsPushbutton();
+  json["isEngaged"] = button.IsEngaged();
+  json["isReadOnly"] = button.IsReadOnly();
+  return json;
+}
+
+static void setHttpError(
+  GOHttpResponse &response,
+  int status,
+  const std::string &code,
+  const std::string &message) {
+  nlohmann::json json;
+
+  json["error"]["code"] = code;
+  json["error"]["message"] = message;
+  response.SetStatus(status);
+  response.SetBody(json.dump());
+}
+
+bool GOButtonControl::HandleHttpRequest(
+  const GOHttpRequest &request, GOHttpResponse &response) {
+  const std::string &method = request.GetMethod();
+
+  if (method == "GET")
+    response.SetBody(buttonToJson(*this).dump());
+  else if (method == "PUT") {
+    const nlohmann::json json
+      = nlohmann::json::parse(request.GetBody(), nullptr, false);
+    const bool hasIsEngaged
+      = !json.is_discarded() && json.is_object() && json.contains("isEngaged")
+      && json["isEngaged"].is_boolean();
+
+    if (!hasIsEngaged)
+      setHttpError(
+        response,
+        400,
+        "BAD_REQUEST",
+        "Expected a JSON object with boolean isEngaged");
+    else if (IsReadOnly())
+      setHttpError(response, 403, "READ_ONLY", "This button is read-only");
+    else {
+      const bool isEngaged = json["isEngaged"].get<bool>();
+
+      if (IsPushbutton()) {
+        if (isEngaged)
+          Push();
+      } else
+        SetButtonState(isEngaged);
+      response.SetBody(buttonToJson(*this).dump());
+    }
+  } else
+    setHttpError(
+      response, 405, "METHOD_NOT_ALLOWED", "Only GET and PUT are allowed");
+  return true;
 }

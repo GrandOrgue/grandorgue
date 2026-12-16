@@ -41,6 +41,7 @@
 #include "midi/GOMidiSystem.h"
 #include "midi/events/GOMidiEvent.h"
 #include "midi/objects/GOMidiObjectContext.h"
+#include "midi/objects/GOMidiPlayingObject.h"
 #include "model/GODivisionalCoupler.h"
 #include "model/GOEnclosure.h"
 #include "model/GOManual.h"
@@ -74,6 +75,23 @@ static const GOMidiObjectContext MIDI_CONTEXT_VOLUMES(
 static const float PITCH_UNKNOWN = 999999.0;
 static const wxString WX_ORGAN = wxT("Organ");
 static const wxString WX_GRANDORGUE_VERSION = wxT("GrandOrgueVersion");
+
+static void updateHttpHandlers(
+  GOMidiSystem &midi,
+  const std::vector<GOMidiPlayingObject *> &objects,
+  bool isRegister) {
+  for (GOMidiPlayingObject *pObj : objects) {
+    GOHttpHandler *pHandler = dynamic_cast<GOHttpHandler *>(pObj);
+
+    if (pHandler) {
+      if (isRegister)
+        midi.GetHttpServer().RegisterHandler(
+          wxString(wxT("/api/")) + pObj->GetPath(), pHandler);
+      else
+        midi.GetHttpServer().UnregisterHandler(pHandler);
+    }
+  }
+}
 
 GOOrganController::GOOrganController(GOConfig &config)
   : GOEventDistributor(this),
@@ -941,6 +959,7 @@ void GOOrganController::StartOrgan(
 
   m_MidiSamplesetMatch.clear();
   GOOrganModel::SetMidi(&midi, m_MidiRecorder);
+  updateHttpHandlers(midi, GetMidiObjects(), true);
   GOOrganModel::GOSoundSamplerPlayerProxy::Connect(
     &m_SoundEngine.GetSamplerPlayer());
   GOEventDistributor::PreparePlayback();
@@ -964,6 +983,8 @@ void GOOrganController::StopOrgan(GOSoundSystem &soundSystem) {
   m_AudioRecorder->SetAudioRecorder(NULL);
   SendOnStateMidi(false);
   GOOrganModel::GOSoundSamplerPlayerProxy::Disconnect();
+  if (m_midi)
+    updateHttpHandlers(*m_midi, GetMidiObjects(), false);
   GOOrganModel::SetMidi(nullptr, nullptr);
   m_midi = NULL;
 

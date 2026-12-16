@@ -8,6 +8,8 @@
 #ifndef GOEVENT_H
 #define GOEVENT_H
 
+#include <functional>
+
 #include <wx/event.h>
 
 DECLARE_LOCAL_EVENT_TYPE(wxEVT_METERS, -1)
@@ -16,6 +18,24 @@ DECLARE_LOCAL_EVENT_TYPE(wxEVT_SETVALUE, -1)
 DECLARE_LOCAL_EVENT_TYPE(wxEVT_WINTITLE, -1)
 DECLARE_LOCAL_EVENT_TYPE(wxEVT_SHOWMSG, -1)
 DECLARE_LOCAL_EVENT_TYPE(wxEVT_RENAMEFILE, -1)
+DECLARE_LOCAL_EVENT_TYPE(wxEVT_HTTP_TASK, -1)
+
+/**
+ * A task to run on the GUI thread, queued by the HTTP server.
+ */
+class wxHttpTaskEvent : public wxEvent {
+private:
+  std::function<void()> m_Task;
+
+public:
+  wxHttpTaskEvent(const std::function<void()> &task = {});
+  wxHttpTaskEvent(const wxHttpTaskEvent &e);
+
+  void Run() const;
+
+  wxEvent *Clone() const;
+  DECLARE_DYNAMIC_CLASS(wxHttpTaskEvent)
+};
 
 class wxMsgBoxEvent : public wxEvent {
 private:
@@ -62,6 +82,7 @@ public:
 typedef void (wxEvtHandler::*wxMsgBoxFunction)(wxMsgBoxEvent &);
 
 typedef void (wxEvtHandler::*wxRenameFileFunction)(wxRenameFileEvent &);
+typedef void (wxEvtHandler::*wxHttpTaskFunction)(wxHttpTaskEvent &);
 
 #define EVT_MSGBOX(fn)                                                         \
   DECLARE_EVENT_TABLE_ENTRY(                                                   \
@@ -79,6 +100,15 @@ typedef void (wxEvtHandler::*wxRenameFileFunction)(wxRenameFileEvent &);
     wxID_ANY,                                                                  \
     (wxObjectEventFunction)(wxEventFunction)wxStaticCastEvent(                 \
       wxRenameFileFunction, &fn),                                              \
+    (wxObject *)NULL),
+
+#define EVT_HTTP_TASK(fn)                                                      \
+  DECLARE_EVENT_TABLE_ENTRY(                                                   \
+    wxEVT_HTTP_TASK,                                                           \
+    wxID_ANY,                                                                  \
+    wxID_ANY,                                                                  \
+    (wxObjectEventFunction)(wxEventFunction)wxStaticCastEvent(                 \
+      wxHttpTaskFunction, &fn),                                                \
     (wxObject *)NULL),
 
 void GOMessageBox(
