@@ -19,6 +19,7 @@ private:
   void TestUnregisterAndNotFound();
   void TestStartStopAndBusyPort();
   void TestButtonApi();
+  void TestStopDrainsMainThreadTasks();
 
 public:
   std::string GetName() override { return TEST_NAME; }

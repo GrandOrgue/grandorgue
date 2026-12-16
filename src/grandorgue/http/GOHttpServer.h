@@ -16,6 +16,7 @@
 #include <wx/string.h>
 
 using GOHttpMainThreadInvoker = std::function<void(std::function<void()>)>;
+using GOHttpEventProcessor = std::function<void()>;
 
 /**
  * An HTTP request received by GOHttpServer.
@@ -83,8 +84,7 @@ public:
    * the next shorter prefix
    */
   virtual bool HandleHttpRequest(
-    const GOHttpRequest &request, GOHttpResponse &response)
-    = 0;
+    const GOHttpRequest &request, GOHttpResponse &response) = 0;
 };
 
 /**
@@ -129,6 +129,13 @@ public:
    * thread.
    */
   void SetMainThreadInvoker(GOHttpMainThreadInvoker invoker);
+
+  /**
+   * Sets a callback that processes the pending events queued by the main
+   * thread invoker. Called by Stop() on the main thread so pending requests
+   * can finish before the server is destroyed.
+   */
+  void SetMainThreadEventProcessor(GOHttpEventProcessor processor);
 };
 
 #endif

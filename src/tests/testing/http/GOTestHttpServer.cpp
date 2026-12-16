@@ -6,8 +6,12 @@
 
 #include "GOTestHttpServer.h"
 
+#include <deque>
 #include <format>
+#include <future>
+#include <mutex>
 #include <string>
+#include <thread>
 
 #include <nlohmann/json.hpp>
 #include <wx/init.h>
@@ -218,9 +222,60 @@ void GOTestHttpServer::TestButtonApi() {
   GOAssert(callback.m_Count == 1, "PUT true should trigger a push button");
 }
 
+void GOTestHttpServer::TestStopDrainsMainThreadTasks() {
+  GOHttpServer server;
+  GOTestHttpHandler handler("handler");
+  std::mutex queueMutex;
+  std::deque<std::function<void()>> queue;
+
+  server.RegisterHandler("/api/item", &handler);
+  server.SetMainThreadInvoker([&](std::function<void()> task) {
+    std::lock_guard<std::mutex> lock(queueMutex);
+
+    queue.push_back(std::move(task));
+  });
+  server.SetMainThreadEventProcessor([&]() {
+    std::function<void()> task;
+
+    {
+      std::lock_guard<std::mutex> lock(queueMutex);
+
+      if (!queue.empty()) {
+        task = std::move(queue.front());
+        queue.pop_front();
+      }
+    }
+    if (task)
+      task();
+  });
+  GOAssert(server.Start(TEST_PORT), "server should start");
+
+  auto future = std::async(std::launch::async, []() {
+    httplib::Client client("127.0.0.1", TEST_PORT);
+
+    return client.Get("/api/item");
+  });
+  for (unsigned i = 0; i < 500; i++) {
+    {
+      std::lock_guard<std::mutex> lock(queueMutex);
+
+      if (!queue.empty())
+        break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  server.Stop();
+
+  auto result = future.get();
+
+  GOAssert(result && result->status == 200, "pending request should finish");
+  GOAssert(result->body == "handler:GET:/api/item:", "handler should respond");
+}
+
 void GOTestHttpServer::run() {
   GO_RUN_TEST(TestRoutesAndLongestPrefix())
   GO_RUN_TEST(TestUnregisterAndNotFound())
   GO_RUN_TEST(TestStartStopAndBusyPort())
   GO_RUN_TEST(TestButtonApi())
+  GO_RUN_TEST(TestStopDrainsMainThreadTasks())
 }

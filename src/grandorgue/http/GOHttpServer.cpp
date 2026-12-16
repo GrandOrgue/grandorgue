@@ -57,7 +57,10 @@ private:
   std::unique_ptr<httplib::Server> mp_server;
   std::thread m_Thread;
   std::atomic_bool m_IsRunning{false};
+  std::atomic_bool m_IsStopping{false};
+  std::atomic_uint m_ActiveRequests{0};
   GOHttpMainThreadInvoker m_MainThreadInvoker;
+  GOHttpEventProcessor m_EventProcessor;
   mutable std::shared_mutex m_RoutesMutex;
   std::vector<Route> m_Routes;
 
@@ -113,42 +116,52 @@ private:
   }
 
   void handleRequest(const httplib::Request &req, httplib::Response &res) {
-    GOHttpRequest request(
-      req.method, req.path, toLowerHeaders(req.headers), req.body);
-    GOHttpResponse response;
+    m_ActiveRequests.fetch_add(1);
 
-    if (m_MainThreadInvoker) {
-      std::mutex mutex;
-      std::condition_variable cv;
-      bool isDone = false;
-      std::exception_ptr error;
+    if (m_IsStopping.load()) {
+      res.status = 503;
+      res.set_header("Content-Type", "application/json; charset=utf-8");
+      res.body
+        = R"({"error":{"code":"STOPPING","message":"Server is stopping"}})";
+    } else {
+      GOHttpRequest request(
+        req.method, req.path, toLowerHeaders(req.headers), req.body);
+      GOHttpResponse response;
 
-      m_MainThreadInvoker([&]() {
-        try {
-          dispatchRequest(request, response);
-        } catch (...) {
-          error = std::current_exception();
-        }
+      if (m_MainThreadInvoker) {
+        std::mutex mutex;
+        std::condition_variable cv;
+        bool isDone = false;
+        std::exception_ptr error;
+
+        m_MainThreadInvoker([&]() {
+          try {
+            dispatchRequest(request, response);
+          } catch (...) {
+            error = std::current_exception();
+          }
+          {
+            std::lock_guard<std::mutex> lock(mutex);
+
+            isDone = true;
+          }
+          cv.notify_one();
+        });
         {
-          std::lock_guard<std::mutex> lock(mutex);
+          std::unique_lock<std::mutex> lock(mutex);
 
-          isDone = true;
+          cv.wait(lock, [&isDone]() { return isDone; });
         }
-        cv.notify_one();
-      });
-      {
-        std::unique_lock<std::mutex> lock(mutex);
-
-        cv.wait(lock, [&isDone]() { return isDone; });
-      }
-      if (error)
-        std::rethrow_exception(error);
-    } else
-      dispatchRequest(request, response);
-    res.status = response.GetStatus();
-    res.set_header("Cache-Control", "no-store");
-    res.set_header("Content-Type", response.GetContentType());
-    res.body = response.GetBody();
+        if (error)
+          std::rethrow_exception(error);
+      } else
+        dispatchRequest(request, response);
+      res.status = response.GetStatus();
+      res.set_header("Cache-Control", "no-store");
+      res.set_header("Content-Type", response.GetContentType());
+      res.body = response.GetBody();
+    }
+    m_ActiveRequests.fetch_sub(1);
   }
 
   static std::map<std::string, std::string, std::less<>> toLowerHeaders(
@@ -223,11 +236,20 @@ public:
 
   void Stop() {
     if (m_Thread.joinable()) {
+      m_IsStopping.store(true);
       if (mp_server)
         mp_server->stop();
+      while (m_ActiveRequests.load() > 0) {
+        if (m_EventProcessor)
+          m_EventProcessor();
+        else
+          break;
+        std::this_thread::yield();
+      }
       m_Thread.join();
     }
     mp_server.reset();
+    m_IsStopping.store(false);
     m_IsRunning.store(false);
   }
 
@@ -262,6 +284,10 @@ public:
   void SetMainThreadInvoker(GOHttpMainThreadInvoker invoker) {
     m_MainThreadInvoker = std::move(invoker);
   }
+
+  void SetMainThreadEventProcessor(GOHttpEventProcessor processor) {
+    m_EventProcessor = std::move(processor);
+  }
 };
 
 GOHttpServer::GOHttpServer() : mp_impl(std::make_unique<Impl>()) {}
@@ -285,4 +311,8 @@ void GOHttpServer::UnregisterHandler(GOHttpHandler *pHandler) {
 
 void GOHttpServer::SetMainThreadInvoker(GOHttpMainThreadInvoker invoker) {
   mp_impl->SetMainThreadInvoker(std::move(invoker));
+}
+
+void GOHttpServer::SetMainThreadEventProcessor(GOHttpEventProcessor processor) {
+  mp_impl->SetMainThreadEventProcessor(std::move(processor));
 }
