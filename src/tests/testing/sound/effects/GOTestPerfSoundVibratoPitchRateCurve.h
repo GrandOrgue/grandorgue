@@ -17,9 +17,10 @@
 /**
  * Measures GOSoundVibratoPitchRateCurve: applyAffineTransform(),
  * normalisePitchRateCurve() (a plain shift and the pressing), Build() with and
- * without the normalisation, and the chunk lookup. The unit is Mcells/s of
- * the curve (the curve length plays the role of the buffer size) except for the
- * cursor, which is measured in Mperiods/s. The functions that work in place are
+ * without the normalisation, and the chunk lookup. The unit is curve cells, so
+ * the printed MItems/s is Mcells/s (the curve length plays the role of the
+ * buffer size); the cursor is measured in Mperiods/s (one item is one period).
+ * The functions that work in place are
  * measured together with a copy of the master data, so TestPerfCopy() gives the
  * reference.
  */

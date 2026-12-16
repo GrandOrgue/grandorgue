@@ -4,8 +4,8 @@
 # inside an MSYS2 UCRT64 shell. Meant to be run once via prepare-windows.cmd.
 
 # Accepts, in any order:
-#   wx33 or auto (default) - wxWidgets version. Only 3.3 is available for the
-#     UCRT64 environment
+#   wxXY or auto (default) - wxWidgets version, e.g. wx34. auto chooses the
+#     latest version available in the MSYS2 ucrt64 repository
 #   tests or notests (default) - also install gcovr for code coverage reports
 #   asan or noasan (default) - AddressSanitizer support; bundled with the
 #     mingw-w64-ucrt-x86_64-gcc package, so this only accepts the keyword for
@@ -20,7 +20,7 @@ INSTALL_ASAN=noasan
 
 for prm in "$@"; do
 	case "$prm" in
-	wx33 | auto)
+	wx[0-9][0-9]* | auto)
 		WX_VER=$prm
 		;;
 	tests | notests)
@@ -31,7 +31,7 @@ for prm in "$@"; do
 		;;
 	*)
 		echo "Unknown parameter $prm" >&2
-		echo "Usage: $(basename "$0") [wx33 | auto] [tests | notests] [asan | noasan]" >&2
+		echo "Usage: $(basename "$0") [wxXY | auto] [tests | notests] [asan | noasan]" >&2
 		exit 1
 		;;
 	esac
@@ -54,13 +54,19 @@ TOOLCHAIN_PACKAGES=(
 	mingw-w64-ucrt-x86_64-zstd
 )
 
+# Refresh the package database: an old local one may not know the wxWidgets
+# version that msys2-packages.sh chooses below.
+pacman -Sy --noconfirm
+
+pacman -S --needed --noconfirm "${TOOLCHAIN_PACKAGES[@]}"
+
 # Library packages GrandOrgue links against - shared with
-# prepare-debian-based.sh so both stay in sync.
-source "$BASE_DIR/msys2-packages.sh"
+# prepare-debian-based.sh so both stay in sync. Resolving wx needs wget from
+# TOOLCHAIN_PACKAGES, so it is done after installing them.
+source "$BASE_DIR/msys2-packages.sh" "$WX_VER"
 LIB_PACKAGES=("${MSYS2_LIB_PACKAGES[@]/#/mingw-w64-ucrt-x86_64-}")
 
-pacman -S --needed --noconfirm \
-	"${TOOLCHAIN_PACKAGES[@]}" "${LIB_PACKAGES[@]}"
+pacman -S --needed --noconfirm "${LIB_PACKAGES[@]}"
 
 if [[ "$INSTALL_TESTS" == "tests" ]]; then
 	pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcovr

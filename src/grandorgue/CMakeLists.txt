@@ -2,10 +2,8 @@
 # Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
 # License GPL-2.0 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
 
-include(${CMAKE_SOURCE_DIR}/cmake/AddLinkerOption.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/CopyWxTranslations.cmake)
 include(${CMAKE_SOURCE_DIR}/cmake/CopyDependencies.cmake)
-include(${CMAKE_SOURCE_DIR}/cmake/AddCpuOptions.cmake)
 
 find_package(wxWidgets REQUIRED html net adv core base)
 include(${wxWidgets_USE_FILE})
@@ -189,6 +187,7 @@ midi/GOMidiSystem.cpp
 model/pipe-config/GOPipeConfig.cpp
 model/pipe-config/GOPipeConfigNode.cpp
 model/pipe-config/GOPipeConfigTreeNode.cpp
+model/pipe-config/GOPipeVoicing.cpp
 model/GOCacheObject.cpp
 model/GOCoupler.cpp
 model/GODivisionalCoupler.cpp
@@ -209,6 +208,7 @@ model/GOWindchest.cpp
 modification/GOModificationProxy.cpp
 scheduler/GOScheduler.cpp
 scheduler/GOSchedulerThread.cpp
+sound/dsp-kernels/GOSoundConversions.cpp
 sound/dsp-kernels/GOSoundOnePoleFilter.cpp
 sound/dsp-kernels/GOSoundResample.cpp
 sound/effects/GOSoundReverbProcessor.cpp
@@ -216,9 +216,12 @@ sound/effects/GOSoundReverbProcessorState.cpp
 sound/effects/GOSoundShelfFilterProcessor.cpp
 sound/effects/GOSoundShelfFilterProcessorState.cpp
 sound/effects/GOSoundVibratoPitchRateCurve.cpp
+sound/effects/GOSoundVibratoProcessor.cpp
+sound/effects/GOSoundVibratoProcessorState.cpp
 sound/interfaces/GOSoundCallbackConnector.cpp
 sound/mappers/GOSoundEnclosureShelfMapper.cpp
 sound/playing/GOSoundAudioSection.cpp
+sound/playing/GOSoundItemAccessor.cpp
 sound/playing/GOSoundPlayingFader.cpp
 sound/playing/GOSoundReleaseAlignTable.cpp
 sound/playing/GOSoundSampler.cpp
@@ -234,7 +237,6 @@ sound/ports/GOSoundRtPort.cpp
 sound/processing/GOSoundProcessingChain.cpp
 sound/processing/GOSoundProcessingChainState.cpp
 sound/providers/GOSoundProvider.cpp
-sound/providers/GOSoundProviderSynthedTrem.cpp
 sound/providers/GOSoundProviderWave.cpp
 sound/providers/GOSoundTremulantProviderSynth.cpp
 sound/reverb/GOSoundReverb.cpp
@@ -247,12 +249,17 @@ sound/tasks/GOSoundReleaseTask.cpp
 sound/tasks/GOSoundTaskBase.cpp
 sound/tasks/GOSoundTouchTask.cpp
 sound/tasks/GOSoundTremulantTask.cpp
+sound/tasks/GOSoundTremulantWaveForm.cpp
 sound/tasks/GOSoundWindchestGroupTask.cpp
 sound/tasks/GOSoundWindchestTask.cpp
 sound/GOSoundDevInfo.cpp
 sound/GOSoundOrganEngine.cpp
 sound/GOSoundWindchestGroupTaskGrid.cpp
 sound/GOSoundSystem.cpp
+temperaments/GOTemperament.cpp
+temperaments/GOTemperamentCent.cpp
+temperaments/GOTemperamentList.cpp
+temperaments/GOTemperamentUser.cpp
 updater/GOUpdateChecker.cpp
 yaml/GOSaveableToYaml.cpp
 yaml/GOYamlModel.cpp
@@ -280,7 +287,11 @@ if (WIN32)
   set_source_files_properties("${RESOURCEDIR}/GrandOrgue.rc" PROPERTIES GENERATED "YES")
   add_executable(GrandOrgue WIN32 gui/GOGuiApp.cpp "${RESOURCEDIR}/GrandOrgue.rc")
   add_dependencies(GrandOrgue resources) # GrandOrgue.rc and GrandOrgue.manifest & GOIcon.ico referenced from GrandOrgue.rc
-  add_linker_option(GrandOrgue large-address-aware)
+  if (CMAKE_SIZEOF_VOID_P EQUAL 4)
+    # 64-bit executables are always large address aware, and the 64-bit linker
+    # rejects this option
+    target_link_options(GrandOrgue PRIVATE -Wl,--large-address-aware)
+  endif ()
 else ()
    add_executable(GrandOrgue gui/GOGuiApp.cpp)
 endif ()

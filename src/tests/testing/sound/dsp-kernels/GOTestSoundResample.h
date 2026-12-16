@@ -25,6 +25,12 @@ class GOTestSoundResample : public GOTest {
 private:
   static const std::string TEST_NAME;
 
+  /** Checks interpolation images at +50 cents and foldback at 2:1. */
+  void TestBandlimitedInterpolation();
+
+  /** Compares variable-rate planar sinc playback with interleaved playback. */
+  void TestBandlimitedVariableRatePlanar();
+
   /** ResampleBlockVariableRatePlanar() fed a constant-increment array must
    * match ResampleBlock()'s own output (within a small relative tolerance -
    * see the test's own comment) and final ResamplingPosition state
@@ -91,6 +97,25 @@ private:
    * exactly on index + k with a zero fraction, and the neighbouring sums must
    * be on the right side of the bound. */
   void TestComputeNUnitsToReach();
+
+  /** ChunkedIncrements never moves the position above the exact straight line
+   * from the start to the end, and ends short of the exact end by less than
+   * the last chunk, for several rates and chunk lengths, including a
+   * one-frame last chunk and a rate near MIN_RATE. */
+  void TestChunkedIncrementsError();
+
+  /** ChunkedIncrements gives the same increment to every chunk when the rate
+   * is exact (whole ratios and MIN_RATE), and GetDoneTargetFrames() follows
+   * the chunks. */
+  void TestChunkedIncrementsExactRates();
+
+  /** Near MAX_RATE the rounding of the earlier chunks cannot push the last
+   * increment above MAX_FRACTION_INCREMENT. */
+  void TestChunkedIncrementsNearMaxRate();
+
+  /** ChunkedIncrements::IsSupported() is exact at both bounds of the average
+   * increment, and false for no frames. */
+  void TestChunkedIncrementsIsSupported();
 
   /** GOSoundResample::isSameRate() is true only for the exact unity
    * increment, also after scaling it by the ratio 1.0. */

@@ -30,6 +30,12 @@ private:
    */
   void TestParentDestructorDetachesChildren();
 
+  /*
+   * A legacy tuning that gives a manual tuning beyond its range is clamped
+   * to the range when loaded.
+   */
+  void TestLegacyTuningIsClamped();
+
 public:
   GOTestPipeConfigTreeNode() { name = "GOTestPipeConfigTreeNode"; }
   virtual ~GOTestPipeConfigTreeNode();

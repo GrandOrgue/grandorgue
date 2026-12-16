@@ -21,7 +21,7 @@ const std::string GOTestPerfSoundPlayingFader::TEST_NAME
 
 // Calibration rule: worst of all local and CI runs (GrandOrgue/grandorgue and
 // the fork), minus 10%, rounded down to two significant digits, separately
-// for Release and Debug. Mitems/sec: the frames of an iteration * 2 channels *
+// for Release and Debug. MItems/s: the frames of an iteration * 2 channels *
 // the Process() calls of the iteration. CI runners are noisy: sizes 512 and
 // 2048 were seen there at a fraction of the local throughput.
 // Rebaselined 2026-10-31 against the CI runs of both repos from 2026-10-17..31
@@ -38,6 +38,8 @@ const std::string GOTestPerfSoundPlayingFader::TEST_NAME
 // Release entries were already within margin.
 // Rebaselined again 2026-11-04 against the CI runs of both repos from
 // 2026-11-01..04 by the same rule.
+// Rebaselined again 2026-11-19 against the CI runs of both repos from
+// 2026-11-05..19 by the same rule.
 // Format: {buffer_size, min_MItems_per_second}.
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_CONSTANT_GAIN[] = {
 #ifdef NDEBUG
@@ -45,7 +47,7 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_CONSTANT_GAIN[] = {
   // GOSoundLinearFaderCore, minus 10%
   {32, 3000},
   {128, 4700},
-  {512, 520},
+  {512, 430},
   {2048, 520},
 #else
   // Debug, worst of the runs after the refactoring onto
@@ -65,7 +67,7 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_RAMP[] = {
   // -32% on 32 frames, -12% on 128, -3..-5% on 512 and 2048)
   {32, 1400},
   {128, 2000},
-  {512, 460},
+  {512, 380},
   {2048, 460},
 #else
   // Debug, worst of the runs after the refactoring onto
@@ -131,13 +133,12 @@ void GOTestPerfSoundPlayingFader::TestPerfConstantGain() {
     RunAndEvaluateTest(
       "FaderConstantGain",
       baseline,
+      N_CHANNELS,
       [&fader, &buffer, &data, &ones]() {
         std::copy(ones.begin(), ones.end(), data.begin());
         fader.Setup(0.5f, 1.0f);
         fader.Process(1.0f, buffer);
-      },
-      N_CHANNELS,
-      true);
+      });
   }
 }
 
@@ -154,13 +155,12 @@ void GOTestPerfSoundPlayingFader::TestPerfRamp() {
     RunAndEvaluateTest(
       "FaderRamp",
       baseline,
+      N_CHANNELS,
       [&fader, &buffer, &data, &ones, nFrames]() {
         std::copy(ones.begin(), ones.end(), data.begin());
         fader.Setup(1.0f, 1.0f, nFrames * 4);
         fader.Process(1.0f, buffer);
-      },
-      N_CHANNELS,
-      true);
+      });
   }
 }
 
@@ -180,15 +180,14 @@ void GOTestPerfSoundPlayingFader::TestPerfGrowthToDecay() {
     RunAndEvaluateTest(
       "FaderGrowthToDecay",
       baseline,
+      N_CHANNELS * 2,
       [&fader, &buffer, &data, &ones, nFrames]() {
         std::copy(ones.begin(), ones.end(), data.begin());
         fader.Setup(1.0f, 1.0f, nFrames * 2);
         fader.Process(1.0f, buffer);
         fader.StartDecreasingVolume(nFrames * 2);
         fader.Process(1.0f, buffer);
-      },
-      N_CHANNELS * 2,
-      true);
+      });
   }
 }
 
@@ -206,13 +205,12 @@ void GOTestPerfSoundPlayingFader::TestPerfTargetReachedMidBlock() {
     RunAndEvaluateTest(
       "FaderTargetReachedMidBlock",
       baseline,
+      N_CHANNELS,
       [&fader, &buffer, &data, &ones, nFrames]() {
         std::copy(ones.begin(), ones.end(), data.begin());
         fader.Setup(1.0f, 1.0f, nFrames / 2);
         fader.Process(1.0f, buffer);
-      },
-      N_CHANNELS,
-      true);
+      });
   }
 }
 

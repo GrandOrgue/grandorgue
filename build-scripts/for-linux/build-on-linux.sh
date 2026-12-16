@@ -7,6 +7,7 @@
 # $5 - release flag (ON/OFF, default: OFF)
 # $6 - target deb architecture. Default - current
 # $7 - optional: "asan" to enable AddressSanitizer
+# Environment variable GO_CMAKE_EXTRA_PRMS - additional parameters for cmake
 
 set -e
 
@@ -48,11 +49,15 @@ if ! dpkg-shlibdeps --help 1>/dev/null; then
   GO_PRMS="$GO_PRMS -DCPACK_PROPERTIES_FILE=$(readlink -f CPackSpkgShlibdeps.cmake)"
 fi
 
-echo "cmake -G \"Unix Makefiles\" $GO_PRMS . $SRC_DIR"
-cmake -G "Unix Makefiles" $GO_PRMS . $SRC_DIR
+echo "cmake -G \"Unix Makefiles\" $GO_PRMS $GO_CMAKE_EXTRA_PRMS . $SRC_DIR"
+cmake -G "Unix Makefiles" $GO_PRMS $GO_CMAKE_EXTRA_PRMS . $SRC_DIR
 make -k $PARALLEL_PRMS VERBOSE=1 package
 
 # generate source rpm
-cpack -G RPM --config ./CPackSourceConfig.cmake
+# The source rpm does not depend on the architecture. Keep it in a separate
+# directory, so that the arm64 job does not upload a duplicate release asset
+# with the same name
+mkdir -p srcrpm
+cpack -G RPM -B srcrpm --config ./CPackSourceConfig.cmake
 
 popd

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <vector>
 
 #include "sound/buffer/GOSoundBufferMutable.h"
@@ -20,6 +21,83 @@
 
 const std::string GOTestSoundResample::TEST_NAME = "GOTestSoundResample";
 
+void GOTestSoundResample::TestBandlimitedInterpolation() {
+  using Resample = GOSoundResample;
+  constexpr unsigned N_FRAMES = 16 * Resample::UPSAMPLE_FACTOR;
+  constexpr double TWO_PI = 2.0 * std::numbers::pi;
+  const unsigned increment
+    = Resample::rateToFractionIncrement(std::exp2(50.0f / 1200));
+  const unsigned imageBin = N_FRAMES - 15 * increment;
+  const Resample resample;
+  const Resample::BandlimitedResampler retuner(resample, increment);
+  const Resample::BandlimitedResampler decimator(
+    resample, 2 * Resample::UPSAMPLE_FACTOR);
+  using Stereo = Resample::PtrFrameVector<float, float, 2>;
+  float window[2 * Resample::BANDLIMITED_POINTS];
+  float stereo[2];
+  Resample::ResamplingPosition position;
+  double wanted = 0;
+  double imageSine = 0;
+  double imageCosine = 0;
+
+  GOAssert(
+    Resample::getVectorLength(Resample::GO_BANDLIMITED_INTERPOLATION)
+      == Resample::BANDLIMITED_POINTS,
+    "High-quality sinc must report its full input window length");
+
+  // Stereo quadrature checks both channel strides and the stopband gain
+  // independently of the phase of the input tone.
+  for (unsigned tapI = 0; tapI < Resample::BANDLIMITED_POINTS; ++tapI) {
+    const double phase = TWO_PI * 0.251 * tapI;
+
+    window[2 * tapI] = float(std::cos(phase));
+    window[2 * tapI + 1] = float(std::sin(phase));
+  }
+  Stereo stopband(window);
+
+  position.Init(0, Resample::UPSAMPLE_FACTOR / 3);
+  decimator.ResampleBlock<Stereo, 2>(
+    2 * Resample::UPSAMPLE_FACTOR, position, stopband, stereo, 1);
+  GOAssert(
+    std::hypot(stereo[0], stereo[1]) < 0.00032f,
+    "2:1 playback should reject a tone just above the output Nyquist limit");
+
+  // Analyze a complete fixed-point period to avoid spectral leakage.
+  const unsigned nSourceFrames
+    = Resample::getIndexIncrementByUnits(0, uint64_t(N_FRAMES) * increment)
+    + Resample::BANDLIMITED_POINTS;
+  std::vector<float> source(2 * nSourceFrames);
+  std::vector<float> output(2 * N_FRAMES);
+  Stereo tone(source.data());
+
+  for (unsigned frameI = 0; frameI < nSourceFrames; ++frameI) {
+    const double phase
+      = TWO_PI * (double(frameI % 16) - Resample::BANDLIMITED_LEFT) / 16;
+
+    source[2 * frameI] = float(std::cos(phase));
+    source[2 * frameI + 1] = float(std::sin(phase));
+  }
+  position.Init();
+  retuner.ResampleBlock<Stereo, 2>(
+    increment, position, tone, output.data(), N_FRAMES);
+
+  for (unsigned frameI = 0; frameI < N_FRAMES; ++frameI) {
+    const double outputPhase
+      = TWO_PI * ((frameI * increment) % N_FRAMES) / N_FRAMES;
+    const double imagePhase = TWO_PI * imageBin * frameI / N_FRAMES;
+    const float left = output[2 * frameI];
+    const float right = output[2 * frameI + 1];
+
+    wanted += left * std::cos(outputPhase) + right * std::sin(outputPhase);
+    imageSine += left * std::sin(imagePhase);
+    imageCosine += left * std::cos(imagePhase);
+  }
+  GOAssert(wanted / N_FRAMES > 0.99, "The retuned fundamental should pass");
+  GOAssert(
+    2 * std::hypot(imageSine, imageCosine) < wanted * 0.0001,
+    "The retuning image should be at least 80 dB below the fundamental");
+}
+
 /**
  * Relative comparison for two outputs computed by the same mathematical
  * formula along different code paths. Not bit-exact ==: under the Release
@@ -29,6 +107,61 @@ const std::string GOTestSoundResample::TEST_NAME = "GOTestSoundResample";
 static bool are_close(float expected, float actual) {
   return std::fabs(expected - actual)
     <= 1e-4f * std::max(1.0f, std::fabs(expected));
+}
+
+void GOTestSoundResample::TestBandlimitedVariableRatePlanar() {
+  using Resample = GOSoundResample;
+  using Ring = Resample::RingPlanarFrameVector<float, float>;
+  constexpr unsigned N_CHANNELS = 2;
+  constexpr unsigned N_RING_FRAMES = 127;
+  constexpr unsigned N_TAIL_FRAMES = Resample::BANDLIMITED_POINTS - 1;
+  constexpr unsigned N_PHYSICAL_FRAMES = N_RING_FRAMES + N_TAIL_FRAMES;
+  constexpr uint16_t INCREMENTS[] = {7391, 10325, 8839, 6943, 10051, 9027};
+  constexpr unsigned N_OUTPUT_FRAMES = std::size(INCREMENTS);
+  const Resample resample;
+  const Resample::BandlimitedResampler sinc(
+    resample, *std::max_element(std::begin(INCREMENTS), std::end(INCREMENTS)));
+  std::vector<float> input(N_CHANNELS * N_PHYSICAL_FRAMES);
+  float interleaved[N_CHANNELS * N_OUTPUT_FRAMES];
+  float planar[N_CHANNELS * N_OUTPUT_FRAMES];
+  Ring ring(input.data(), N_CHANNELS, N_RING_FRAMES, N_TAIL_FRAMES);
+  Resample::ResamplingPosition reference;
+
+  for (unsigned channelI = 0; channelI < N_CHANNELS; ++channelI)
+    for (unsigned frameI = 0; frameI < N_PHYSICAL_FRAMES; ++frameI)
+      input[channelI * N_PHYSICAL_FRAMES + frameI]
+        = std::sin(float(frameI % N_RING_FRAMES) * (0.07f + 0.01f * channelI));
+
+  reference.Init(N_RING_FRAMES - 2, 27);
+  Resample::ResamplingPosition position = reference;
+
+  for (unsigned frameI = 0; frameI < N_OUTPUT_FRAMES; ++frameI)
+    sinc.ResampleBlock<Ring, N_CHANNELS>(
+      INCREMENTS[frameI],
+      reference,
+      ring,
+      interleaved + N_CHANNELS * frameI,
+      1);
+  sinc.ResampleBlockVariableRatePlanar(
+    position,
+    ring,
+    INCREMENTS,
+    N_OUTPUT_FRAMES,
+    N_CHANNELS,
+    planar,
+    N_OUTPUT_FRAMES);
+
+  for (unsigned channelI = 0; channelI < N_CHANNELS; ++channelI)
+    for (unsigned frameI = 0; frameI < N_OUTPUT_FRAMES; ++frameI)
+      GOAssert(
+        are_close(
+          interleaved[frameI * N_CHANNELS + channelI],
+          planar[channelI * N_OUTPUT_FRAMES + frameI]),
+        "Variable-rate sinc output must match the interleaved reference");
+  GOAssert(
+    position.GetIndex() == reference.GetIndex()
+      && position.GetFraction() == reference.GetFraction(),
+    "Planar playback must advance the position once per frame");
 }
 
 template <class ResamplerT>
@@ -489,6 +622,15 @@ void GOTestSoundResample::TestRateToFractionIncrement() {
     "the float just above the half unit must round to 1");
   GOAssert(
     GOSoundResample::rateToFractionIncrement(0.0f) == 0, "0 must give 0");
+  GOAssert(
+    GOSoundResample::rateToFractionIncrement(GOSoundResample::MIN_RATE)
+      == GOSoundResample::MIN_FRACTION_INCREMENT,
+    "MIN_RATE must give the smallest non-zero increment");
+  GOAssert(
+    GOSoundResample::rateToFractionIncrement(
+      std::nextafter(GOSoundResample::MIN_RATE, 0.0f))
+      == 0,
+    "the float just below MIN_RATE must give 0");
 
   // Large rates, where the float spacing of the sum would reach 1
   for (float rate : {1024.25f, 2000.3f, 100000.7f})
@@ -762,7 +904,7 @@ static void assert_constant_rate_planar(
   const std::string &caseName) {
   using Ring = GOSoundResample::RingPlanarFrameVector<float, float>;
   static constexpr unsigned N_RING_FRAMES = 40;
-  static constexpr unsigned N_TAIL_FRAMES = GOSoundResample::POLYPHASE_POINTS;
+  static constexpr unsigned N_TAIL_FRAMES = ResamplerT::VECTOR_LENGTH;
   static constexpr unsigned N_PHYSICAL_FRAMES = N_RING_FRAMES + N_TAIL_FRAMES;
   static constexpr unsigned N_OUT_FRAMES = 30;
   static constexpr unsigned START_INDEX = 30;
@@ -842,6 +984,13 @@ void GOTestSoundResample::TestConstantRatePlanar() {
         nChannels,
         rate,
         "polyphase " + name);
+      assert_constant_rate_planar(
+        *this,
+        GOSoundResample::BandlimitedResampler(
+          resample, GOSoundResample::rateToFractionIncrement(rate)),
+        nChannels,
+        rate,
+        "sinc " + name);
     }
 }
 
@@ -888,7 +1037,176 @@ void GOTestSoundResample::TestScaleResamplerPosIncrement() {
     "a tiny ratio must be limited to MIN_FRACTION_INCREMENT");
 }
 
+namespace {
+/** The outcome of taking all the chunks of a ChunkedIncrements */
+struct ChunkedOutcome {
+  // The source position after the last chunk, in source units
+  uint64_t nDoneSourceUnits;
+  // The length of the last chunk in target frames
+  unsigned nLastChunkTargetFrames;
+  // Whether the position was never above the exact straight line
+  bool isNeverAboveExact;
+};
+} // namespace
+
+/**
+ * Takes all the chunks of a ChunkedIncrements and adds up the source
+ * position the way ReadBlock() would advance it.
+ * @param nSourceFrames the source frames to consume in total
+ * @param nTargetFrames the target frames to render in total
+ * @param nChunkTargetFrames the length of a chunk in target frames; the last
+ *   chunk may be shorter
+ * @return the final position, the last chunk and whether the position stayed
+ *   at or below the exact line after every chunk
+ */
+static ChunkedOutcome take_all_chunks(
+  unsigned nSourceFrames, unsigned nTargetFrames, unsigned nChunkTargetFrames) {
+  GOSoundResample::ChunkedIncrements increments(nSourceFrames, nTargetFrames);
+  const uint64_t nTotalSourceUnits
+    = (uint64_t)nSourceFrames * GOSoundResample::UPSAMPLE_FACTOR;
+  ChunkedOutcome outcome = {0, 0, true};
+  unsigned firstTargetFrameI;
+
+  while ((firstTargetFrameI = increments.GetDoneTargetFrames())
+         < nTargetFrames) {
+    outcome.nLastChunkTargetFrames
+      = std::min(nChunkTargetFrames, nTargetFrames - firstTargetFrameI);
+    outcome.nDoneSourceUnits
+      += (uint64_t)increments.NextChunkIncrement(outcome.nLastChunkTargetFrames)
+      * outcome.nLastChunkTargetFrames;
+
+    // The exact position is nTotalSourceUnits * nDone / nTargetFrames; both
+    // sides are multiplied by nTargetFrames to stay in integers
+    const uint64_t nDoneTargetFrames = increments.GetDoneTargetFrames();
+
+    outcome.isNeverAboveExact = outcome.isNeverAboveExact
+      && outcome.nDoneSourceUnits * nTargetFrames
+        <= nTotalSourceUnits * nDoneTargetFrames;
+  }
+  return outcome;
+}
+
+void GOTestSoundResample::TestChunkedIncrementsError() {
+  struct Case {
+    unsigned nSourceFrames;
+    unsigned nTargetFrames;
+  };
+  // 100001: a 673-frame last chunk, 99329: a 1-frame last chunk,
+  // 1900000 / 21168000: a long run (no 64-bit overflow), 48 / 262144: 1.5
+  // units per target frame, near MIN_RATE
+  const Case cases[] = {
+    {480, 100000},
+    {480, 100001},
+    {480, 99329},
+    {1900000, 21168000},
+    {48, 262144},
+    {48, 262145}};
+
+  for (const Case &testCase : cases)
+    for (const unsigned nChunkTargetFrames : {1u, 32u, 1024u}) {
+      const ChunkedOutcome outcome = take_all_chunks(
+        testCase.nSourceFrames, testCase.nTargetFrames, nChunkTargetFrames);
+      const uint64_t nExactSourceUnits
+        = (uint64_t)testCase.nSourceFrames * GOSoundResample::UPSAMPLE_FACTOR;
+
+      GOAssert(
+        outcome.isNeverAboveExact,
+        "the position must never be above the exact line");
+      GOAssert(
+        outcome.nDoneSourceUnits <= nExactSourceUnits
+          && nExactSourceUnits - outcome.nDoneSourceUnits
+            < testCase.nTargetFrames,
+        "the position must end short of the exact end by less than the number "
+        "of the target frames");
+    }
+}
+
+void GOTestSoundResample::TestChunkedIncrementsNearMaxRate() {
+  constexpr unsigned N_TARGET_FRAMES = 130;
+  constexpr unsigned MAX_RATE = GOSoundResample::MAX_RATE;
+  // Rounding down the first chunk raises the average of the rest above
+  // MAX_FRACTION_INCREMENT, so the last increment must be clamped
+  const unsigned nSourceFrames = MAX_RATE * N_TARGET_FRAMES - 1;
+  GOSoundResample::ChunkedIncrements increments(nSourceFrames, N_TARGET_FRAMES);
+  const unsigned firstIncrement
+    = increments.NextChunkIncrement(N_TARGET_FRAMES - 1);
+  const unsigned lastIncrement = increments.NextChunkIncrement(1);
+  const uint64_t nDoneUnits
+    = (uint64_t)firstIncrement * (N_TARGET_FRAMES - 1) + lastIncrement;
+  const uint64_t nExactUnits
+    = (uint64_t)nSourceFrames * GOSoundResample::UPSAMPLE_FACTOR;
+
+  GOAssert(
+    firstIncrement <= GOSoundResample::MAX_FRACTION_INCREMENT
+      && lastIncrement == GOSoundResample::MAX_FRACTION_INCREMENT,
+    "the increments must not exceed MAX_FRACTION_INCREMENT");
+  GOAssert(
+    nDoneUnits <= nExactUnits && nExactUnits - nDoneUnits < N_TARGET_FRAMES,
+    "the clamped position must end short of the exact end by less than the "
+    "number of the target frames");
+}
+
+void GOTestSoundResample::TestChunkedIncrementsIsSupported() {
+  using Increments = GOSoundResample::ChunkedIncrements;
+  constexpr unsigned UPSAMPLE_FACTOR = GOSoundResample::UPSAMPLE_FACTOR;
+  constexpr unsigned MAX_RATE = GOSoundResample::MAX_RATE;
+
+  GOAssert(
+    Increments::IsSupported(1, UPSAMPLE_FACTOR),
+    "one source unit per target frame is the slowest supported rate");
+  GOAssert(
+    !Increments::IsSupported(1, UPSAMPLE_FACTOR + 1),
+    "a rate below one source unit per target frame is not supported");
+  GOAssert(
+    !Increments::IsSupported(0, 5) && !Increments::IsSupported(1, 0),
+    "no source or no target frames are not supported");
+  GOAssert(
+    Increments::IsSupported(MAX_RATE, 1),
+    "the fastest supported rate is MAX_RATE");
+  GOAssert(
+    !Increments::IsSupported(MAX_RATE + 1, 1),
+    "a rate above MAX_RATE is not supported");
+}
+
+void GOTestSoundResample::TestChunkedIncrementsExactRates() {
+  using Resample = GOSoundResample;
+  struct Case {
+    unsigned nSourceFrames;
+    unsigned nTargetFrames;
+    unsigned expectedIncrement;
+  };
+  constexpr unsigned N_CHUNK_TARGET_FRAMES = 100;
+  const Case cases[] = {
+    {2000, 1000, 2 * Resample::UPSAMPLE_FACTOR},
+    {1000, 1000, Resample::UPSAMPLE_FACTOR},
+    {1000, 2000, Resample::UPSAMPLE_FACTOR / 2},
+    // MIN_RATE: one source frame for UPSAMPLE_FACTOR target frames
+    {1, Resample::UPSAMPLE_FACTOR, Resample::MIN_FRACTION_INCREMENT}};
+
+  for (const Case &testCase : cases) {
+    Resample::ChunkedIncrements increments(
+      testCase.nSourceFrames, testCase.nTargetFrames);
+    unsigned nDoneTargetFrames = 0;
+
+    while (nDoneTargetFrames < testCase.nTargetFrames) {
+      const unsigned nChunkTargetFrames = std::min(
+        N_CHUNK_TARGET_FRAMES, testCase.nTargetFrames - nDoneTargetFrames);
+
+      GOAssert(
+        increments.NextChunkIncrement(nChunkTargetFrames)
+          == testCase.expectedIncrement,
+        "an exact rate must give the same increment to every chunk");
+      nDoneTargetFrames += nChunkTargetFrames;
+      GOAssert(
+        increments.GetDoneTargetFrames() == nDoneTargetFrames,
+        "GetDoneTargetFrames() must follow the chunks");
+    }
+  }
+}
+
 void GOTestSoundResample::run() {
+  GO_RUN_TEST(TestBandlimitedInterpolation())
+  GO_RUN_TEST(TestBandlimitedVariableRatePlanar())
   GO_RUN_TEST(TestScaleResamplerPosIncrement())
   GO_RUN_TEST(TestIsSameRate())
   GO_RUN_TEST(TestRingGetChannelVector())
@@ -905,4 +1223,8 @@ void GOTestSoundResample::run() {
   GO_RUN_TEST(TestRingOneFrameStep())
   GO_RUN_TEST(TestGetIndexIncrementByUnits())
   GO_RUN_TEST(TestComputeNUnitsToReach())
+  GO_RUN_TEST(TestChunkedIncrementsError())
+  GO_RUN_TEST(TestChunkedIncrementsExactRates())
+  GO_RUN_TEST(TestChunkedIncrementsNearMaxRate())
+  GO_RUN_TEST(TestChunkedIncrementsIsSupported())
 }

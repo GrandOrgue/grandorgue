@@ -6,8 +6,10 @@
 set -e
 
 DIR=`dirname $0`
+APT_GET_RETRY=$(readlink -f "$DIR/../apt-get-retry.sh")
 
 . $DIR/prepare-parse-prms.bash
+. "$DIR/../wx-version.bash"
 
 CURRENT_ARCH=$(dpkg --print-architecture)
 if [[ "$TARGET_CPU" == "auto" ]]; then
@@ -17,27 +19,33 @@ else
 fi
 
 # calculate wx package name
-case "$WX_VER" in
-wx32)
-  WX_PKG_NAME=libwxgtk3.2-dev
-  ;;
-wx30)
-  WX_PKG_NAME=libwxgtk3.0-gtk3-dev
-  ;;
-*)
-  sudo apt-get update
-  # search for the last available version of libwxgtk
+if [[ "$WX_VER" == "auto" ]]; then
+  $APT_GET_RETRY update
+  # search for the latest available version of libwxgtk
   WX_PKG_NAME=$(
     apt-cache pkgnames libwxgtk \
-      | grep -e 'libwxgtk3.0-gtk3-dev\|libwxgtk[0-9].[0-9]-dev' \
-      | sort \
-      | tail -n 1 \
+      | grep -e 'libwxgtk3\.0-gtk3-dev\|libwxgtk[0-9]\.[0-9]*-dev' \
+      | while read -r wx_pkg; do
+          case "$wx_pkg" in
+          libwxgtk3.0-gtk3-dev) wx_version=3.0 ;;
+          *) wx_version=${wx_pkg#libwxgtk}; wx_version=${wx_version%-dev} ;;
+          esac
+          printf '%s\t%s\n' "$wx_version" "$wx_pkg"
+        done \
+      | wx_select_latest_entry
     )
   if [[ -z "$WX_PKG_NAME" ]]; then
     echo >&2 "No libwxgtk*-dev package available for this linux distribution"
     return 1 2>/dev/null || exit 1
   fi
-esac
+else
+  WX_VERSION=$(wx_keyword_to_version "$WX_VER")
+  if [[ "$WX_VERSION" == "3.0" ]]; then
+    WX_PKG_NAME=libwxgtk3.0-gtk3-dev
+  else
+    WX_PKG_NAME=libwxgtk$WX_VERSION-dev
+  fi
+fi
 
 echo "wx package: $WX_PKG_NAME"
 
@@ -46,30 +54,30 @@ OS_DISTR=$(awk -F= '$1=="ID" {print $2;}' /etc/os-release)
 
 if [[ "$TARGET_ARCH" == "$CURRENT_ARCH" ]]; then
   GCC_SUFFIX=""
-  sudo apt update
+  $APT_GET_RETRY update
 else
   sudo dpkg --add-architecture "$TARGET_ARCH"
 
   # ubuntu has different urls for different architectures
   [[ "$OS_DISTR" == "ubuntu" ]] && $DIR/prepare-ubuntu-multiarch-repos.sh
-  sudo apt update
+  $APT_GET_RETRY update
 
   # remove an odd version of packages that prevents installing same packages for foreign arch
   $DIR/prepare-debian-based-align-libs.sh $TARGET_ARCH
 
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y dpkg-dev
+  $APT_GET_RETRY install -y dpkg-dev
   GCC_SUFFIX=-$(dpkg-architecture -A $TARGET_ARCH -q DEB_TARGET_MULTIARCH)
 fi
 
 # it is necessary for future installing wx
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+$APT_GET_RETRY install -y \
   libcups2:$TARGET_ARCH
 
 OPTIONAL_PKGS=""
 [[ "$INSTALL_TESTS" == "tests" ]] && OPTIONAL_PKGS="$OPTIONAL_PKGS gcovr"
 # libasan.a (static) is included in the gcc package, no extra install needed for ASAN
 
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+$APT_GET_RETRY install -y \
   cmake \
   docbook-xsl \
   dpkg-dev \
@@ -103,7 +111,7 @@ pushd deb
 wget \
   https://github.com/GrandOrgue/YamlCppAdd/releases/download/0.6.2-5.go/libyaml-cpp-static_0.6.2-5.go_all.deb
 
-sudo apt-get install -y \
+$APT_GET_RETRY install -y \
   ./libyaml-cpp-static_0.6.2-5.go_all.deb
 popd
 

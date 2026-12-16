@@ -3863,6 +3863,12 @@ With this option checked an alternate algorithm will be used for Bas/Mel coupler
           <para>This dropdown controls the method used to interpolate the waveform when resampling the samples.</para>
           <variablelist>
             <varlistentry>
+              <term>High-quality sinc</term>
+              <listitem>
+                <simpara>Reduces artifacts when retuning pipes or converting sample rates. It uses more CPU and can reduce available polyphony.</simpara>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
               <term>Polyphase</term>
               <listitem>
                 <simpara>This method gives better audio results at the expense of higher CPU load.</simpara>
@@ -10386,7 +10392,7 @@ user in lists too, therefore it should be descriptive.
           <term>FirstMidiNoteNumber</term>
           <listitem>
             <para>
-(integer 0 - 256, if the rank is part of a stop section, the default
+(integer 0 - 255, if the rank is part of a stop section, the default
 value is derived from the associated manuals. Otherwise required) MIDI note
 number of the first pipe
      </para>
@@ -10396,7 +10402,8 @@ number of the first pipe
           <term>NumberOfLogicalPipes</term>
           <listitem>
             <para>
-(integer 1 - 192, required) Number of pipes in this rank
+(integer 1 - 192, required) Number of pipes in this rank.
+FirstMidiNoteNumber + NumberOfLogicalPipes - 1 must not exceed 255
      </para>
           </listitem>
         </varlistentry>

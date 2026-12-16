@@ -1,4 +1,15 @@
 - Added volume -/+ buttons to master control panel
+- Fixed Windows builds after MSYS2 replaced wxWidgets 3.3 with 3.4 by selecting the latest available wxWidgets MSYS2 package automatically
+- Dropped support of x86_64 CPUs without AVX2 and armhf CPUs without NEON or VFPv4 in the ready-made builds; such CPUs can still be supported by building GrandOrgue from the sources, see "Building for old processors" in BUILD.md https://github.com/GrandOrgue/grandorgue/discussions/2745
+- Fixed the Organ settings dialog being reloaded, with its unapplied changes lost, when opened again while already open
+- Discontinued macOS Intel builds on GitHub because Homebrew 7.0.0 stopped routine Intel bottle builds https://brew.sh/2026/09/13/homebrew-7.0.0
+- Raised the minimum number of samples per audio buffer from 1 to 2 https://github.com/GrandOrgue/grandorgue/issues/709
+- Fixed a manual tuning beyond the range being loaded from a legacy combination file
+- Limited the MIDI note numbers of rank pipes to 0-255
+- Fixed the audio output gain of exactly +40 dB being muted instead of applied
+- Fixed distorted sound of pipes and reverb impulse responses loaded from 8-bit PCM wave files
+- Fixed stale panel graphics remaining in the margins after maximizing a panel window on Windows https://github.com/GrandOrgue/grandorgue/pull/2720
+- Added the High-quality sinc interpolation mode for pipe playback https://github.com/GrandOrgue/grandorgue/discussions/1559
 - Fixed crash on receiving or playing a malformed GrandOrgue setup SysEx MIDI message shorter than 8 bytes
 - Fixed loop transitions, loop crossfade bounds and release alignment for pipe samples
 - Fixed crashing or hanging when importing settings or resetting an organ to defaults while it is playing https://github.com/GrandOrgue/grandorgue/issues/2687
@@ -4999,4 +5010,5 @@
 - removed unwanted exe from trunk and left it in release
 # 0.3.1.5 (2009-06-08)
 - change exe release name
+
 # 0.3.1.3 (2009-06-08)

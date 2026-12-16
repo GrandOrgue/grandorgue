@@ -108,11 +108,11 @@ void GOSoundSystem::StartStreams() {
   for (auto &pPort : mp_SoundPorts)
     pPort->Open();
 
-  if (GetSamplesPerBuffer() > MAX_FRAME_SIZE)
+  if (GetSamplesPerBuffer() > MAX_N_FRAMES_PER_BUFFER)
     throw wxString::Format(
       _("Cannot use buffer size above %d samples; "
         "unacceptable quantization would occur."),
-      MAX_FRAME_SIZE);
+      MAX_N_FRAMES_PER_BUFFER);
   for (auto &pPort : mp_SoundPorts)
     pPort->StartStream();
 }

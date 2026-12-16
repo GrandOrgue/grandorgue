@@ -15,7 +15,8 @@
 /**
  * Measures GOSoundResample::ScalarProductionResampler::ResampleBlock()'s
  * and ResampleBlockVariableRatePlanar()'s / ResampleBlockConstantRatePlanar()'s
- * per-frame throughput, for both LinearResampler and PolyphaseResampler.
+ * MItems/s throughput, for both LinearResampler and PolyphaseResampler,
+ * and BandlimitedResampler::ResampleBlock() throughput.
  * The ResampleBlock() cases are the baseline any future refactor of it must
  * not regress.
  */
@@ -62,10 +63,13 @@ private:
   /** The same for PolyphaseResampler. */
   void TestPerfResampleBlockConstantRatePlanarPolyphase();
 
+  /** Measures the high-quality sinc kernel on fractional stereo frames. */
+  void TestPerfBandlimitedStereo();
+
   /** The common body of the two constant-rate planar tests.
    * @param name the test name for the report
    * @param resampler the resampler to measure
-   * @param baselines the baseline table: sizes and minimal Mitems/sec */
+   * @param baselines the baseline table: sizes and minimal MItems/s */
   template <class ResamplerT, size_t nBaselines>
   void run_constant_rate_planar(
     const char *name,

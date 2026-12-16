@@ -16,7 +16,7 @@
  * Measures GOSoundPlayingFader::Process() throughput on interleaved stereo.
  * It is the baseline the refactoring of the fader onto GOSoundLinearFaderCore
  * must not regress. Every iteration starts from Setup(), so the measured
- * state is the same each time. The throughput is reported in Mitems/sec
+ * state is the same each time. The throughput is reported in MItems/s
  * (frames * 2 channels * the number of Process() calls of the iteration).
  */
 class GOTestPerfSoundPlayingFader : public GOTestPerfSoundBufferBase {
