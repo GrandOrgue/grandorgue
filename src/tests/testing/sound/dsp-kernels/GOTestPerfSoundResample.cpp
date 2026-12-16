@@ -589,7 +589,7 @@ void GOTestPerfSoundResample::TestPerfBandlimitedStereo() {
   const Resample resample;
 
   for (const auto &baseline : BASELINES) {
-    const unsigned nOutFrames = GOTestPerfOpaqueSize(baseline.m_BufferSize);
+    const unsigned nOutFrames = getOpaqueSize(baseline.m_BufferSize);
     const unsigned nSrcFrames
       = compute_src_frames(nOutFrames, Resample::BANDLIMITED_POINTS);
     std::vector<float> src(nSrcFrames * N_CHANNELS);

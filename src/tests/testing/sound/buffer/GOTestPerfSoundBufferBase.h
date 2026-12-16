@@ -24,22 +24,6 @@ struct GOTestPerfSoundBufferBaseline {
 };
 
 /**
- * Passes bufferSize through an out-of-line, externally-defined function -
- * one the caller's translation unit cannot see the body of - so the
- * optimizer can no longer prove it a compile-time constant. Without this,
- * the compiler fully unrolls the operation under test (e.g. AddFrom()) into
- * straight-line scalar code instead of the packed vector loop real
- * (runtime-sized) buffers get, making the test measure a code path
- * production traffic never actually takes.
- *
- * This relies on nothing but ordinary extern linkage across translation
- * units built without link-time optimization (the project does not enable
- * LTO), unlike a GCC/Clang inline-asm register barrier, so it works with
- * any compiler.
- */
-unsigned GOTestPerfOpaqueSize(unsigned bufferSize);
-
-/**
  * Shared performance-test infrastructure for sound buffer classes.
  * GOTestPerfSoundBufferMutable (interleaved) and
  * GOTestPerfSoundBufferPlanarMutable (planar) both derive from this, so the
@@ -56,6 +40,24 @@ protected:
    * or CPU-frequency hiccup that exceeds the 10% margin of the baseline.
    */
   static constexpr double MIN_MEASUREMENT_SECONDS = 0.3;
+
+  /**
+   * Passes bufferSize through an out-of-line function defined in
+   * GOTestPerfSoundBufferBase.cpp - one the caller's translation unit cannot
+   * see the body of - so the optimizer can no longer prove it a compile-time
+   * constant. Without this, the compiler fully unrolls the operation under
+   * test (e.g. AddFrom()) into straight-line scalar code instead of the
+   * packed vector loop real (runtime-sized) buffers get, making the test
+   * measure a code path production traffic never actually takes.
+   *
+   * This relies on nothing but ordinary linkage across translation units
+   * built without link-time optimization (the project does not enable LTO),
+   * unlike a GCC/Clang inline-asm register barrier, so it works with any
+   * compiler.
+   * @param bufferSize the buffer size in frames to pass through
+   * @return bufferSize, opaque to the optimizer at the call site
+   */
+  static unsigned getOpaqueSize(unsigned bufferSize);
 
   /**
    * Number of frames processed by one measurement of a performance test. The

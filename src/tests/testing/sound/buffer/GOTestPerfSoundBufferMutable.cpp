@@ -11,7 +11,6 @@
 #include <iostream>
 
 #include "sound/buffer/GOSoundBufferMutable.h"
-#include "sound/buffer/GOSoundBufferMutableMono.h"
 
 #include "GOTestScope.h"
 
@@ -285,8 +284,15 @@ void GOTestPerfSoundBufferMutable::TestPerfFillWithSilence() {
 
     fill_with_sine_wave(buffer);
 
-    RunAndEvaluateTest("FillWithSilence", baseline, NUM_CHANNELS, [&buffer]() {
-      buffer.FillWithSilence();
+    // The view gets a size the optimizer cannot prove constant: see
+    // getOpaqueSize(). Without it, the compiler fully unrolls
+    // FillWithSilence() into straight-line code that runtime-sized buffers
+    // never take.
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable view(buffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest("FillWithSilence", baseline, NUM_CHANNELS, [&view]() {
+      view.FillWithSilence();
     });
   }
 }
@@ -304,9 +310,14 @@ void GOTestPerfSoundBufferMutable::TestPerfCopyFrom() {
     fill_with_sine_wave(srcBuffer);
     dstBuffer.FillWithSilence();
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
     RunAndEvaluateTest(
-      "CopyFrom", baseline, NUM_CHANNELS, [&dstBuffer, &srcBuffer]() {
-        dstBuffer.CopyFrom(srcBuffer);
+      "CopyFrom", baseline, NUM_CHANNELS, [&dstView, &srcView]() {
+        dstView.CopyFrom(srcView);
       });
   }
 }
@@ -324,9 +335,14 @@ void GOTestPerfSoundBufferMutable::TestPerfAddFrom() {
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstBuffer);
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
     RunAndEvaluateTest(
-      "AddFrom", baseline, NUM_CHANNELS, [&dstBuffer, &srcBuffer]() {
-        dstBuffer.AddFrom(srcBuffer);
+      "AddFrom", baseline, NUM_CHANNELS, [&dstView, &srcView]() {
+        dstView.AddFrom(srcView);
       });
   }
 }
@@ -352,8 +368,7 @@ void GOTestPerfSoundBufferMutable::TestPerfAddFromWithCoefficient() {
     // scalar code instead of the packed vector loop real (runtime-sized)
     // buffers get, making this test measure a code path production traffic
     // never actually takes.
-    unsigned nFrames = GOTestPerfOpaqueSize(baseline.m_BufferSize);
-
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
     GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
 
@@ -378,10 +393,14 @@ void GOTestPerfSoundBufferMutable::TestPerfCopyChannelFrom() {
     fill_with_sine_wave(srcBuffer);
     dstBuffer.FillWithSilence();
 
-    RunAndEvaluateTest(
-      "CopyChannelFrom", baseline, 1, [&dstBuffer, &srcBuffer]() {
-        dstBuffer.CopyChannelFrom(srcBuffer, 0, 1);
-      });
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest("CopyChannelFrom", baseline, 1, [&dstView, &srcView]() {
+      dstView.CopyChannelFrom(srcView, 0, 1);
+    });
   }
 }
 
@@ -399,10 +418,14 @@ void GOTestPerfSoundBufferMutable::TestPerfAddChannelFrom() {
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstBuffer);
 
-    RunAndEvaluateTest(
-      "AddChannelFrom", baseline, 1, [&dstBuffer, &srcBuffer]() {
-        dstBuffer.AddChannelFrom(srcBuffer, 0, 1);
-      });
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest("AddChannelFrom", baseline, 1, [&dstView, &srcView]() {
+      dstView.AddChannelFrom(srcView, 0, 1);
+    });
   }
 }
 
@@ -423,8 +446,7 @@ void GOTestPerfSoundBufferMutable::TestPerfAddChannelFromWithCoefficient() {
     constexpr float coeff = 0.5f;
 
     // See TestPerfAddFromWithCoefficient() above for why this view exists.
-    unsigned nFrames = GOTestPerfOpaqueSize(baseline.m_BufferSize);
-
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
     GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
 
@@ -443,22 +465,27 @@ void GOTestPerfSoundBufferMutable::TestPerfAddChannelFromMonoRecipient() {
        BASELINE_MONO_COPY_ADD_FROM_COEFF) {
     GO_DECLARE_LOCAL_SOUND_BUFFER(
       srcBuffer, NUM_CHANNELS, baseline.m_BufferSize)
-
-    GOSoundBuffer::Item srcMonoMemory[baseline.m_BufferSize];
-    GOSoundBufferMutableMono srcMono(srcMonoMemory, baseline.m_BufferSize);
-
-    GOSoundBuffer::Item dstMonoMemory[baseline.m_BufferSize];
-    GOSoundBufferMutableMono dstMono(dstMonoMemory, baseline.m_BufferSize);
+    GO_DECLARE_LOCAL_SOUND_BUFFER(srcMono, 1, baseline.m_BufferSize)
+    GO_DECLARE_LOCAL_SOUND_BUFFER(dstMono, 1, baseline.m_BufferSize)
 
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstMono);
 
     constexpr float coeff = 0.5f;
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable srcMonoView(srcMono.GetData(), 1, nFrames);
+    GOSoundBufferMutable dstMonoView(dstMono.GetData(), 1, nFrames);
+
     RunAndEvaluateTest(
-      "MonoCopyThenAdd+coeff", baseline, 2, [&dstMono, &srcMono, &srcBuffer]() {
-        srcMono.CopyChannelFrom(srcBuffer, 0);
-        dstMono.AddFrom(srcMono, coeff);
+      "MonoCopyThenAdd+coeff",
+      baseline,
+      2,
+      [&dstMonoView, &srcMonoView, &srcView]() {
+        srcMonoView.CopyChannelFrom(srcView, 0, 0);
+        dstMonoView.AddFrom(srcMonoView, coeff);
       });
   }
 }
@@ -471,16 +498,19 @@ void GOTestPerfSoundBufferMutable::TestPerfAddChannelFromMono() {
        BASELINE_ADD_CHANNEL_FROM_MONO) {
     GO_DECLARE_LOCAL_SOUND_BUFFER(
       srcBuffer, NUM_CHANNELS, baseline.m_BufferSize)
-
-    GOSoundBuffer::Item dstMonoMemory[baseline.m_BufferSize];
-    GOSoundBufferMutableMono dstMono(dstMonoMemory, baseline.m_BufferSize);
+    GO_DECLARE_LOCAL_SOUND_BUFFER(dstMono, 1, baseline.m_BufferSize)
 
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstMono);
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstMonoView(dstMono.GetData(), 1, nFrames);
+
     RunAndEvaluateTest(
-      "AddChannelFromMono", baseline, 1, [&dstMono, &srcBuffer]() {
-        dstMono.AddChannelFrom(srcBuffer, 0);
+      "AddChannelFromMono", baseline, 1, [&dstMonoView, &srcView]() {
+        dstMonoView.AddChannelFrom(srcView, 0, 0);
       });
   }
 }
