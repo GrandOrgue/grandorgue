@@ -66,8 +66,7 @@ static std::string encodeUrlPath(const std::string &str) {
   std::string res;
 
   for (unsigned char c : str) {
-    const bool isUnreserved
-      = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+    const bool isUnreserved = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
       || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' || c == '~';
 
     if (isUnreserved)
@@ -94,8 +93,7 @@ static void setHttpError(
   response.SetBody(json.dump());
 }
 
-GORemoteHandler::GORemoteHandler(GOGuiOrgan &guiOrgan)
-  : r_GuiOrgan(guiOrgan) {}
+GORemoteHandler::GORemoteHandler(GOGuiOrgan &guiOrgan) : r_GuiOrgan(guiOrgan) {}
 
 void GORemoteHandler::serveHomePage(GOHttpResponse &response) {
   const GOOrganController *pController = r_GuiOrgan.GetOrganController();

@@ -82,7 +82,9 @@ void GOTestHttpServer::TestRoutesAndLongestPrefix() {
   GOAssert(res && res->status == 200, "GET /api/testing should succeed");
   GOAssert(
     res->body == "api:GET:/api/testing:",
-    std::format("prefix should match whole path segments, got '{}'", res ? res->body : ""));
+    std::format(
+      "prefix should match whole path segments, got '{}'",
+      res ? res->body : ""));
 
   res = client.Get("/other");
 
@@ -177,8 +179,7 @@ void GOTestHttpServer::TestButtonApi() {
   GOHttpRequest putOn("PUT", "/api/Test/Switch", {}, R"({"isEngaged":true})");
 
   response = GOHttpResponse();
-  GOAssert(
-    sw.HandleHttpRequest(putOn, response), "PUT should be handled");
+  GOAssert(sw.HandleHttpRequest(putOn, response), "PUT should be handled");
   json = nlohmann::json::parse(response.GetBody());
   GOAssert(json["isEngaged"] == true, "PUT true should engage");
   GOAssert(sw.IsEngaged(), "switch should be engaged");
@@ -207,7 +208,8 @@ void GOTestHttpServer::TestButtonApi() {
   pushButton.SetContext(&context);
   pushButton.SetName("Push");
 
-  GOHttpRequest pushRequest("PUT", "/api/Test/Push", {}, R"({"isEngaged":true})");
+  GOHttpRequest pushRequest(
+    "PUT", "/api/Test/Push", {}, R"({"isEngaged":true})");
 
   response = GOHttpResponse();
   pushButton.HandleHttpRequest(pushRequest, response);

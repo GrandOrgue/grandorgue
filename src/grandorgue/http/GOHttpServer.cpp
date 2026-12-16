@@ -86,8 +86,7 @@ private:
     return res;
   }
 
-  void dispatchRequest(
-    const GOHttpRequest &request, GOHttpResponse &response) {
+  void dispatchRequest(const GOHttpRequest &request, GOHttpResponse &response) {
     std::vector<Route> matching;
     bool isHandled = false;
 
@@ -99,9 +98,7 @@ private:
           matching.push_back(route);
     }
     std::sort(
-      matching.begin(),
-      matching.end(),
-      [](const Route &one, const Route &two) {
+      matching.begin(), matching.end(), [](const Route &one, const Route &two) {
         return one.prefix.size() > two.prefix.size();
       });
     for (const Route &route : matching) {
@@ -190,8 +187,7 @@ private:
     server.Delete(".*", handler);
     server.Patch(".*", handler);
     server.set_exception_handler(
-      [](const httplib::Request &, httplib::Response &res,
-         std::exception_ptr) {
+      [](const httplib::Request &, httplib::Response &res, std::exception_ptr) {
         res.status = 500;
         res.set_header("Content-Type", "application/json; charset=utf-8");
         res.body

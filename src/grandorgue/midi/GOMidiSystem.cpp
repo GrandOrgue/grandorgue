@@ -53,9 +53,7 @@ void GOMidiSystem::Open() {
   GOMidiDeviceConfigList &midiIn = m_config.m_MidiIn;
 
   m_HttpServer.Stop();
-  if (
-    m_config.RemoteEnabled()
-    && !m_HttpServer.Start(m_config.RemotePort()))
+  if (m_config.RemoteEnabled() && !m_HttpServer.Start(m_config.RemotePort()))
     wxLogError(
       _("Remote: cannot listen on port %u. Is it used by something else?"),
       m_config.RemotePort());

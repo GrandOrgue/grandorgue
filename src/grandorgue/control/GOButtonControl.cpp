@@ -121,8 +121,7 @@ static nlohmann::json buttonToJson(const GOButtonControl &button) {
 
   json["path"] = std::string(button.GetPath().ToStdString(wxConvUTF8));
   json["name"] = std::string(button.GetName().ToStdString(wxConvUTF8));
-  json["type"]
-    = std::string(button.GetMidiTypeCode().ToStdString(wxConvUTF8));
+  json["type"] = std::string(button.GetMidiTypeCode().ToStdString(wxConvUTF8));
   json["isPushbutton"] = button.IsPushbutton();
   json["isEngaged"] = button.IsEngaged();
   json["isReadOnly"] = button.IsReadOnly();
@@ -151,9 +150,8 @@ bool GOButtonControl::HandleHttpRequest(
   else if (method == "PUT") {
     const nlohmann::json json
       = nlohmann::json::parse(request.GetBody(), nullptr, false);
-    const bool hasIsEngaged
-      = !json.is_discarded() && json.is_object() && json.contains("isEngaged")
-      && json["isEngaged"].is_boolean();
+    const bool hasIsEngaged = !json.is_discarded() && json.is_object()
+      && json.contains("isEngaged") && json["isEngaged"].is_boolean();
 
     if (!hasIsEngaged)
       setHttpError(
