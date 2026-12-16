@@ -32,6 +32,7 @@ GOMidiSystem::GOMidiSystem(GOConfig &config)
 
     AddPendingEvent(event);
   });
+  m_HttpServer.RegisterHandler("/", &m_RemoteHandler);
 }
 
 void GOMidiSystem::UpdateDevices(const GOPortsConfig &portsConfig) {

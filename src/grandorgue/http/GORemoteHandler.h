@@ -19,13 +19,19 @@ class GOGUIPanel;
  */
 class GORemoteHandler : public GOHttpHandler {
 private:
-  GOGuiOrgan &r_GuiOrgan;
+  GOGuiOrgan *p_GuiOrgan = nullptr;
 
   void serveHomePage(GOHttpResponse &response);
   void servePanelPage(const GOGUIPanel &panel, GOHttpResponse &response);
 
 public:
-  GORemoteHandler(GOGuiOrgan &guiOrgan);
+  GORemoteHandler();
+
+  /**
+   * Sets the organ whose panels are served
+   * @param pGuiOrgan the currently loaded organ or nullptr
+   */
+  void SetGuiOrgan(GOGuiOrgan *pGuiOrgan) { p_GuiOrgan = pGuiOrgan; }
 
   bool HandleHttpRequest(
     const GOHttpRequest &request, GOHttpResponse &response) override;

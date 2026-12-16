@@ -12,6 +12,7 @@
 
 #include "config/GOPortsConfig.h"
 #include "http/GOHttpServer.h"
+#include "http/GORemoteHandler.h"
 #include "ports/GOMidiPortFactory.h"
 #include "ptrvector.h"
 
@@ -40,6 +41,7 @@ private:
   int m_transpose;
   std::vector<GOMidiListener *> m_Listeners;
   GOMidiPortFactory m_MidiFactory;
+  GORemoteHandler m_RemoteHandler;
   GOHttpServer m_HttpServer;
 
 public:
@@ -69,6 +71,7 @@ public:
 
   GOMidiMap &GetMidiMap() { return m_MidiMap; }
   GOHttpServer &GetHttpServer() { return m_HttpServer; }
+  GORemoteHandler &GetRemoteHandler() { return m_RemoteHandler; }
 
   DECLARE_EVENT_TABLE()
 };

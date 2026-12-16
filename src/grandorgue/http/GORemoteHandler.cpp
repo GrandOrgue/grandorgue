@@ -94,10 +94,11 @@ static void setHttpError(
   response.SetBody(json.dump());
 }
 
-GORemoteHandler::GORemoteHandler(GOGuiOrgan &guiOrgan) : r_GuiOrgan(guiOrgan) {}
+GORemoteHandler::GORemoteHandler() {}
 
 void GORemoteHandler::serveHomePage(GOHttpResponse &response) {
-  const GOOrganController *pController = r_GuiOrgan.GetOrganController();
+  const GOOrganController *pController
+    = p_GuiOrgan ? p_GuiOrgan->GetOrganController() : nullptr;
   const std::string organName
     = pController ? toUtf8(pController->GetOrganName()) : "";
   std::string html = "<!doctype html><html><head><meta charset=\"utf-8\">"
@@ -112,12 +113,12 @@ void GORemoteHandler::serveHomePage(GOHttpResponse &response) {
     html += "<p>Organ: <strong>" + escapeHtml(organName) + "</strong></p>";
   else
     html += "<p>No organ is loaded.</p>";
-  const unsigned nPanels = r_GuiOrgan.GetPanelCount();
+  const unsigned nPanels = p_GuiOrgan ? p_GuiOrgan->GetPanelCount() : 0;
 
   if (nPanels) {
     html += "<h2>Panels</h2><ul>";
     for (unsigned panelI = 0; panelI < nPanels; panelI++) {
-      const GOGUIPanel *pPanel = r_GuiOrgan.GetPanel(panelI);
+      const GOGUIPanel *pPanel = p_GuiOrgan->GetPanel(panelI);
       const std::string name = toUtf8(pPanel->GetName());
 
       html += "<li><a href=\"/ui/panels/" + encodeUrlPath(name, false) + "\">"
@@ -208,11 +209,11 @@ bool GORemoteHandler::HandleHttpRequest(
     serveHomePage(response);
   } else if (path.rfind("/ui/panels/", 0) == 0) {
     const std::string name = path.substr(11);
-    const unsigned nPanels = r_GuiOrgan.GetPanelCount();
+    const unsigned nPanels = p_GuiOrgan ? p_GuiOrgan->GetPanelCount() : 0;
     bool isFound = false;
 
     for (unsigned panelI = 0; panelI < nPanels; panelI++) {
-      const GOGUIPanel *pPanel = r_GuiOrgan.GetPanel(panelI);
+      const GOGUIPanel *pPanel = p_GuiOrgan->GetPanel(panelI);
 
       if (toUtf8(pPanel->GetName()) == name && !isFound) {
         servePanelPage(*pPanel, response);
