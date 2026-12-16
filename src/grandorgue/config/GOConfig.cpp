@@ -358,7 +358,7 @@ GOConfig::GOConfig(
     IsToAutoAddMidi(this, MIDI_IN, wxT("IsToAutoAddMidi"), true),
     IsToCheckMidiOnStart(this, MIDI_IN, wxT("IsToCheckMidiOnStart"), true),
     RemoteEnabled(this, REMOTE, wxT("Enabled"), false),
-    RemotePort(this, REMOTE, wxT("Port"), 1, 65535, 80),
+    RemotePort(this, REMOTE, wxT("Port"), 1, 65535, 8080),
     MidiRecorderOutputDevice(
       this, MIDI_OUT, wxT("MIDIRecorderDevice"), wxEmptyString),
     OrganPath(this, GENERAL, wxT("OrganPath"), wxEmptyString),
