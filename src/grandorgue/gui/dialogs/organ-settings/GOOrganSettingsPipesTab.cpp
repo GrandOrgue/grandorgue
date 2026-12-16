@@ -7,6 +7,9 @@
 
 #include "GOOrganSettingsPipesTab.h"
 
+#include <cmath>
+#include <set>
+
 #include <wx/checkbox.h>
 #include <wx/choicdlg.h>
 #include <wx/choice.h>
@@ -21,6 +24,7 @@
 
 #include "model/GOOrganModel.h"
 #include "model/pipe-config/GOPipeConfigNode.h"
+#include "sound/dsp-kernels/GOSoundConversions.h"
 
 #include "GOEvent.h"
 #include "GOSampleStatistic.h"
@@ -115,6 +119,7 @@ END_EVENT_TABLE()
 GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
   GOOrganModel &organModel, GOOrganSettingsDialogBase *pDlg)
   : GOOrganSettingsTab(pDlg, WX_TAB_CODE, WX_TAB_TITLE),
+    r_OrganModel(organModel),
     r_config(organModel.GetConfig()),
     r_RootNode(organModel.GetRootPipeConfigNode()),
     p_LastTreeItemData(nullptr),
@@ -187,7 +192,8 @@ GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
     this, ID_EVENT_GAIN, wxEmptyString, wxDefaultPosition, EDIT_SIZE);
   gb->Add(m_Gain, wxGBPosition(1, 2), wxDefaultSpan, wxEXPAND);
   m_GainSpin = new wxSpinButton(this, ID_EVENT_GAIN_SPIN);
-  m_GainSpin->SetRange(-120, 40);
+  m_GainSpin->SetRange(
+    GOSoundConversions::MIN_GAIN_DB, GOSoundConversions::MAX_GAIN_DB);
   gb->Add(m_GainSpin, wxGBPosition(1, 3), wxDefaultSpan);
 
   gb->Add(
@@ -200,7 +206,8 @@ GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
     this, ID_EVENT_MANUAL_TUNING, wxEmptyString, wxDefaultPosition, EDIT_SIZE);
   gb->Add(m_ManualTuning, wxGBPosition(2, 2), wxDefaultSpan, wxEXPAND);
   m_ManualTuningSpin = new wxSpinButton(this, ID_EVENT_MANUAL_TUNING_SPIN);
-  m_ManualTuningSpin->SetRange(-1800, 1800);
+  m_ManualTuningSpin->SetRange(
+    -GOPipeConfig::MAX_TUNING_CENTS, GOPipeConfig::MAX_TUNING_CENTS);
   gb->Add(m_ManualTuningSpin, wxGBPosition(2, 3));
   gb->Add(
     new wxStaticText(this, wxID_ANY, _("AutoTuning Correction (Cent):")),
@@ -217,7 +224,8 @@ GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
   gb->Add(m_AutoTuningCorrection, wxGBPosition(3, 2), wxDefaultSpan, wxEXPAND);
   m_AutoTuningCorrectionSpin
     = new wxSpinButton(this, ID_EVENT_AUTO_TUNING_CORRECTION_SPIN);
-  m_AutoTuningCorrectionSpin->SetRange(-1800, 1800);
+  m_AutoTuningCorrectionSpin->SetRange(
+    -GOPipeConfig::MAX_TUNING_CENTS, GOPipeConfig::MAX_TUNING_CENTS);
   gb->Add(m_AutoTuningCorrectionSpin, wxGBPosition(3, 3));
 
   gb->Add(
@@ -256,7 +264,8 @@ GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
     this, ID_EVENT_TONE_BALANCE, wxEmptyString, wxDefaultPosition, EDIT_SIZE);
   gb->Add(m_ToneBalance, wxGBPosition(6, 2), wxDefaultSpan, wxEXPAND);
   m_ToneBalanceSpin = new wxSpinButton(this, ID_EVENT_TONE_BALANCE_SPIN);
-  m_ToneBalanceSpin->SetRange(-100, 100);
+  m_ToneBalanceSpin->SetRange(
+    -GOPipeConfig::MAX_TONE_BALANCE, GOPipeConfig::MAX_TONE_BALANCE);
   gb->Add(m_ToneBalanceSpin, wxGBPosition(6, 3), wxDefaultSpan);
 
   gb->Add(
@@ -750,11 +759,15 @@ void GOOrganSettingsPipesTab::Load(bool isForce) {
   NotifyButtonStatesChanged();
 }
 
-void GOOrganSettingsPipesTab::UpdateAudioGroup(
-  const std::vector<wxString> &audio_group, unsigned &pos, wxTreeItemId item) {
+void GOOrganSettingsPipesTab::CollectAudioGroupAssignments(
+  const std::vector<wxString> &audio_group,
+  unsigned &pos,
+  wxTreeItemId item,
+  std::vector<std::pair<TreeItemData *, wxString>> &outAssignments) {
   TreeItemData *e = (TreeItemData *)m_Tree->GetItemData(item);
+
   if (e) {
-    e->r_config.SetAudioGroup(audio_group[pos]);
+    outAssignments.push_back({e, audio_group[pos]});
     pos++;
     if (pos >= audio_group.size())
       pos = 0;
@@ -763,7 +776,7 @@ void GOOrganSettingsPipesTab::UpdateAudioGroup(
   wxTreeItemIdValue it;
   wxTreeItemId child = m_Tree->GetFirstChild(item, it);
   while (child.IsOk()) {
-    UpdateAudioGroup(audio_group, pos, child);
+    CollectAudioGroupAssignments(audio_group, pos, child, outAssignments);
     child = m_Tree->GetNextChild(item, it);
   }
 }
@@ -966,9 +979,40 @@ void GOOrganSettingsPipesTab::DistributeAudio() {
 
   wxArrayTreeItemIds entries;
   m_Tree->GetSelections(entries);
+
+  // one (node, group name) entry per visited node, in round-robin order -
+  // walked exactly once, then reused below for both the pre-scan and the
+  // actual mutation
+  std::vector<std::pair<TreeItemData *, wxString>> itemGroupAssignments;
   unsigned pos = 0;
+
   for (unsigned i = 0; i < entries.size(); i++)
-    UpdateAudioGroup(group_list, pos, entries[i]);
+    CollectAudioGroupAssignments(
+      group_list, pos, entries[i], itemGroupAssignments);
+
+  // (windchestN, audioGroupId) pairs that need a routable task before any
+  // node's audio group actually changes
+  std::set<std::pair<unsigned, unsigned>> affectedWindchestGroups;
+
+  for (const auto &[pEntry, groupName] : itemGroupAssignments) {
+    // windchests reached by this node
+    std::set<unsigned> affectedWindchestNs;
+
+    r_OrganModel.CollectWindchestsForNode(pEntry->r_node, affectedWindchestNs);
+
+    // this node's target group, resolved to its numeric id
+    const unsigned audioGroupId = r_config.GetAudioGroupId(groupName);
+
+    for (unsigned windchestN : affectedWindchestNs)
+      affectedWindchestGroups.insert({windchestN, audioGroupId});
+  }
+  // make sure every pair collected above is routable before any node changes
+  r_OrganModel.EnsureSoundRoutingFor(affectedWindchestGroups);
+
+  // now safe to actually reassign every node to its recorded group
+  for (const auto &[pEntry, groupName] : itemGroupAssignments)
+    pEntry->r_config.SetAudioGroup(groupName);
+
   p_LastTreeItemData = NULL;
   Load(false);
 }
@@ -1068,14 +1112,14 @@ void GOOrganSettingsPipesTab::ApplyChanges() {
 
   if (
     !m_Gain->GetValue().ToDouble(&gain)
-    && (m_Gain->IsModified() && (gain < -120 || gain > 40))) {
+    && (m_Gain->IsModified() && (gain < GOSoundConversions::MIN_GAIN_DB || gain > GOSoundConversions::MAX_GAIN_DB))) {
     GOMessageBox(_("Gain is invalid"), _("Error"), wxOK | wxICON_ERROR, this);
     return;
   }
 
   if (
     !m_ManualTuning->GetValue().ToDouble(&manualTuning)
-    && (m_ManualTuning->IsModified() && (manualTuning < -1800 || manualTuning > 1800))) {
+    && (m_ManualTuning->IsModified() && std::abs(manualTuning) > GOPipeConfig::MAX_TUNING_CENTS)) {
     GOMessageBox(
       _("ManualTuning is invalid"), _("Error"), wxOK | wxICON_ERROR, this);
     return;
@@ -1083,7 +1127,7 @@ void GOOrganSettingsPipesTab::ApplyChanges() {
 
   if (
     !m_AutoTuningCorrection->GetValue().ToDouble(&autoTuningCorrection)
-    && (m_AutoTuningCorrection->IsModified() && (autoTuningCorrection < -1800 || autoTuningCorrection > 1800))) {
+    && (m_AutoTuningCorrection->IsModified() && std::abs(autoTuningCorrection) > GOPipeConfig::MAX_TUNING_CENTS)) {
     GOMessageBox(
       _("AutoTuningCorrection is invalid"),
       _("Error"),
@@ -1113,10 +1157,39 @@ void GOOrganSettingsPipesTab::ApplyChanges() {
 
   if (
     !m_ToneBalance->GetValue().ToLong(&toneBalance)
-    && (m_ToneBalance->IsModified() && (toneBalance < -100 || toneBalance > 100))) {
+    && (m_ToneBalance->IsModified() && std::abs(toneBalance) > GOPipeConfig::MAX_TONE_BALANCE)) {
     GOMessageBox(
       _("ToneBalance value is invalid"), _("Error"), wxOK | wxICON_ERROR, this);
     return;
+  }
+
+  if (m_AudioGroup->GetValue() != m_LastAudioGroup) {
+    const wxString newAudioGroup = m_AudioGroup->GetValue().Trim();
+    std::set<std::pair<unsigned, unsigned>> affectedWindchestGroups;
+
+    for (unsigned i = 0; i < entries.size(); i++) {
+      TreeItemData *e = (TreeItemData *)m_Tree->GetItemData(entries[i]);
+
+      if (e) {
+        // the group this entry will have once cleared: itself if set, else
+        // whatever it inherits from its parent - same rule
+        // GetEffectiveAudioGroup() applies, evaluated one level up since
+        // this node's own override is about to become empty
+        const wxString resolvedGroup = !newAudioGroup.IsEmpty()
+          ? newAudioGroup
+          : (
+            e->r_node.GetParent()
+              ? e->r_node.GetParent()->GetEffectiveAudioGroup()
+              : wxString(wxEmptyString));
+        const unsigned audioGroupId = r_config.GetAudioGroupId(resolvedGroup);
+        std::set<unsigned> affectedWindchestNs;
+
+        r_OrganModel.CollectWindchestsForNode(e->r_node, affectedWindchestNs);
+        for (unsigned windchestN : affectedWindchestNs)
+          affectedWindchestGroups.insert({windchestN, audioGroupId});
+      }
+    }
+    r_OrganModel.EnsureSoundRoutingFor(affectedWindchestGroups);
   }
 
   for (unsigned i = 0; i < entries.size(); i++) {

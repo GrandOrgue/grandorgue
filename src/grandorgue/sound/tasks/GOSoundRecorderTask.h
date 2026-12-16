@@ -16,12 +16,30 @@
 #include "threading/GOMutex.h"
 
 #include "GOSoundTaskBase.h"
+#include "GOWaveTypes.h"
 
 class GOSchedulerThread;
 class GOSoundBufferTaskBase;
-struct struct_WAVE;
 
 class GOSoundRecorderTask : public GOSoundTaskBase {
+public:
+#pragma pack(push, 1)
+  /** The canonical 44-byte PCM WAV header this task writes: RIFF chunk, WAVE
+   * type, fmt chunk, data chunk header (no sample data). */
+  struct PcmWaveHeader {
+    GO_WAVECHUNKHEADER riffHeader;
+    GO_WAVETYPEFIELD riffIdent;
+    GO_WAVECHUNKHEADER formatHeader;
+    GO_WAVEFORMATPCM formatBlock;
+    GO_WAVECHUNKHEADER dataHeader;
+  };
+#pragma pack(pop)
+
+  /** Size, in bytes, of the WAV header written by Open()/Close() before the
+   * sample data - exposed so tests can locate the data section without
+   * hardcoding the value. */
+  static constexpr unsigned WAV_HEADER_SIZE = sizeof(PcmWaveHeader);
+
 private:
   wxFile m_file;
   GOMutex m_lock;
@@ -37,7 +55,7 @@ private:
 
   void SetupBuffer();
   template <class T> void ConvertData();
-  struct_WAVE generateHeader(unsigned datasize);
+  PcmWaveHeader generateHeader(unsigned datasize);
 
   bool DoRun(GOSchedulerThread *pThread) override;
 
@@ -45,8 +63,15 @@ public:
   GOSoundRecorderTask();
   virtual ~GOSoundRecorderTask();
 
+  bool IsEmpty() const override;
+
   void Open(wxString filename);
-  bool IsOpen();
+  bool IsOpen() const;
+  /** True while the underlying WAV file descriptor is still open,
+   * independent of the m_Recording flag IsOpen() reports - exposed so tests
+   * can verify Close()/DiscardContent() actually release the file handle
+   * rather than just resetting the recording flag. */
+  bool HasOpenFileHandle() const { return m_file.IsOpened(); }
   void Close();
   void SetSampleRate(unsigned sample_rate);
   /* 1 = 8 bit, 2 = 16 bit, 3 = 24 bit, 4 = float */
@@ -54,12 +79,6 @@ public:
   unsigned GetBytesPerSample() const { return m_BytesPerSample; }
   void SetOutputs(
     std::vector<GOSoundBufferTaskBase *> outputs, unsigned samples_per_buffer);
-
-  /** DiscardContent() also closes an open recording file, which
-   * GOSoundTaskBase::IsEmpty() alone does not account for */
-  bool IsEmpty() const override {
-    return !m_Recording && GOSoundTaskBase::IsEmpty();
-  }
 
   void DiscardContent() override;
 };

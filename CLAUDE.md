@@ -155,7 +155,6 @@ This pattern flows through: `GOSoundPort` → `GOSound` → `GOSoundEngine`
 **Provider Pattern:**
 - `GOSoundProvider`: Abstract base for audio sources
 - `GOSoundProviderWave`: Loads wave files (attack/release segments)
-- `GOSoundProviderSynthedTrem`: Synthesized tremulant oscillations
 
 **Task-Based Scheduling:**
 - `GOSoundScheduler`: Lock-free multi-threaded task dispatch
@@ -217,6 +216,31 @@ This pattern flows through: `GOSoundPort` → `GOSound` → `GOSoundEngine`
   - `modification/`: Organ modification tracking
   - `resource/`: Bundled resources
   - `sound/`: Audio engine and sound processing
+    - `dsp-kernels/`: Stateless computational cores (interpolation, filter
+      math). Depend on nothing in the composition/framework stack above
+      (`processing/`, `playing/`, `providers/`, `model/`) - the plain data
+      types in `buffer/` are the one allowed dependency, since `buffer/` is
+      itself a leaf with no dependency on anything else in the sound engine.
+    - `processing/`: DSP composition framework (processor/state interfaces,
+      chain lifecycle, parameter mapper interface). Contains no DSP math and
+      must not depend on `model/`.
+    - `effects/`: Concrete processors built on `processing/` and
+      `dsp-kernels/`.
+    - `mappers/`: Model-aware parameter mappers; the only place in this
+      stack allowed to see `model/`.
+    - `playing/`: Sampler-side playback (streams, samplers, faders, audio
+      sections).
+    - `providers/`: Audio sources feeding samplers, and tremulant wave form
+      sources.
+    - `tasks/`, `buffer/`, `ports/`, `interfaces/`: Scheduler tasks, buffer
+      wrappers, backends, contracts. A task may depend on `effects/` (the
+      tremulant task reads the vibrato pitch rate curve).
+    - `reverb/`: External-library (zita-convolver) integration, a category
+      of its own.
+
+    Placement rule: a new DSP class with no state ownership and no
+    framework ties goes in `dsp-kernels/`; a chainable stateful unit goes
+    in `effects/`; anything reading the organ model goes in `mappers/`.
   - `updater/`: ODF/CMB version updater
   - `yaml/`: YAML serialization utilities
 
@@ -279,30 +303,83 @@ Key CMake options (see `CMakeLists.txt` for full list):
 
 ### Naming: Pointers
 
-- **Local pointers**: `pCamelCase`
-  - ✅ `pData`, `pBuffer`, `pDevice`, `pSrc`, `pDst`
+- **Member prefixes** encode what the member is and, for a container of pointers, what it holds:
 
-- **Non-owning member pointers**: `p_` prefix
-  - Simple names lowercase: `p_buffer`, `p_data`
-  - Compound names PascalCase: `p_AudioOutput`, `p_AudioEngine`
+  | Member is ↓ / holds → | objects / nothing | non-owning pointers | owning pointers |
+  |---|---|---|---|
+  | an object (incl. a container) | `m_` | `mp_` | `mo_` |
+  | a reference (injected via constructor) | `r_` | `rp_` | `ro_` |
+  | a non-owning pointer | `p_` | — | — |
+  | an owning pointer | `o_` | — | — |
 
-- **Owning member pointers**: `mp_` prefix
-  - Simple names lowercase: `mp_buffer`, `mp_device`
-  - Compound names PascalCase: `mp_AudioOutput`, `mp_AudioEngine`
-
-- **Non-owning references stored as members** (injected via constructor): `r_` prefix
-  - ✅ `GOOrganModel &r_OrganModel`, `GOMemoryPool &r_MemoryPool`
+  - ✅ `GOGUIPanel *p_panel`, `std::unique_ptr<GOSoundProcessingChain> o_chain`,
+    `std::vector<GOSoundBufferTaskBase *> mp_inputs`,
+    `std::vector<std::unique_ptr<GOSoundWindchestTask>> mo_WindchestTasks`,
+    `ptr_vector<GOSoundGroupTask> &ro_AudioGroups`, `GOOrganModel &r_OrganModel`
+  - ❌ `mp_chain` (single owning pointer), `m_InputCouplers` (container of non-owning
+    pointers), `mp_buffers` (container of objects), `r_WindchestTasks` (reference to a container of owning pointers)
+  - A pointer is a raw pointer, `std::unique_ptr` or `std::atomic<T *>`; owning means the object
+    deletes the pointee (or holds the `unique_ptr`)
+  - A container is any standard or own container or wrapper (`std::vector`, `std::map`,
+    `std::array`, `std::optional`, `ptr_vector`, …), not necessarily holding many items
+  - A map is classified by its mapped values; pointer keys do not count
+  - Nested containers are classified by the innermost element
+  - Simple names lowercase, compound names PascalCase, as for `m_`
   - Prefer reference over pointer when non-nullable
 
+- **Locals and parameters** use the same prefix without `_`; a plain `m`/`r` is dropped (a local
+  reference is classified by what it refers to), followed by camelCase
+  - ✅ `pData`, `oWindchest` (`std::unique_ptr`), `mpInputs` (`std::vector<T *>`), `moTasks`,
+    `const auto &mpOrgans = r_config.GetLRUOrganList();`
+  - A parameter taking ownership is `o…`: `std::unique_ptr<T> oProvider`, or a raw `T *oLayoutEngine`
+  - Other containers need no prefix: their names end with a plural `s`. A container of pointers
+    needs `mp`/`mo`, because otherwise it is unclear what the `s` refers to
+
+- **Existing code** is renamed lazily: bring the names to these rules together with other changes
+  of the same code, not in separate rename-only commits
+
 - **Never compare pointers explicitly with `nullptr`** — use implicit bool conversion
-  - ✅ `if (pEngine)`, `return mp_Engine.load();`
-  - ❌ `if (pEngine != nullptr)`, `return mp_Engine.load() != nullptr;`
+  - ✅ `if (pEngine)`, `return p_Engine.load();`
+  - ❌ `if (pEngine != nullptr)`, `return p_Engine.load() != nullptr;`
+
+### Naming: Pointers to Functions and Members
+
+- **Prefixes** show how the thing is applied:
+
+  | Kind | Member | Local / parameter | Container | Reference to container | Output parameter | Applied as |
+  |---|---|---|---|---|---|---|
+  | function pointer `R (*)(A)`, `std::function`, lambda, functor | `f_validate`, `f_OnAfterRun` | `fGetColumnWidth` | `mf_handlers` | `rf_handlers` | `outFGetColumnWidth` | `fGetColumnWidth(i)` |
+  | pointer to member function `R (C::*)(A)` | `fm_DecodeBlock` | `fmGetThisValue` | `mfm_getters` | `rfm_getters` | `outFmGetThisValue` | `(obj.*fmGetThisValue)()` |
+  | pointer to data member `T C::*` | `pm_value` | `pmGlobalValue` | `mpm_values` | `rpm_values` | `outPmGlobalValue` | `obj.*pmGlobalValue` |
+
+  - ❌ `pValidate`, `getRampFrames`, `onAfterRun`, `pFunc`, `setPointerFun`, `decode_call`,
+    `globalValue`
+  - `f` means "called like a function": it covers both raw function pointers (free or static
+    member functions) and callable objects
+  - The container/reference letter comes first: `mf_` is a container of `f`, `fm` is a pointer to a
+    member function, `pm` is a pointer to a data member, `mp_` is a container of non-owning pointers
+  - Simple names lowercase, compound names PascalCase after `_`, as for `m_`; camelCase after the
+    prefix for locals and parameters
+- **Name after the prefix**: a verb phrase for a function or a member function (`fmSetPointer`,
+  `fValidate`), `On…` for an event-like callback (`f_OnAfterRun`), a noun for a data member
+  (`pmGlobalValue`); no `Func`/`Fun`/`Function` suffix. A bare `f` is not allowed: ✅ `fVisit`
+- **Type aliases**: `using` rather than `typedef`, PascalCase with the suffix `Function` for a
+  function or member function pointer type and `Member` for a data member pointer type
+  - ✅ `using DecodeBlockFunction = void (GOSoundStream::*)(unsigned, float *, unsigned);`
+  - Aliases required by wxWidgets event macros (`wxMsgBoxFunction`) keep the wx style
+- Null checks, lazy renaming of existing code: as for other pointers (`if (fmCallback)`)
 
 ### Naming: Output Parameters
 
 - Place at **end** of parameter lists, prefix with `out`
   - ✅ `void GetAudioOutput(unsigned outputIndex, bool isLast, GOSoundBufferMutable &outOutputBuffer)`
   - ❌ `void GetAudioOutput(GOSoundBufferMutable &outputBuffer, unsigned outputIndex, bool isLast)`
+- An output parameter is usually a reference to an object. For a pointer or a container of pointers
+  put `out` before the capitalised local prefix: `T *&outPData`, `std::vector<T *> &outMpInputs`
+- An in-out parameter that the function changes only partly (appends to a container, sets some
+  fields of an object) is placed at the end too and prefixed with `io`:
+  `std::vector<T *> &ioMpNodes`, `GOPipeConfig &ioPipeConfig`. `out` is used only for a parameter
+  that the function fully replaces
 
 ### Naming: Boolean Variables
 
@@ -325,7 +402,10 @@ Key CMake options (see `CMakeLists.txt` for full list):
 ### Naming: Types and Functions
 
 - **Classes/structs**: `PascalCase` (e.g., `GOSoundEngine`, `GOSoundBuffer`)
-- **Enum values**: `UPPER_CASE`, no prefix (e.g., `IDLE`, `WORKING`, `USED`)
+- **Enum values**: `UPPER_CASE` with a prefix showing which enum the value belongs to (e.g.,
+  `SETTING_GAIN`, `SETTING_TONE_BALANCE` of `enum ChangedSettingSelector`). The values of an
+  `enum class` have no prefix, because they are always used together with the name of the enum
+  (e.g., `ChangedSettingSelector::GAIN`)
 - **File-scope static functions**: `snake_case` (e.g., `assert_item_equal`, `fill_with_sine_wave`)
 - **Static class member functions**: `camelCase` (e.g., `fillWithSequential`, `computeOffset`)
 
@@ -341,6 +421,13 @@ Key CMake options (see `CMakeLists.txt` for full list):
 - **Two-line and multi-line methods** must be in `.cpp`
   - ✅ `void OnSoundClosing(...) override;` in `.h`, implementation in `.cpp`
   - ❌ Multi-line body in `.h`
+- **Exception**: templates, and methods explicitly declared `inline` in the
+  `.h` where inlining is needed for performance, may have multi-line
+  implementations in the header. Example: per-sample or per-frame DSP
+  routines in `sound/dsp-kernels/` that the callers must inline and vectorise
+  (e.g. `GOSoundOnePoleFilter::processSample()`, the `FloatingFrameVector`
+  templates of `GOSoundResample`); such a method is marked `inline` (or is a
+  template)
 
 ### Code Formatting
 
@@ -385,8 +472,8 @@ Key CMake options (see `CMakeLists.txt` for full list):
     - ❌ mixed: `for (unsigned n = v.size(), groupI = 0; groupI < n; groupI++)`
 
 - **Use range-based `for`** when loop index is not used in body:
-  - ✅ `for (GOSoundThread *pThread : m_Threads) pThread->Wakeup();`
-  - ❌ `for (unsigned n = m_Threads.size(), i = 0; i < n; i++) m_Threads[i]->Wakeup();`
+  - ✅ `for (auto &oThread : mo_threads) oThread->Wakeup();`
+  - ❌ `for (unsigned n = mo_threads.size(), i = 0; i < n; i++) mo_threads[i]->Wakeup();`
 
 - **Pre-compute repeated subexpressions** (e.g. `v[i]`, `v[i].size()`) into named variables before use
 
@@ -403,7 +490,33 @@ Key CMake options (see `CMakeLists.txt` for full list):
   - ✅ `GOSoundBufferManaged m_Buffer;`
   - ❌ `float *m_Buffer = new float[size]; ... delete m_Buffer;`
 - Use `assert()` to check invariants, especially in real-time audio code
+- Short-lived scratch buffers in the real-time path are placed on the stack
+  with variable-length arrays, usually via `GO_DECLARE_LOCAL_SOUND_BUFFER` /
+  `GO_DECLARE_LOCAL_SOUND_BUFFER_PLANAR`; their sizes are bounded by
+  `MAX_FRAME_SIZE`. This is an accepted idiom here and is preferred over heap
+  allocation in the audio callback
 - Add documentation for all new classes, functions, and methods in header files
+
+### Commit Messages and Pull Requests
+
+- Commit message subject lines and PR titles must start with a past-tense
+  verb (e.g. `Added`, `Fixed`, `Moved`, `Reduced`, `Introduced`, `Corrected`)
+  - ✅ `Fixed heap overflow in audio output task`
+  - ❌ `Fix heap overflow in audio output task`
+- A PR's title and description must match the subject and body of its
+  first ("main") commit verbatim, not a separate "Summary/Test plan"
+  template. Later commits in the same PR (review feedback, fixups) don't
+  need to be reflected in the PR title/description, but must themselves
+  start with a past-tense verb.
+- If the change is accompanied by a `CHANGELOG.md` entry, the first
+  commit's subject line must repeat that changelog line verbatim,
+  including its trailing issue/discussion URL, but without the leading
+  `- ` bullet marker
+  - Changelog: `- Fixed heap overflow and wrong channel metering in audio output task https://github.com/GrandOrgue/grandorgue/issues/2531`
+  - Commit subject: `Fixed heap overflow and wrong channel metering in audio output task https://github.com/GrandOrgue/grandorgue/issues/2531`
+- `Co-Authored-By` must name the model and its version, not the tool
+  - ✅ `Co-Authored-By: deepseek-v4.1-flash <noreply@anthropic.com>`
+  - ❌ `Co-Authored-By: Claude Code <noreply@anthropic.com>`
 
 ## Important Patterns
 
@@ -459,6 +572,6 @@ When eliminating redundant methods, prefer using existing object methods rather 
 - **License**: GPL-2.0-or-later
 - **Main branch**: `master`
 - **C++ Standard**: C++20
-- **Build system**: CMake 3.10+
+- **Build system**: CMake 3.13+
 - **GUI Framework**: wxWidgets
 - **Primary platforms**: Linux, Windows, macOS

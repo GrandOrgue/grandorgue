@@ -18,6 +18,7 @@
 #include "model/GOSwitch.h"
 
 #include "GOOrganController.h"
+#include "GOTestScope.h"
 
 // Loads the static ODF fixture fixtureName (from the fixtures/ directory next
 // to this file) into the controller, then constructs and loads a
@@ -69,9 +70,27 @@ static std::unique_ptr<GODivisionalSetter> load_test_organ(
 
   testUtils.GOAssert(
     bool(pDivSetter), "Failed to build the GODivisionalSetter");
+  // Pressing the buttons reads the registries, which is allowed only when
+  // they are frozen (see UnfreezeOnExit)
+  controller.SetFrozen(true);
 
   return pDivSetter;
 }
+
+/**
+ * Unfreezes the registries of the controller when it goes out of scope.
+ * load_test_organ() freezes them, but the objects that unregister themselves
+ * in their destructors (the GODivisionalSetter) need them unfrozen. Declare it
+ * after the GODivisionalSetter, so that it is destroyed first.
+ */
+struct UnfreezeOnExit {
+  GOOrganController &r_Controller;
+
+  explicit UnfreezeOnExit(GOOrganController &controller)
+    : r_Controller(controller) {}
+
+  ~UnfreezeOnExit() { r_Controller.SetFrozen(false); }
+};
 
 // Looks up buttons directly on the GOSetter/GODivisionalSetter element
 // creators rather than via GOOrganController::GetButtonControl(), because
@@ -106,12 +125,17 @@ std::string GOTestDivisionalSetter::TestWithoutPedal::TEST_NAME
   = CLASS_NAME + "::TestWithoutPedal";
 
 void GOTestDivisionalSetter::TestWithoutPedal::run() {
+  GO_RUN_TEST(TestSetAndRecall())
+}
+
+void GOTestDivisionalSetter::TestWithoutPedal::TestSetAndRecall() {
   // Reproduces https://github.com/GrandOrgue/grandorgue/discussions/2552:
   // on an organ without a Pedal, GetFirstManualIndex() == 1, which used to
   // make GODivisionalSetter::SwitchDivisionalTo misidentify the pressed
   // manual as a coupled one, so Set never stored anything.
   const std::unique_ptr<GODivisionalSetter> pDivSetter
     = load_test_organ(*controller, *this, "NoPedal.organ");
+  const UnfreezeOnExit unfreezeOnExit(*controller);
 
   const unsigned manualIndex = 1;
   GOSwitch *const pSwitch = controller->GetSwitch(0);
@@ -147,10 +171,15 @@ std::string GOTestDivisionalSetter::TestWithPedal::TEST_NAME
   = CLASS_NAME + "::TestWithPedal";
 
 void GOTestDivisionalSetter::TestWithPedal::run() {
+  GO_RUN_TEST(TestSetAndRecall())
+}
+
+void GOTestDivisionalSetter::TestWithPedal::TestSetAndRecall() {
   // Same scenario as TestWithoutPedal but with a Pedal present
   // (GetFirstManualIndex() == 0), which must keep working as before.
   const std::unique_ptr<GODivisionalSetter> pDivSetter
     = load_test_organ(*controller, *this, "WithPedal.organ");
+  const UnfreezeOnExit unfreezeOnExit(*controller);
 
   const unsigned manualIndex = 1;
   GOSwitch *const pSwitch = controller->GetSwitch(0);
@@ -180,6 +209,10 @@ std::string GOTestDivisionalSetter::TestDivisionalCoupler::TEST_NAME
   = CLASS_NAME + "::TestDivisionalCoupler";
 
 void GOTestDivisionalSetter::TestDivisionalCoupler::run() {
+  GO_RUN_TEST(TestRecallThroughCoupler())
+}
+
+void GOTestDivisionalSetter::TestDivisionalCoupler::TestRecallThroughCoupler() {
   // Two manuals coupled by an engaged, bidirectional DivisionalCoupler.
   // GOSetter::ProcessPushDivisional only pushes into a coupled manual's
   // *existing* combination (GODivisionalSetter.cpp:396-415: pCoupledCmb must
@@ -194,6 +227,7 @@ void GOTestDivisionalSetter::TestDivisionalCoupler::run() {
   // SwitchDivisionalTo/ProcessPushDivisional that contained the bug.
   const std::unique_ptr<GODivisionalSetter> pDivSetter
     = load_test_organ(*controller, *this, "DivisionalCoupler.organ");
+  const UnfreezeOnExit unfreezeOnExit(*controller);
 
   const unsigned manual1Index = 1;
   const unsigned manual2Index = 2;

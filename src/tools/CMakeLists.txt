@@ -3,7 +3,6 @@
 # License GPL-2.0 or later
 # (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
 
-include(${CMAKE_SOURCE_DIR}/cmake/AddCpuOptions.cmake)
 include(UsewxWidgets)
 
 include_directories(${CMAKE_BINARY_DIR}/src/core/go_defs.h ${CMAKE_SOURCE_DIR}/src/core)
@@ -12,7 +11,11 @@ if (WIN32)
    set_source_files_properties("${RESOURCEDIR}/GrandOrgue.rc" PROPERTIES GENERATED "YES")
    add_executable(GrandOrgueTool GOTool.cpp "${RESOURCEDIR}/GrandOrgue.rc")
    add_dependencies(GrandOrgueTool resources) # GrandOrgue.rc and GrandOrgue.manifest & GOIcon.ico referenced from GrandOrgue.rc
-   add_linker_option(GrandOrgueTool large-address-aware)
+   if (CMAKE_SIZEOF_VOID_P EQUAL 4)
+     # 64-bit executables are always large address aware, and the 64-bit linker
+     # rejects this option
+     target_link_options(GrandOrgueTool PRIVATE -Wl,--large-address-aware)
+   endif ()
 else ()
    add_executable(GrandOrgueTool GOTool.cpp)
 endif ()

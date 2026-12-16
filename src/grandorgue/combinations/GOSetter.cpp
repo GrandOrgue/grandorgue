@@ -750,12 +750,6 @@ const GOSetter::ButtonDefinitionEntry *const GOSetter::P_BUTTON_DEFS
 
 GOSetter::GOSetter(GOOrganController *organController)
   : m_OrganController(organController),
-    m_pos(0),
-    m_NumericModeDigitsEntered(-1),
-    m_NumericModeAccomulated(0),
-    m_bank(0),
-    m_crescendopos(0),
-    m_crescendobank(0),
     m_framegeneral(0),
     m_general(0),
     m_crescendo(0),
@@ -770,15 +764,21 @@ GOSetter::GOSetter(GOOrganController *organController)
 
   m_CrescendoCtrl.SetContext(&MIDI_CONTEXT_CRESCENDOS);
 
-  SetSetterType(GOSetterState::SETTER_REGULAR);
-  SetCrescendoType(m_crescendobank);
+  ResetState();
 
   m_OrganController->RegisterLifecycleListener(this);
   m_OrganController->RegisterCombinationButtonSet(this);
   m_OrganController->RegisterControlChangedHandler(this);
+  m_OrganController->RegisterSaveableObject(this);
 }
 
-GOSetter::~GOSetter() {}
+GOSetter::~GOSetter() {
+  // in the reverse order of the constructor
+  m_OrganController->UnregisterSaveableObject(this);
+  m_OrganController->UnRegisterControlChangedHandler(this);
+  m_OrganController->UnRegisterCombinationButtonSet(this);
+  m_OrganController->UnRegisterLifecycleListener(this);
+}
 
 static const wxString WX_OVERRIDE_MODE = wxT("OverrideMode");
 static const wxString WX_EMPTY_STRING = wxEmptyString;
@@ -794,9 +794,44 @@ wxString GOSetter::GetCrescendoCmbStateName(uint8_t crescendoIdx) const {
     m_CrescendoOverrideMode[crescendoIdx], crescendoIdx);
 }
 
-void GOSetter::Load(GOConfigReader &cfg) {
-  m_OrganController->RegisterSaveableObject(this);
+void GOSetter::ResetState() {
+  // working with combination files
+  m_CmbFilesDir.Clear();
+  m_CmbFileList.Clear();
+  m_IsCmbFileListPopulated = false;
+  m_CmbFileLastLoaded.Clear();
+  m_CmbFileDisplayed.Clear();
+  m_CmbFilePos = -1;
 
+  m_state = GOSetterState();
+  m_pos = 0;
+  m_bank = 0;
+  m_crescendopos = 0;
+  m_crescendobank = 0;
+  m_NumericModeDigitsEntered = -1;
+  m_NumericModeAccomulated = 0;
+  std::fill(
+    std::begin(m_CrescendoOverrideMode),
+    std::end(m_CrescendoOverrideMode),
+    false);
+  SetSetterType(GOSetterState::SETTER_REGULAR);
+  SetCrescendoType(0);
+}
+
+void GOSetter::ClearLoaded() {
+  m_crescendo.clear();
+  m_general.clear();
+  m_framegeneral.clear();
+  ResetState();
+  // the buttons that follow m_state and the numeric mode
+  m_buttons[ID_SETTER_SET]->Display(false);
+  m_buttons[ID_SETTER_FULL]->Display(false);
+  m_buttons[ID_SETTER_N]->Display(false);
+  // the selected piston of the Home, L0-L9 and banked general buttons
+  UpdateAllButtonsLight(nullptr, -1);
+}
+
+void GOSetter::Load(GOConfigReader &cfg) {
   wxString buffer;
 
   m_framegeneral.resize(0);

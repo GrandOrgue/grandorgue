@@ -9,8 +9,8 @@
 #include <format>
 #include <vector>
 
-#include "config/GOAudioDeviceConfig.h"
 #include "sound/GOSoundOrganEngine.h"
+#include "sound/dsp-kernels/GOSoundConversions.h"
 #include "sound/tasks/GOSoundBufferTaskBase.h"
 #include "sound/tasks/GOSoundOutputTask.h"
 
@@ -28,26 +28,19 @@ public:
   StubGroupTask(unsigned nFrames, float leftValue, float rightValue)
     : GOSoundBufferTaskBase(PRIORITY_AUDIOGROUP, false, 2, nFrames) {
     for (unsigned frameI = 0; frameI < nFrames; frameI++) {
-      GetData()[GetItemIndex(frameI, 0)] = leftValue;
-      GetData()[GetItemIndex(frameI, 1)] = rightValue;
+      GetChannelBuffer(0).GetData()[frameI] = leftValue;
+      GetChannelBuffer(1).GetData()[frameI] = rightValue;
     }
   }
 
-  unsigned GetPriority() const override { return PRIORITY_AUDIOGROUP; }
-  unsigned GetCost() const override { return 0; }
-  bool IsRepeatable() const override { return false; }
-  void Run(GOSchedulerThread * = nullptr) override {}
-  void CompleteRound() override {}
   void EnsureBufferReady(bool, GOSchedulerThread * = nullptr) override {}
-  void NewRound() override {}
-  void DiscardContent() override {}
 };
 
 std::vector<float> convertGainsToScaleFactors(const std::vector<float> &gains) {
   std::vector<float> scaleFactors(gains.size());
 
   for (unsigned i = 0, n = gains.size(); i < n; i++)
-    scaleFactors[i] = GOSoundOrganEngine::convertGainToScaleFactor(gains[i]);
+    scaleFactors[i] = GOSoundConversions::gainToVolumeOrMute(gains[i]);
   return scaleFactors;
 }
 
@@ -59,10 +52,10 @@ void GOTestSoundOrganEngineFactories::TestDownmixGainsWithOneGroup() {
   GOAssert(gains.size() == 4, "1 group: gains should have 4 entries");
   GOAssert(gains[0] == 0.0f, "1 group: L should take group0.left");
   GOAssert(
-    gains[1] == GOAudioDeviceConfig::MUTE_VOLUME,
+    gains[1] == GOSoundConversions::MUTE_GAIN_DB,
     "1 group: L should not take group0.right");
   GOAssert(
-    gains[2] == GOAudioDeviceConfig::MUTE_VOLUME,
+    gains[2] == GOSoundConversions::MUTE_GAIN_DB,
     "1 group: R should not take group0.left");
   GOAssert(gains[3] == 0.0f, "1 group: R should take group0.right");
 }
@@ -85,19 +78,18 @@ void GOTestSoundOrganEngineFactories::TestDownmixGainsWithTwoGroups() {
   downmixTask.SetOutputs({&group0, &group1});
   downmixTask.Run();
 
-  const float *pData = downmixTask.GetData();
   const float expectedLeft = GROUP0_LEFT + GROUP1_LEFT;
   const float expectedRight = GROUP0_RIGHT + GROUP1_RIGHT;
 
   for (unsigned frameI = 0; frameI < N_FRAMES; frameI++) {
     GOAssert(
-      pData[downmixTask.GetItemIndex(frameI, 0)] == expectedLeft,
+      downmixTask.GetChannelBuffer(0).GetData()[frameI] == expectedLeft,
       std::format(
         "2 groups, frame {}: downmix L should be group0.left + group1.left, "
         "not a group0.left + group1.right mixup",
         frameI));
     GOAssert(
-      pData[downmixTask.GetItemIndex(frameI, 1)] == expectedRight,
+      downmixTask.GetChannelBuffer(1).GetData()[frameI] == expectedRight,
       std::format(
         "2 groups, frame {}: downmix R should be group0.right + "
         "group1.right, not a group0.left + group1.right mixup",
@@ -135,13 +127,13 @@ void GOTestSoundOrganEngineFactories::TestDefaultOutputConfigs() {
           groupI));
       GOAssert(
         config.scaleFactors[0][groupI * 2 + 1]
-          == GOAudioDeviceConfig::MUTE_VOLUME,
+          == GOSoundConversions::MUTE_GAIN_DB,
         std::format(
           "{} group(s): L should mute group {}'s right channel",
           nAudioGroups,
           groupI));
       GOAssert(
-        config.scaleFactors[1][groupI * 2] == GOAudioDeviceConfig::MUTE_VOLUME,
+        config.scaleFactors[1][groupI * 2] == GOSoundConversions::MUTE_GAIN_DB,
         std::format(
           "{} group(s): R should mute group {}'s left channel",
           nAudioGroups,

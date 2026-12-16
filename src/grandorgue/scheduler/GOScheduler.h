@@ -13,6 +13,8 @@
 
 #include "threading/GOMutex.h"
 
+#include "GORoundCounter.h"
+
 class GOSchedulerTask;
 
 class GOScheduler {
@@ -25,6 +27,7 @@ private:
   std::atomic_uint m_ItemCount;
   unsigned m_RepeatCount;
   GOMutex m_Mutex;
+  GORoundCounter m_RoundCounter;
 
   void Lock() { m_ItemCount.store(0); }
   void Unlock() { m_ItemCount.store(m_Tasks.size()); }
@@ -34,12 +37,22 @@ private:
   void SortList(std::vector<GOSchedulerTask *> &list);
   void NewRoundList(std::vector<GOSchedulerTask *> &list);
   void AddList(GOSchedulerTask *item, std::vector<GOSchedulerTask *> &list);
-  void RemoveList(GOSchedulerTask *item, std::vector<GOSchedulerTask *> &list);
+  /**
+   * Nulls out pTask's slot in list, if present.
+   * @param pTask the task to look for
+   * @param list the work list to search and mutate
+   * @return whether pTask was found in list (and so was nulled out)
+   */
+  bool RemoveList(GOSchedulerTask *pTask, std::vector<GOSchedulerTask *> &list);
   void CompleteRoundList(std::vector<GOSchedulerTask *> &list);
 
 public:
   GOScheduler();
   ~GOScheduler();
+
+  /** @return the round counter, incremented every time NewRound() resets the
+   * registered tasks' per-round state */
+  const GORoundCounter &GetRoundCounter() const { return m_RoundCounter; }
 
   void SetRepeatCount(unsigned count);
 

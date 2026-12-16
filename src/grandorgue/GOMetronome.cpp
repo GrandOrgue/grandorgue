@@ -72,8 +72,20 @@ const struct GOElementCreator::ButtonDefinitionEntry BUTTON_DEFS[] = {
 const GOMetronome::ButtonDefinitionEntry *const GOMetronome::P_BUTTON_DEFS
   = BUTTON_DEFS;
 
-GOMetronome::GOMetronome(GOOrganController *organController)
+std::unique_ptr<GOWindchest> GOMetronome::createWindchest(
+  GOConfigReader &cfg, GOOrganModel &organModel) {
+  std::unique_ptr<GOWindchest> oWindchest(new GOWindchest(organModel));
+
+  oWindchest->SetHardName(wxT("Metronome"));
+  oWindchest->Init(cfg, wxT("MetronomeWindchest"), _("Metronome"));
+  oWindchest->GetPipeConfig().GetPipeConfig().SetPercussiveFromInit(BOOL3_TRUE);
+  return oWindchest;
+}
+
+GOMetronome::GOMetronome(
+  GOOrganController *organController, unsigned windchestN)
   : m_OrganController(organController),
+    m_WindchestN(windchestN),
     m_BPM(80),
     m_MeasureLength(4),
     m_Pos(0),
@@ -84,9 +96,22 @@ GOMetronome::GOMetronome(GOOrganController *organController)
     m_StopID(0) {
   CreateButtons(*m_OrganController, BUTTON_DEFS);
   m_OrganController->RegisterLifecycleListener(this);
+  m_OrganController->RegisterSaveableObject(this);
 }
 
-GOMetronome::~GOMetronome() { StopTimer(); }
+GOMetronome::~GOMetronome() {
+  StopTimer();
+  // in the reverse order of the constructor
+  m_OrganController->UnregisterSaveableObject(this);
+  m_OrganController->UnRegisterLifecycleListener(this);
+}
+
+void GOMetronome::ClearLoaded() {
+  if (m_rank) {
+    m_OrganController->RemoveRank(m_rank);
+    m_rank = nullptr;
+  }
+}
 
 static const wxString WX_EMPTY_STRING;
 static const wxString WX_BELL_BEAT_PATH = wxT("sounds\\metronome\\beat.wv");
@@ -146,28 +171,27 @@ void GOMetronome::Load(GOConfigReader &cfg) {
   m_BPMDisplay.Init(cfg, wxT("MetronomeBPM"), _("Metronome BPM"));
   m_MeasureDisplay.Init(cfg, wxT("MetronomeMeasure"), _("Metronom measure"));
 
-  m_OrganController->RegisterSaveableObject(this);
+  std::unique_ptr<GORank> oRank = std::make_unique<GORank>(*m_OrganController);
 
-  GOWindchest *pWindchest = new GOWindchest(*m_OrganController);
+  oRank->Init(cfg, wxT("MetronomSounds"), _("Metronome"), 36, m_WindchestN);
+  m_StopID = oRank->RegisterStop(NULL);
 
-  pWindchest->SetHardName(wxT("Metronome"));
-  pWindchest->Init(cfg, wxT("MetronomeWindchest"), _("Metronome"));
-  pWindchest->GetPipeConfig().GetPipeConfig().SetPercussiveFromInit(BOOL3_TRUE);
-  unsigned windchestN = m_OrganController->AddWindchest(pWindchest);
+  GORank *const pRank = oRank.get();
 
-  m_rank = new GORank(*m_OrganController);
-  m_rank->Init(cfg, wxT("MetronomSounds"), _("Metronome"), 36, windchestN);
-  m_StopID = m_rank->RegisterStop(NULL);
-  m_OrganController->AddRank(m_rank);
+  m_OrganController->AddRank(std::move(oRank));
+  // assigned only after AddRank() succeeded, so that ClearLoaded() removes
+  // only the rank that is really added. Non-owning, valid until the model is
+  // cleared
+  m_rank = pRank;
 
   GOSoundingPipe *pipe;
 
   pipe = new GOSoundingPipe(
-    m_OrganController, m_rank, windchestN, 36, 8, 100, 100, false);
+    m_OrganController, m_rank, m_WindchestN, 36, 8, 100, 100, false);
   m_rank->AddPipe(pipe);
   pipe->Init(cfg, wxT("MetronomSounds"), wxT("A"), GetSampleFilePath(false));
   pipe = new GOSoundingPipe(
-    m_OrganController, m_rank, windchestN, 37, 8, 100, 100, false);
+    m_OrganController, m_rank, m_WindchestN, 37, 8, 100, 100, false);
   m_rank->AddPipe(pipe);
   pipe->Init(cfg, wxT("MetronomSounds"), wxT("B"), GetSampleFilePath(true));
 }

@@ -1,38 +1,91 @@
 set(go_tests
     # Add here your tests files
     combinations/GOTestDivisionalSetter.cpp
+    core/GOTestWave.cpp
+    gui/GOTestGUIDisplayMetrics.cpp
+    gui/GOTestGUILayoutEngine.cpp
     loader/GOTestOrganReader.cpp
+    midi/GOTestMidiEvent.cpp
     midi/GOTestMidiPlayerContent.cpp
     midi/GOTestMidiSendProxy.cpp
     midi/GOTestMidiWebInPort.cpp
     midi/GOTestWebRemoteDefaults.cpp
     model/GOTestDrawStop.cpp
+    model/GOTestEnclosure.cpp
     model/GOTestOrganModel.cpp
+    model/GOTestPipeConfigTreeNode.cpp
+    model/GOTestPipeVoicing.cpp
+    model/GOTestSoundingPipe.cpp
     model/GOTestSwitch.cpp
+    model/GOTestTremulant.cpp
+    model/GOTestTremulantFixture.cpp
     model/GOTestWindchest.cpp
+    model/registry/GOTestDynamicRegistry.cpp
+    model/registry/GOTestFreezableRegistry.cpp
+    scheduler/GOTestScheduler.cpp
     sound/buffer/GOTestPerfSoundBufferBase.cpp
     sound/buffer/GOTestPerfSoundBufferMutable.cpp
     sound/buffer/GOTestPerfSoundBufferPlanarMutable.cpp
     sound/buffer/GOTestSoundBuffer.cpp
     sound/buffer/GOTestSoundBufferBase.cpp
     sound/buffer/GOTestSoundBufferManaged.cpp
+    sound/buffer/GOTestSoundBufferMono.cpp
     sound/buffer/GOTestSoundBufferMutable.cpp
     sound/buffer/GOTestSoundBufferMutableMono.cpp
     sound/buffer/GOTestSoundBufferPlanar.cpp
     sound/buffer/GOTestSoundBufferPlanarManaged.cpp
     sound/buffer/GOTestSoundBufferPlanarMutable.cpp
+    sound/buffer/GOTestSoundTypedBufferLoopBase.cpp
+    sound/buffer/GOTestSoundTypedBufferLoopMonoManaged.cpp
+    sound/dsp-kernels/GOTestPerfSoundLinearFaderCore.cpp
+    sound/dsp-kernels/GOTestPerfSoundResample.cpp
+    sound/dsp-kernels/GOTestSoundConversions.cpp
+    sound/dsp-kernels/GOTestSoundLinearFaderCore.cpp
+    sound/dsp-kernels/GOTestSoundOnePoleFilter.cpp
+    sound/dsp-kernels/GOTestSoundResample.cpp
+    sound/effects/GOTestPerfSoundShelfFilterProcessor.cpp
+    sound/effects/GOTestPerfSoundVibratoPitchRateCurve.cpp
+    sound/effects/GOTestPerfSoundVibratoProcessor.cpp
+    sound/effects/GOTestSoundReverbProcessor.cpp
+    sound/effects/GOTestSoundShelfFilterProcessor.cpp
+    sound/effects/GOTestSoundVibratoPitchRateCurve.cpp
+    sound/effects/GOTestSoundVibratoProcessor.cpp
+    sound/GOSoundTestSignals.cpp
     sound/GOTestSoundCallbackConnector.cpp
     sound/GOTestSoundOrganEngine.cpp
     sound/GOTestSoundOrganEngineBase.cpp
     sound/GOTestSoundOrganEngineFactories.cpp
     sound/GOTestSoundOrganEngineStress.cpp
+    sound/GOTestSoundWindchestGroupTaskGrid.cpp
+    sound/GOTestWaveFileBuilder.cpp
+    sound/mappers/GOTestPerfSoundEnclosureShelfMapper.cpp
+    sound/mappers/GOTestSoundEnclosureShelfMapper.cpp
+    sound/playing/GOTestPerfSoundPlayingFader.cpp
     sound/playing/GOTestReleaseAlignTable.cpp
+    sound/playing/GOTestSoundItemAccessor.cpp
+    sound/playing/GOTestSoundPlayingFader.cpp
+    sound/playing/GOTestSoundSampler.cpp
     sound/playing/GOTestSoundStream.cpp
+    sound/playing/GOTestSoundToneBalanceFilter.cpp
+    sound/processing/GOSoundProcessingTestImpls.cpp
+    sound/processing/GOTestSoundProcessingChain.cpp
+    sound/processing/GOTestSoundProcessorTyped.cpp
+    sound/providers/GOTestSoundTremulantProviderSynth.cpp
     sound/reverb/GOTestSoundReverb.cpp
     sound/tasks/GOSoundCooperativeTaskTestImpl.cpp
     sound/tasks/GOSoundTaskTestImpl.cpp
+    sound/tasks/GOSoundTremulantTaskTestFixture.cpp
+    sound/tasks/GOSoundWindchestGroupTestFixture.cpp
     sound/tasks/GOTestPerfSoundTaskBase.cpp
+    sound/tasks/GOTestSoundOutputTask.cpp
+    sound/tasks/GOTestSoundRecorderTask.cpp
     sound/tasks/GOTestSoundTaskBase.cpp
+    sound/tasks/GOTestSoundTremulantTask.cpp
+    sound/tasks/GOTestSoundTremulantTaskPitch.cpp
+    sound/tasks/GOTestSoundTremulantWaveForm.cpp
+    sound/tasks/GOTestSoundWindchestGroupTask.cpp
+    sound/tasks/GOTestSoundWindchestTask.cpp
+    threading/GOTestVersioned.cpp
     GOTestNameMap.cpp
     GOTestOrganController.cpp
 )

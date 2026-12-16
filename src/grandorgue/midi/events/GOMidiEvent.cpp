@@ -141,7 +141,8 @@ void GOMidiEvent::FromMidi(
           | ((msg[11] & 0x7F) << 8) | (msg[12] & 0x7F));
         break;
       }
-      // shortest valid one is F0 7D 47 4F 1c vv vv F7
+      /* The shortest valid message is F0 7D 47 4F 1c vv vv F7 (8 bytes).
+         Shorter ones would underflow msg.size() - 7 and msg.size() - 8 */
       if ((msg[4] & 0xF0) == 0x10 && msg.size() >= 8) {
         wxCharBuffer b(msg.size() - 7);
         char *buf = b.data();
@@ -156,9 +157,11 @@ void GOMidiEvent::FromMidi(
         break;
       }
     }
-    /* Rodgers 'data set' 'stop change' message. */
+    /* Rodgers 'data set' 'stop change' message.
+       The shortest valid one is F0 41 dd 30 12 01 kk cs F7 (9 bytes).
+       Shorter ones would make msg.size() - 9 wrap around */
     if (
-      msg.size() >= 8 && msg[0] == 0xf0 && msg[1] == 0x41 && msg[3] == 0x30
+      msg.size() >= 9 && msg[0] == 0xf0 && msg[1] == 0x41 && msg[3] == 0x30
       && msg[4] == 0x12 && msg[5] == 0x01
       && msg[msg.size() - 2] == GORodgersChecksum(msg, 5, msg.size() - 7)
       && msg[msg.size() - 1] == 0xf7) {

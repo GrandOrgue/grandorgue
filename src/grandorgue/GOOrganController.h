@@ -8,6 +8,8 @@
 #ifndef GOORGANCONTROLLER_H
 #define GOORGANCONTROLLER_H
 
+#include <set>
+#include <utility>
 #include <vector>
 
 #include <wx/filefn.h>
@@ -18,8 +20,6 @@
 #include "config/GOConfig.h"
 #include "control/GOEventDistributor.h"
 #include "control/GOLabelControl.h"
-#include "gui/frames/GOMainWindowData.h"
-#include "gui/panels/GOGUIMouseState.h"
 #include "loader/GOFileStore.h"
 #include "loader/GOLoadedOrganInfo.h"
 #include "loader/GOProgressMonitor.h"
@@ -40,9 +40,8 @@ class GOConfigWriter;
 class GODialogSizeSet;
 class GODivisionalSetter;
 class GOElementCreator;
-class GOGuiImageCache;
+class GOEnclosure;
 class GOGuiOrgan;
-class GOGUIPanel;
 class GOMidiEvent;
 class GOMidiPlayer;
 class GOMidiRecorder;
@@ -60,7 +59,8 @@ class GOOrganController : public GOEventDistributor,
                           public GOModificationProxy {
   // Exercises LoadOrganCoreData()/LoadObjects()/SaveOrganCoreData()/
   // ClearObjects()/ClearOrganCoreData() directly, bypassing Load()'s
-  // unconditional call to OnLoad() (which needs a real GUI display).
+  // unconditional call to LoadObjects() (which needs a live GUI display for
+  // its error path).
   friend class GOTestOrganController;
 
 private:
@@ -70,14 +70,12 @@ private:
   GOFileStore m_FileStore;
   bool m_Cacheable;
   bool m_IsOrganCoreDataLoaded;
-  bool m_IsOrganGuiLoaded;
   bool m_IsObjectsLoaded;
   GOSetter *m_setter;
   GODivisionalSetter *m_DivisionalSetter;
   GOAudioRecorder *m_AudioRecorder;
   GOMidiPlayer *m_MidiPlayer;
   GOMidiRecorder *m_MidiRecorder;
-  GOSizeKeeper m_StopWindowSizeKeeper;
   GOTimer *m_timer;
   GOButtonControl *p_OnStateButton;
   wxString m_Temperament;
@@ -94,20 +92,50 @@ private:
 
   GOVirtualCouplerController m_VirtualCouplers;
 
-  ptr_vector<GOGUIPanel> m_panels;
+  /**
+   * The master volume enclosure that is applied to every windchest. Not an
+   * ODF object: it is created by InitInternalEnclosures() and saved to the
+   * .cmb group SetterMasterVolume. Non-owning - the organ model owns it; it
+   * is removed from the windchests and the model by ClearInternalEnclosures().
+   * nullptr while the organ core data is not loaded.
+   */
+  GOEnclosure *p_MasterEnclosure = nullptr;
+  /**
+   * The per-windchest volume enclosures, in the windchest order: the item
+   * with the index windchestI belongs to GetWindchest(windchestI). Not ODF
+   * objects; saved to the .cmb groups SetterMaster%03d. Non-owning - the
+   * organ model owns them. Empty while the organ core data is not loaded.
+   */
+  std::vector<GOEnclosure *> mp_InternalEnclosures;
+  /**
+   * The windchest of the metronome added by LoadOrganCoreData(). Non-owning -
+   * the organ model owns it; removed by ClearOrganCoreData() with
+   * RemoveWindchest(). nullptr while it is not added.
+   */
+  GOWindchest *p_MetronomeWindchest = nullptr;
+
   ptr_vector<GOElementCreator> m_elementcreators;
+  /**
+   * The number of the element creators made by the constructor (only the
+   * setter). ClearOrganCoreData() keeps them and deletes the creators that
+   * LoadOrganCoreData() added after them
+   */
+  unsigned m_NConstructorCreators = 0;
 
   GOMidiSystem *m_midi;
   std::vector<bool> m_MidiSamplesetMatch;
   int m_SampleSetId1, m_SampleSetId2;
-  GOGUIMouseState m_MouseState;
 
   GOMemoryPool m_pool;
   GOSoundOrganEngine m_SoundEngine;
-  GOGuiImageCache *mp_ImageCache;
+  /** Non-owning; set in StartOrgan(), cleared in StopOrgan(). Doubles as the
+   * "organ is started" guard: SuspendOrgan()/ResumeOrgan() may only be
+   * called while it is non-null, and AssertSoundRoutingFor()/
+   * EnsureSoundRoutingFor() are no-ops while it is null - there is nothing
+   * to check against or to suspend/resume yet. */
+  GOSoundSystem *p_SoundSystem = nullptr;
   GOLabelControl m_PitchLabel;
   GOLabelControl m_TemperamentLabel;
-  GOMainWindowData m_MainWindowData;
 
   // if modified changes m_IsOrganModified then make a side effect
   void SetOrganModified(bool modified);
@@ -115,63 +143,106 @@ private:
   // if modified then sets m_IsOrganModified
   void OnIsModifiedChanged(bool modified);
 
-  /** Reads the non-GUI ODF/CMB data (church info, model, element creators,
-   * combinations) into this controller. Sets m_IsOrganCoreDataLoaded. */
+  /** Reads the non-GUI ODF/CMB data (church info, model, element creators)
+   * into this controller. Sets m_IsOrganCoreDataLoaded. The combinations are
+   * not read here: Load() reads them after OnLoad(). */
   void LoadOrganCoreData(GOConfigReader &cfg);
-  /** Hook for a subclass to load GUI-only data, called after
-   * LoadOrganCoreData() and before the ODF/CMB unused-key report. Empty by
-   * default - a bare GOOrganController has no GUI. Overridden by
-   * GOGuiOrgan::Controller, which calls LoadOrganGuiData() below (still
-   * owned by this class) before building its own panel creators.
-   * @param cfg the config reader for the ODF/CMB currently being loaded,
-   *   the same one passed to LoadOrganCoreData() */
-  virtual void OnLoad(GOConfigReader &cfg) {}
+  /**
+   * Creates the internal (not ODF) enclosures: the master volume and one per
+   * windchest, reading their values from the .cmb. Adds them to the model,
+   * assigns the MIDI context, the hard name and the recorder element id, and
+   * attaches the master and the windchest's own enclosure to every windchest.
+   * Fills p_MasterEnclosure and mp_InternalEnclosures.
+   *
+   * Call order: once per load, after every windchest exists (the ODF ones and
+   * the metronome's) and before LoadCmbButtons(), which builds the general
+   * combination template. It does not touch the GUI.
+   * @param cfg the config reader of the organ being loaded
+   */
+  void InitInternalEnclosures(GOConfigReader &cfg);
+  /**
+   * The mirror of InitInternalEnclosures(): removes the internal enclosures
+   * from the windchests and from the model in the reverse order of adding and
+   * resets p_MasterEnclosure and mp_InternalEnclosures. Idempotent. Must be
+   * called after the objects that refer to the enclosures are deleted and
+   * before the windchests are removed.
+   */
+  void ClearInternalEnclosures();
   /** Loads pipe/sample data from the cache or, failing that, from the
    * sample files in parallel worker threads. Sets m_IsObjectsLoaded. */
   void LoadObjects(GOProgressMonitor &monitor);
   /** Writes the non-GUI organ state (church info, volume, temperament,
    * saveable objects, virtual couplers) to cfg. */
   void SaveOrganCoreData(GOConfigWriter &cfg);
-  /** Hook for a subclass to save GUI-only data, called after
-   * SaveOrganCoreData() and before the file is written. Empty by default.
-   * @param cfg the config writer Save() is assembling; core data has
-   *   already been written to it by the time this runs */
-  virtual void OnSave(GOConfigWriter &cfg);
   /** Undoes LoadObjects if it ran. Idempotent. */
   void ClearObjects();
-  /** Hook for a subclass to clear GUI-only data, called after
-   * ClearObjects() and before ClearOrganCoreData() (GUI data may reference
-   * core model objects that ClearOrganCoreData() frees). Empty by default.
-   * Overridden by GOGuiOrgan::Controller, which calls ClearOrganGuiData()
-   * below (still owned by this class) to clear its own panel creators. */
-  virtual void OnClear() {}
-  /** Undoes LoadOrganCoreData if it ran. Idempotent. */
+  /**
+   * The counterpart of LoadOrganCoreData(): clears only what it loaded, in the
+   * strictly reverse order. Only the objects created by the constructor
+   * survive (the setter, the On indicator button and the modification
+   * listener), so LoadOrganCoreData() may be called again afterwards.
+   * Idempotent. The registries must not be frozen: the owned objects
+   * unregister themselves in their destructors.
+   */
   void ClearOrganCoreData();
+  /**
+   * Sends the MIDI events of the On indicator button at the end of starting or
+   * after stopping the organ, so that they go last (see issue #1762).
+   * Temporarily enables the lifecycle sending of the button.
+   * @param isOn true: PreparePlayback+StartPlayback+PrepareRecording,
+   *   false: AbortPlayback
+   */
+  void SendOnStateMidi(bool isOn);
   GOHashType GenerateCacheHash();
   void SetTemperament(const GOTemperament &temperament);
   void PreconfigRecorder();
 
-protected:
   /**
-   * Loads the GUI-only data still owned by this class (panels, image
-   * cache, main-window data, stop-window size) - everything OnLoad() used
-   * to do except building/running the panel creators, which
-   * GOGuiOrgan::Controller now owns and runs after this returns. Called
-   * from GOGuiOrgan::Controller::OnLoad(). Temporary: GOGuiOrgan will take
-   * over this data too once the ownership move is complete, at which point
-   * this method goes away.
-   * @param cfg the config reader for the ODF/CMB currently being loaded
+   * Hook for a subclass to load GUI-only data, called after
+   * LoadOrganCoreData() and before the ODF/CMB unused-key report. Empty by
+   * default - a bare GOOrganController has no GUI.
+   * @param cfg the config reader for the ODF/CMB currently being loaded,
+   *   the same one passed to LoadOrganCoreData()
    */
-  void LoadOrganGuiData(GOConfigReader &cfg);
-  /** Undoes LoadOrganGuiData(). Called from
-   * GOGuiOrgan::Controller::OnClear(). Temporary, see LoadOrganGuiData(). */
-  void ClearOrganGuiData();
+  virtual void OnLoad(GOConfigReader &cfg) {}
+  /**
+   * Hook for a subclass to sync any live UI state (e.g. window
+   * position/size) into its own data before Save() writes anything. Called
+   * first, before any config writer exists. Empty by default. Takes no
+   * parameters - it reads live state (e.g. window position) directly from
+   * whatever the subclass holds, not from anything Save() has yet.
+   */
+  virtual void BeforeSave() {}
+  /**
+   * Hook for a subclass to save GUI-only data, called after
+   * SaveOrganCoreData() and before the file is written. Empty by default.
+   * @param cfg the config writer Save() is assembling; core data has
+   *   already been written to it by the time this runs
+   */
+  virtual void OnSave(GOConfigWriter &cfg) {}
+  /**
+   * Hook for a subclass to clear GUI-only data, called after ClearObjects()
+   * and before ClearOrganCoreData() (GUI data may reference core model
+   * objects that ClearOrganCoreData() frees). Empty by default. Takes no
+   * parameters - it just tears down whatever the subclass loaded in
+   * OnLoad().
+   */
+  virtual void OnClear() {}
 
 public:
-  GOOrganController(GOConfig &config, bool isAppInitialized = false);
+  GOOrganController(GOConfig &config);
   virtual ~GOOrganController();
 
-  GOSizeKeeper &GetStopWindowSizeKeeper() { return m_StopWindowSizeKeeper; }
+  /**
+   * @return the master volume enclosure, or nullptr if the organ core data
+   *   is not loaded. Not an ODF object; owned by the model.
+   */
+  GOEnclosure *GetMasterEnclosure() const { return p_MasterEnclosure; }
+  /**
+   * @param windchestI 0-based windchest index, less than GetWindchestCount()
+   * @return the volume enclosure of that windchest. Owned by the model.
+   */
+  GOEnclosure *GetInternalEnclosure(unsigned windchestI) const;
 
   // Returns organ modification flag
   bool IsOrganModified() const { return m_OrganModified; }
@@ -204,10 +275,7 @@ public:
    * from within ~GOOrganController() would only ever reach
    * GOOrganController::OnClear(), never a subclass override, since C++
    * virtual dispatch during base-class destruction is restricted to the
-   * base class. The destructor only asserts that ClearObjects()/OnClear()
-   * already ran; it still re-runs the non-virtual ClearOrganCoreData() on
-   * its own as a safety net regardless of whether the caller called
-   * Clear(). */
+   * base class. The destructor only asserts that Clear() already ran. */
   void Clear();
   /**
    * Exports organ combinations in the yaml file
@@ -217,7 +285,8 @@ public:
   wxString ExportCombination(const wxString &fileName);
   void LoadCombination(const wxString &cmb);
   /**
-   * Writes the organ's core and GUI data to a config file.
+   * Writes the organ's core data (and, for GUI-aware subclasses, GUI data
+   * via OnSave()) to a config file.
    * @param path the file to write to; empty (the default) means the path
    *   this organ was loaded from (m_LoadedOrganInfo.settingsFilePath) - a
    *   default member expression can't be used here since default arguments
@@ -250,7 +319,38 @@ public:
    * system, and tears down audio tasks.
    */
   void StopOrgan(GOSoundSystem &soundSystem);
+
+  /**
+   * Quiesces the sound engine for a live reconfiguration that needs it held
+   * still - currently EnsureSoundRoutingFor(), which needs the scheduler and
+   * the GOSoundGroupTask input lists to stay put while pipes keep sounding
+   * (see GOSoundOrganEngine::CommitSoundRoutingFor()):
+   * drains in-flight audio callbacks, then stops the engine. Sounding notes
+   * are preserved - only the engine's own processing pauses. Must be paired
+   * with ResumeOrgan(); may only be called while the organ is started (see
+   * p_SoundSystem).
+   */
+  void SuspendOrgan();
+
+  /** Undoes SuspendOrgan(): restarts the engine and reconnects audio
+   * callbacks. */
+  void ResumeOrgan();
+
   GOSoundOrganEngine &GetSoundEngine() { return m_SoundEngine; }
+
+  /**
+   * @see GOOrganModel::AssertSoundRoutingFor(). No-op while the sound engine
+   * does not exist yet (p_SoundSystem null, e.g. during initial
+   * PreparePlayback() at organ-load time) - there is nothing to check
+   * against.
+   */
+  void AssertSoundRoutingFor(
+    unsigned windchestN, unsigned audioGroupId) const override;
+
+  /** @see GOOrganModel::EnsureSoundRoutingFor(). */
+  void EnsureSoundRoutingFor(
+    const std::set<std::pair<unsigned, unsigned>> &pairs) override;
+
   void Update();
   void Reset();
   void ProcessMidi(const GOMidiEvent &event);
@@ -259,18 +359,13 @@ public:
 
   /* Access to internal ODF objects */
   GOSetter *GetSetter() const { return m_setter; }
-  GOGUIPanel *GetPanel(unsigned index) { return m_panels[index]; }
-  unsigned GetPanelCount() const { return m_panels.size(); }
-  void AddPanel(GOGUIPanel *panel) { m_panels.push_back(panel); }
   GOMemoryPool &GetMemoryPool() { return m_pool; }
   GOConfig &GetSettings() { return m_config; }
-  GOGuiImageCache &GetImageCache() const { return *mp_ImageCache; }
   void SetTemperament(const wxString &name);
   const wxString &GetTemperament() const { return m_Temperament; }
 
   GOLabelControl *GetPitchLabel() { return &m_PitchLabel; }
   GOLabelControl *GetTemperamentLabel() { return &m_TemperamentLabel; }
-  GOMainWindowData *GetMainWindowData() { return &m_MainWindowData; }
 
   /** @return the virtual coupler configuration for this organ, used by
    * GOGUICouplerPanel when building the coupler panel. */
@@ -342,8 +437,6 @@ public:
   const wxString &GetInfoFilename() const { return m_InfoFilename; }
 
   GOMidiSystem *GetMidi() { return m_midi; }
-
-  GOGUIMouseState &GetMouseState() { return m_MouseState; }
 
   /**
    * Return the Timer Manager for Metronome, Midi recorder, ...

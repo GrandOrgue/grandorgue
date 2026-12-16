@@ -7,36 +7,69 @@
 
 #include "GOTestPerfSoundBufferBase.h"
 
+#include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <format>
 #include <iostream>
 
-double GOTestPerfSoundBufferBase::measure_performance(
-  unsigned bufferSize,
-  unsigned numIterations,
+// Deliberately not inline and not static, so it stays a real cross-TU call
+// (see GOTestPerfOpaqueSize() in the header) instead of being folded back
+// into a compile-time constant by the optimizer.
+unsigned GOTestPerfOpaqueSize(unsigned bufferSize) { return bufferSize; }
+
+unsigned GOTestPerfSoundBufferBase::GetNIterations(
+  unsigned bufferSize, unsigned nItemsPerFrame, double mItemsPerSecond) const {
+  assert(bufferSize > 0);
+  assert(nItemsPerFrame > 0);
+
+  // double: the frames of a fast operation may exceed the unsigned range
+  const double nFramesPerSecond
+    = mItemsPerSecond / static_cast<double>(nItemsPerFrame);
+  const double nMinFrames = nFramesPerSecond * 1e6 * MIN_MEASUREMENT_SECONDS;
+  const double nFrames = std::max<double>(GetNFrames(), nMinFrames);
+  const double nIterations = nFrames / bufferSize;
+
+  return nIterations >= 1 ? static_cast<unsigned>(nIterations) : 1;
+}
+
+double GOTestPerfSoundBufferBase::measurePerformance(
+  unsigned nItemsPerIteration,
+  unsigned nIterations,
   std::function<void()> operation) {
+  assert(nItemsPerIteration > 0);
+  assert(nIterations > 0);
+
   auto start = std::chrono::high_resolution_clock::now();
 
-  for (unsigned i = 0; i < numIterations; ++i) {
+  for (unsigned iterationI = 0; iterationI < nIterations; ++iterationI) {
     operation();
   }
 
   auto end = std::chrono::high_resolution_clock::now();
   std::chrono::duration<double> elapsed = end - start;
 
-  // Calculate millions of frames per second
-  double totalFrames = static_cast<double>(bufferSize) * numIterations;
-  return (totalFrames / elapsed.count()) / 1e6;
+  // Calculate millions of items per second
+  const double nTotalItems
+    = static_cast<double>(nItemsPerIteration) * nIterations;
+  return (nTotalItems / elapsed.count()) / 1e6;
 }
 
 void GOTestPerfSoundBufferBase::RunAndEvaluateTest(
   const std::string &functionName,
   const GOTestPerfSoundBufferBaseline &baseline,
+  unsigned nItemsPerFrame,
   std::function<void()> operation) {
-  double mFramesPerSecond
-    = measure_performance(baseline.m_BufferSize, NUM_ITERATIONS, operation);
-  bool passed = mFramesPerSecond >= baseline.m_MFramesPerSecond;
-  double ratio = mFramesPerSecond / baseline.m_MFramesPerSecond;
+  assert(nItemsPerFrame > 0);
+
+  const unsigned nItemsPerIteration = baseline.m_BufferSize * nItemsPerFrame;
+  const double nItemsPerSecond = measurePerformance(
+    nItemsPerIteration,
+    GetNIterations(
+      baseline.m_BufferSize, nItemsPerFrame, baseline.m_MItemsPerSecond),
+    operation);
+  const bool hasPassed = nItemsPerSecond >= baseline.m_MItemsPerSecond;
+  const double ratio = nItemsPerSecond / baseline.m_MItemsPerSecond;
 
 #ifdef NDEBUG
   const char *buildMode = "Release";
@@ -45,19 +78,19 @@ void GOTestPerfSoundBufferBase::RunAndEvaluateTest(
 #endif
 
   std::string message = std::format(
-    "{:<7} {:<21} (size={:4}): {:8.1f} Mframes/sec (baseline: {:8.1f}, "
+    "{:<7} {:<21} (size={:4}): {:8.1f} MItems/s (baseline: {:8.1f}, "
     "ratio: {:5.2f}x)",
     buildMode,
     functionName,
     baseline.m_BufferSize,
-    mFramesPerSecond,
-    baseline.m_MFramesPerSecond,
+    nItemsPerSecond,
+    baseline.m_MItemsPerSecond,
     ratio);
 
-  const char *status = passed ? "PASS" : "FAIL";
+  const char *status = hasPassed ? "PASS" : "FAIL";
   std::cout << std::format("  [{}] {}\n", status, message);
 
-  if (!passed) {
+  if (!hasPassed) {
     m_failedTests.push_back(message);
   }
 }

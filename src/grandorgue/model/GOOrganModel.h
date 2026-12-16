@@ -8,7 +8,9 @@
 #ifndef GOORGANMODEL_H
 #define GOORGANMODEL_H
 
+#include <memory>
 #include <set>
+#include <unordered_map>
 
 #include "ptrvector.h"
 
@@ -56,6 +58,13 @@ private:
 
   GOPipeConfigTreeNode m_RootPipeConfigNode;
 
+  /** One entry per windchest, populated by AddWindchest(): maps a windchest's
+   * own GOPipeConfigNode to its windchest number. Membership in this map is
+   * the only test CollectWindchestsForNode() uses for "is this node a
+   * windchest's own config node", not tree depth. */
+  std::unordered_map<const GOPipeConfigNode *, unsigned>
+    m_WindchestNByPipeConfig;
+
   bool m_OrganModelModified;
 
   /**
@@ -81,10 +90,24 @@ protected:
   unsigned m_FirstManual;
   unsigned m_ODFManualCount;
   unsigned m_ODFRankCount;
+  unsigned m_ODFEnclosureCount;
 
-  /** Undoes Load()/LoadCmbButtons(): clears the windchest/manual/enclosure/
-   * switch/tremulant/rank/piston/divisional-coupler/general elements they
-   * populated, plus the inherited GOEventHandlerList registrations. */
+  /**
+   * Undoes LoadCmbButtons(): deletes the generals and clears the general
+   * template. The owned elements unregister themselves in their destructors,
+   * so it must be called while the registries are not frozen.
+   */
+  void CleanupCmbButtons();
+
+  /**
+   * Undoes Load(): deletes the divisional couplers, pistons, ranks,
+   * tremulants, switches, enclosures, manuals and windchests in the reverse
+   * order of their loading. The owned elements unregister themselves in their
+   * destructors, so it must be called while the registries are not frozen.
+   * The windchests and enclosures added later by AddWindchest() and
+   * AddEnclosure() must be removed by RemoveWindchest() and RemoveEnclosure()
+   * before.
+   */
   void Cleanup();
 
   /**
@@ -157,15 +180,41 @@ public:
 
   const ptr_vector<GOWindchest> &GetWindchests() const { return m_windchests; }
   unsigned GetWindchestCount() const { return m_windchests.size(); }
-  // Returns the windchest number starting with 1
-  unsigned AddWindchest(GOWindchest *windchest);
+  /**
+   * Takes the ownership of the windchest and registers it in the model.
+   * @return the one-based number of the windchest
+   */
+  unsigned AddWindchest(std::unique_ptr<GOWindchest> &&oWindchest);
+  /**
+   * Deletes the windchest added by AddWindchest(). The mirror of
+   * AddWindchest(): the windchest must be the last added one (an assertion
+   * failure in Debug; ignored in Release if it is not the last one).
+   * @param pWindchest the windchest to remove
+   */
+  void RemoveWindchest(GOWindchest *pWindchest);
   // Returns the windchest by it's index starting with 0
   GOWindchest *GetWindchest(unsigned index) { return m_windchests[index]; }
 
   const ptr_vector<GOEnclosure> &GetEnclosures() const { return m_enclosures; }
   GOEnclosure *GetEnclosureElement(unsigned index);
   unsigned GetEnclosureCount();
-  unsigned AddEnclosure(GOEnclosure *enclosure);
+
+  /** @return the number of enclosures declared in the ODF only; excludes the
+   * internal enclosures added later via AddEnclosure(). Use it for validating
+   * enclosure references that come from the ODF */
+  unsigned GetODFEnclosureCount() const { return m_ODFEnclosureCount; }
+  /**
+   * Takes the ownership of the enclosure and registers it in the model.
+   * @return the zero-based index of the enclosure
+   */
+  unsigned AddEnclosure(std::unique_ptr<GOEnclosure> &&oEnclosure);
+  /**
+   * Deletes the enclosure added by AddEnclosure(). The mirror of
+   * AddEnclosure(): the enclosure must be the last added one (an assertion
+   * failure in Debug; ignored in Release if it is not the last one).
+   * @param pEnclosure the enclosure to remove
+   */
+  void RemoveEnclosure(GOEnclosure *pEnclosure);
 
   unsigned GetSwitchCount() const { return m_switches.size(); }
   GOSwitch *GetSwitch(unsigned index) { return m_switches[index]; }
@@ -178,6 +227,14 @@ public:
 
   unsigned GetTremulantCount() const { return m_tremulants.size(); }
   GOTremulant *GetTremulant(unsigned index) { return m_tremulants[index]; }
+  const GOTremulant *GetTremulant(unsigned index) const {
+    return m_tremulants[index];
+  }
+  /**
+   * Takes the ownership of the tremulant and registers it in the model.
+   * @return the zero-based index of the tremulant
+   */
+  unsigned AddTremulant(std::unique_ptr<GOTremulant> &&oTremulant);
   /**
    * Find a tremulant by it's name
    * @param name - the name of tremulant to find
@@ -201,17 +258,62 @@ public:
 
   const GORank *GetRank(unsigned index) const { return m_ranks[index]; }
   GORank *GetRank(unsigned index) { return m_ranks[index]; }
-  void AddRank(GORank *rank);
+  /** Takes the ownership of the rank and registers it in the model. */
+  void AddRank(std::unique_ptr<GORank> &&oRank);
+  /**
+   * Deletes the rank added by AddRank(). The mirror of AddRank(): the rank
+   * must be the last added one (an assertion failure in Debug; ignored in
+   * Release if it is not the last one).
+   * @param pRank the rank to remove
+   */
+  void RemoveRank(GORank *pRank);
 
   /**
    * Scans every sounding pipe of every rank and collects the distinct
    * (windchestN, audioGroupId) pairs actually used - the pairs the sound
-   * engine needs a GOSoundWindchestGroupTask for. Tremulant-only samplers
-   * are not pipes, so they are not part of this scan.
+   * engine needs a GOSoundWindchestGroupTask for.
    * @return the distinct (windchestN, audioGroupId) pairs used by the
    *   organ's pipes
    */
   std::set<std::pair<unsigned, unsigned>> GetUsedWindchestGroupPairs() const;
+
+  /**
+   * Verifies, in Debug builds, that a pipe on windchestN is already routable
+   * to audioGroupId - i.e. that whoever is about to change a pipe's audio
+   * group ran the necessary pre-scan (GOOrganController::
+   * EnsureSoundRoutingFor()) first. The base implementation is a no-op:
+   * GOOrganModel alone has no engine to check against, so it trusts the
+   * caller. GOOrganController overrides it once an engine exists.
+   * @param windchestN the pipe's windchest
+   * @param audioGroupId the audio group the pipe is about to be assigned to
+   */
+  virtual void AssertSoundRoutingFor(
+    unsigned windchestN, unsigned audioGroupId) const {}
+
+  /**
+   * Makes every pair in pairs routable, suspending and resuming the organ
+   * exactly once if (and only if) any pair was actually missing. Callers
+   * must run this before changing any pipe's audio group to one of these
+   * pairs - GOSoundingPipe::UpdateAudioGroup() only asserts routability, it
+   * does not establish it. The base implementation is a no-op: GOOrganModel
+   * alone has no engine to route with. GOOrganController overrides it once
+   * an engine exists.
+   * @param pairs the (windchestN, audioGroupId) pairs that must be routable
+   *   afterwards; windchestN first, audioGroupId second
+   */
+  virtual void EnsureSoundRoutingFor(
+    const std::set<std::pair<unsigned, unsigned>> &pairs) {}
+
+  /**
+   * Finds every windchest reached by node: node itself if it is the organ
+   * root (every windchest), otherwise the single windchest owning the
+   * nearest GOPipeConfigNode ancestor (including node itself) found in
+   * m_WindchestNByPipeConfig.
+   * @param node the tree node about to have its audio group reassigned
+   * @param outWindchests windchest numbers reached by node are inserted here
+   */
+  void CollectWindchestsForNode(
+    const GOPipeConfigNode &node, std::set<unsigned> &outWindchests) const;
 
   unsigned GetNumberOfReversiblePistons();
   GOPistonControl *GetPiston(unsigned index);

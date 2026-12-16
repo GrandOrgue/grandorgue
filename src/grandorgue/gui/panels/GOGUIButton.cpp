@@ -15,7 +15,6 @@
 #include "primitives/GODC.h"
 
 #include "GOGUIDisplayMetrics.h"
-#include "GOGUILayoutEngine.h"
 #include "GOGUIMouseState.h"
 #include "GOGUIPanel.h"
 
@@ -24,17 +23,20 @@ GOGUIButton::GOGUIButton(
   : GOGUIMidiControl(panel, control, control),
     m_IsPiston(is_piston),
     m_DispKeyLabelOnLeft(true),
-    m_ButtonControl(control),
+    p_ButtonControl(control),
     m_MouseRect(),
     m_Radius(0),
     m_FontSize(0),
     m_FontName(),
     m_TextColor(0, 0, 0),
-    m_Text(),
+    m_DispLabelText(),
     m_TextRect(),
     m_TextWidth(0),
     m_DispCol(0),
     m_DispRow(0),
+    m_GridType(
+      is_piston ? GOGUILayoutEngine::GRID_PUSHBUTTON
+                : GOGUILayoutEngine::GRID_DRAWSTOP),
     m_TileOffsetX(0),
     m_TileOffsetY(0) {
   assert(control);
@@ -45,40 +47,44 @@ void GOGUIButton::Init(
   wxString group,
   unsigned x_pos,
   unsigned y_pos,
-  unsigned image) {
+  unsigned dispImageNum,
+  const std::optional<wxString> &dispLabelText,
+  std::optional<GOGUILayoutEngine::GridType> gridType) {
   GOGUIControl::Init(cfg, group);
 
   m_DispCol = x_pos;
   m_DispRow = y_pos;
+  m_GridType = gridType.value_or(m_GridType);
 
   m_TextColor = wxColour(0x80, 0x00, 0x00);
   m_FontSize = 9;
   m_FontName = wxT("");
-  m_Text = m_ButtonControl->GetName();
+  m_DispLabelText = dispLabelText.value_or(p_ButtonControl->GetName());
 
   int x, y, w, h;
 
   wxString off_mask_file, on_mask_file;
   wxString on_file, off_file;
   if (m_IsPiston) {
-    int DispImageNum = image ? image : m_ButtonControl->IsReadOnly() ? 3 : 1;
-    off_file
-      = wxString::Format(wxT(GOBitmapPrefix "piston%02d_off"), DispImageNum);
-    on_file
-      = wxString::Format(wxT(GOBitmapPrefix "piston%02d_on"), DispImageNum);
+    int imageNum = dispImageNum       ? dispImageNum
+      : p_ButtonControl->IsReadOnly() ? 3
+                                      : 1;
+    off_file = wxString::Format(wxT(GOBitmapPrefix "piston%02d_off"), imageNum);
+    on_file = wxString::Format(wxT(GOBitmapPrefix "piston%02d_on"), imageNum);
   } else {
-    int DispImageNum = image ? image : m_ButtonControl->IsReadOnly() ? 4 : 1;
+    int imageNum = dispImageNum       ? dispImageNum
+      : p_ButtonControl->IsReadOnly() ? 4
+                                      : 1;
     off_file
-      = wxString::Format(wxT(GOBitmapPrefix "drawstop%02d_off"), DispImageNum);
-    on_file
-      = wxString::Format(wxT(GOBitmapPrefix "drawstop%02d_on"), DispImageNum);
+      = wxString::Format(wxT(GOBitmapPrefix "drawstop%02d_off"), imageNum);
+    on_file = wxString::Format(wxT(GOBitmapPrefix "drawstop%02d_on"), imageNum);
   }
 
   on_mask_file = wxEmptyString;
   off_mask_file = on_mask_file;
 
-  m_OnBitmap.SetSourceImage(m_panel->LoadImage(on_file, on_mask_file));
-  m_OffBitmap.SetSourceImage(m_panel->LoadImage(off_file, off_mask_file));
+  m_OnBitmap.SetSourceImage(p_panel->LoadImage(on_file, on_mask_file));
+  m_OffBitmap.SetSourceImage(p_panel->LoadImage(off_file, off_mask_file));
 
   x = -1;
   y = -1;
@@ -107,9 +113,12 @@ void GOGUIButton::Init(
   w = m_BoundingRect.GetWidth() - x;
   h = m_BoundingRect.GetHeight() - y;
   m_TextRect = wxRect(x, y, w, h);
-  m_TextWidth = m_TextRect.GetWidth() - (m_TextRect.GetWidth() < 50 ? 4 : 14);
+  // an empty label draws no text
+  m_TextWidth = m_DispLabelText.IsEmpty()
+    ? 0
+    : m_TextRect.GetWidth() - (m_TextRect.GetWidth() < 50 ? 4 : 14);
 
-  m_Font = m_metrics->GetControlLabelFont();
+  m_Font = p_metrics->GetControlLabelFont();
   m_Font.SetName(m_FontName);
   m_Font.SetPoints(m_FontSize);
 }
@@ -118,6 +127,8 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
   GOGUIControl::Load(cfg, group);
   m_IsPiston = cfg.ReadBoolean(
     ODFSetting, group, wxT("DisplayAsPiston"), false, m_IsPiston);
+  m_GridType = m_IsPiston ? GOGUILayoutEngine::GRID_PUSHBUTTON
+                          : GOGUILayoutEngine::GRID_DRAWSTOP;
 
   m_TextColor = logicalToWxColour(cfg.ReadColor(
     ODFSetting, group, wxT("DispLabelColour"), false, wxT("Dark Red")));
@@ -125,8 +136,8 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
     ODFSetting, group, wxT("DispLabelFontSize"), false, wxT("normal"));
   m_FontName = cfg.ReadStringTrim(
     ODFSetting, group, wxT("DispLabelFontName"), false, wxT(""));
-  m_Text = cfg.ReadString(
-    ODFSetting, group, wxT("DispLabelText"), false, m_ButtonControl->GetName());
+  m_DispLabelText = cfg.ReadString(
+    ODFSetting, group, wxT("DispLabelText"), false, p_ButtonControl->GetName());
 
   int x, y, w, h;
 
@@ -143,7 +154,7 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
       1,
       5,
       false,
-      m_ButtonControl->IsReadOnly() ? 3 : 1);
+      p_ButtonControl->IsReadOnly() ? 3 : 1);
     off_file
       = wxString::Format(wxT(GOBitmapPrefix "piston%02d_off"), DispImageNum);
     on_file
@@ -154,7 +165,7 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
       group,
       wxT("DispButtonRow"),
       0,
-      99 + m_metrics->NumberOfExtraButtonRows(),
+      99 + p_metrics->NumberOfExtraButtonRows(),
       false,
       1);
     m_DispCol = cfg.ReadInteger(
@@ -162,7 +173,7 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
       group,
       wxT("DispButtonCol"),
       1,
-      m_metrics->NumberOfButtonCols(),
+      p_metrics->NumberOfButtonCols(),
       false,
       1);
   } else {
@@ -173,7 +184,7 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
       1,
       7,
       false,
-      m_ButtonControl->IsReadOnly() ? 4 : 1);
+      p_ButtonControl->IsReadOnly() ? 4 : 1);
     off_file
       = wxString::Format(wxT(GOBitmapPrefix "drawstop%02d_off"), DispImageNum);
     on_file
@@ -184,7 +195,7 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
       group,
       wxT("DispDrawstopRow"),
       1,
-      99 + m_metrics->NumberOfExtraDrawstopRowsToDisplay(),
+      99 + p_metrics->NumberOfExtraDrawstopRowsToDisplay(),
       false,
       1);
     m_DispCol = cfg.ReadInteger(
@@ -192,8 +203,8 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
       group,
       wxT("DispDrawstopCol"),
       1,
-      m_DispRow > 99 ? m_metrics->NumberOfExtraDrawstopColsToDisplay()
-                     : m_metrics->NumberOfDrawstopColsToDisplay(),
+      m_DispRow > 99 ? p_metrics->NumberOfExtraDrawstopColsToDisplay()
+                     : p_metrics->NumberOfDrawstopColsToDisplay(),
       false,
       1);
   }
@@ -207,15 +218,15 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
   off_mask_file = cfg.ReadStringTrim(
     ODFSetting, group, wxT("MaskOff"), false, on_mask_file);
 
-  m_OnBitmap.SetSourceImage(m_panel->LoadImage(on_file, on_mask_file));
-  m_OffBitmap.SetSourceImage(m_panel->LoadImage(off_file, off_mask_file));
+  m_OnBitmap.SetSourceImage(p_panel->LoadImage(on_file, on_mask_file));
+  m_OffBitmap.SetSourceImage(p_panel->LoadImage(off_file, off_mask_file));
 
   x = cfg.ReadInteger(
     ODFSetting,
     group,
     wxT("PositionX"),
     0,
-    m_metrics->GetScreenWidth(),
+    p_metrics->GetScreenWidth(),
     false,
     -1);
   y = cfg.ReadInteger(
@@ -223,7 +234,7 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
     group,
     wxT("PositionY"),
     0,
-    m_metrics->GetScreenHeight(),
+    p_metrics->GetScreenHeight(),
     false,
     -1);
   w = cfg.ReadInteger(
@@ -231,7 +242,7 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
     group,
     wxT("Width"),
     1,
-    m_metrics->GetScreenWidth(),
+    p_metrics->GetScreenWidth(),
     false,
     m_OnBitmap.GetSourceWidth());
   h = cfg.ReadInteger(
@@ -239,7 +250,7 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
     group,
     wxT("Height"),
     1,
-    m_metrics->GetScreenHeight(),
+    p_metrics->GetScreenHeight(),
     false,
     m_OnBitmap.GetSourceHeight());
   m_BoundingRect = wxRect(x, y, w, h);
@@ -351,25 +362,27 @@ void GOGUIButton::Load(GOConfigReader &cfg, wxString group) {
     false,
     m_TextRect.GetWidth() - (m_TextRect.GetWidth() < 50 ? 4 : 14));
 
-  m_Font = m_metrics->GetControlLabelFont();
+  m_Font = p_metrics->GetControlLabelFont();
   m_Font.SetName(m_FontName);
   m_Font.SetPoints(m_FontSize);
 }
 
 void GOGUIButton::Layout() {
-  int x, y;
-  if (m_IsPiston) {
-    m_layout->GetPushbuttonBlitPosition(m_DispRow, m_DispCol, x, y);
-    if (!m_DispKeyLabelOnLeft)
-      x -= 13;
-  } else {
-    m_layout->GetDrawstopBlitPosition(m_DispRow, m_DispCol, x, y);
-  }
+  int x = 0;
+  int y = 0;
 
-  if (m_BoundingRect.GetX() == -1)
-    m_BoundingRect.SetX(x);
-  if (m_BoundingRect.GetY() == -1)
-    m_BoundingRect.SetY(y);
+  p_layout->GetBlitPosition(
+    m_GridType,
+    m_DispRow,
+    m_DispCol,
+    m_BoundingRect.GetWidth(),
+    m_BoundingRect.GetHeight(),
+    x,
+    y);
+  if (m_IsPiston && !m_DispKeyLabelOnLeft)
+    x -= 13;
+
+  SetPositionIfUnset(x, y);
 
   m_TextRect.Offset(m_BoundingRect.GetX(), m_BoundingRect.GetY());
   m_MouseRect.Offset(m_BoundingRect.GetX(), m_BoundingRect.GetY());
@@ -393,10 +406,10 @@ bool GOGUIButton::HandleMousePress(
     if (state.GetControl() == this)
       return true;
     state.SetControl(this);
-    if (m_ButtonControl->IsReadOnly())
+    if (p_ButtonControl->IsReadOnly())
       return true;
 
-    m_ButtonControl->Push();
+    p_ButtonControl->Push();
     return true;
   }
 }
@@ -410,12 +423,12 @@ void GOGUIButton::PrepareDraw(double scale, GOBitmap *background) {
 
 void GOGUIButton::Draw(GODC &dc) {
   GOBitmap &bmp
-    = m_ButtonControl->DisplayInverted() ^ m_ButtonControl->IsEngaged()
+    = p_ButtonControl->DisplayInverted() ^ p_ButtonControl->IsEngaged()
     ? m_OnBitmap
     : m_OffBitmap;
   dc.DrawBitmap(bmp, m_BoundingRect);
   if (m_TextWidth)
-    dc.DrawText(m_Text, m_TextRect, m_TextColor, m_Font, m_TextWidth);
+    dc.DrawText(m_DispLabelText, m_TextRect, m_TextColor, m_Font, m_TextWidth);
 
   GOGUIControl::Draw(dc);
 }

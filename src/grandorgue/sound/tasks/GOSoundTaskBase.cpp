@@ -18,8 +18,8 @@ GOSoundTaskBase::GOSoundTaskBase(TaskPriority priority, bool isRepeatable)
 
 // Only moves m_RunState between RUN_STATE_NOT_STARTED and RUN_STATE_DONE:
 // DoRun() runs entirely under m_mutex, so a cooperative subclass that needs
-// several threads inside DoRun() at once (e.g. GOSoundGroupTask) cannot fit
-// this default protocol and overrides Run() itself instead.
+// several threads inside DoRun() at once (e.g. GOSoundWindchestGroupTask)
+// cannot fit this default protocol and overrides Run() itself instead.
 void GOSoundTaskBase::Run(GOSchedulerThread *pThread) {
   if (m_RunState.load() < RUN_STATE_DONE) {
     GOMutexLocker locker(m_mutex, false, "GOSoundTaskBase::Run", pThread);
@@ -35,10 +35,16 @@ void GOSoundTaskBase::CompleteRound() {
   Run();
 }
 
+// Everything is reset first and the round state is published last, because
+// Run()'s fast path reads m_RunState outside m_mutex: storing
+// RUN_STATE_NOT_STARTED any earlier would advertise the task as claimable
+// while m_IsToComplete or a subclass counter still held the previous round's
+// value. DoNewRound() therefore runs before any of it is cleared and sees the
+// ending round whole, which is what lets a subclass assert on it.
 void GOSoundTaskBase::NewRound() {
   GOMutexLocker locker(m_mutex);
 
+  DoNewRound();
   m_IsToComplete.store(false);
   m_RunState.store(RUN_STATE_NOT_STARTED);
-  DoNewRound();
 }

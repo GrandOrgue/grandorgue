@@ -1,21 +1,15 @@
 #!/bin/bash
 
 # Installs the build dependencies for building GrandOrgue natively on Windows
-# inside an MSYS2 MINGW64 shell. Meant to be run once via prepare-windows.cmd.
+# inside an MSYS2 UCRT64 shell. Meant to be run once via prepare-windows.cmd.
 
 # Accepts, in any order:
-#   wx32 or auto (default) - wxWidgets package version (see
-#     msys2-mingw64-packages.sh)
+#   wxXY or auto (default) - wxWidgets version, e.g. wx34. auto chooses the
+#     latest version available in the MSYS2 ucrt64 repository
 #   tests or notests (default) - also install gcovr for code coverage reports
 #   asan or noasan (default) - AddressSanitizer support; bundled with the
-#     mingw-w64-x86_64-gcc package, so this only accepts the keyword for
+#     mingw-w64-ucrt-x86_64-gcc package, so this only accepts the keyword for
 #     parity with prepare-debian-based.sh - nothing extra is installed
-
-# gcovr has no package of its own for the classic MINGW64 environment, and
-# pip-installing it there fails to build its lxml dependency from source
-# (missing -lzlib). mingw-w64-ucrt-x86_64-gcovr is a prebuilt, self-contained
-# alternative from the ucrt64 environment; it's exposed on PATH via a small
-# wrapper script since /ucrt64/bin isn't part of the MINGW64 shell's PATH.
 
 set -eu
 
@@ -26,7 +20,7 @@ INSTALL_ASAN=noasan
 
 for prm in "$@"; do
 	case "$prm" in
-	wx32 | auto)
+	wx[0-9][0-9]* | auto)
 		WX_VER=$prm
 		;;
 	tests | notests)
@@ -37,7 +31,7 @@ for prm in "$@"; do
 		;;
 	*)
 		echo "Unknown parameter $prm" >&2
-		echo "Usage: $(basename "$0") [wx32 | auto] [tests | notests] [asan | noasan]" >&2
+		echo "Usage: $(basename "$0") [wxXY | auto] [tests | notests] [asan | noasan]" >&2
 		exit 1
 		;;
 	esac
@@ -49,33 +43,33 @@ done
 # installed here.
 TOOLCHAIN_PACKAGES=(
 	base-devel git unzip wget zip
-	mingw-w64-x86_64-cmake
-	mingw-w64-x86_64-docbook-xsl
-	mingw-w64-x86_64-gcc
-	mingw-w64-x86_64-imagemagick
-	mingw-w64-x86_64-libxslt
-	mingw-w64-x86_64-librsvg
-	mingw-w64-x86_64-nsis
-	mingw-w64-x86_64-pkgconf
-	mingw-w64-x86_64-zstd
+	mingw-w64-ucrt-x86_64-cmake
+	mingw-w64-ucrt-x86_64-docbook-xsl
+	mingw-w64-ucrt-x86_64-gcc
+	mingw-w64-ucrt-x86_64-imagemagick
+	mingw-w64-ucrt-x86_64-libxslt
+	mingw-w64-ucrt-x86_64-librsvg
+	mingw-w64-ucrt-x86_64-nsis
+	mingw-w64-ucrt-x86_64-pkgconf
+	mingw-w64-ucrt-x86_64-zstd
 )
 
-# Library packages GrandOrgue links against - shared with
-# prepare-debian-based.sh so both stay in sync.
-source "$BASE_DIR/msys2-mingw64-packages.sh"
-get_msys2_mingw64_lib_packages "$WX_VER"
-LIB_PACKAGES=("${MSYS2_MINGW64_LIB_PACKAGES[@]/#/mingw-w64-x86_64-}")
+# Refresh the package database: an old local one may not know the wxWidgets
+# version that msys2-packages.sh chooses below.
+pacman -Sy --noconfirm
 
-pacman -S --needed --noconfirm "${TOOLCHAIN_PACKAGES[@]}" "${LIB_PACKAGES[@]}"
+pacman -S --needed --noconfirm "${TOOLCHAIN_PACKAGES[@]}"
+
+# Library packages GrandOrgue links against - shared with
+# prepare-debian-based.sh so both stay in sync. Resolving wx needs wget from
+# TOOLCHAIN_PACKAGES, so it is done after installing them.
+source "$BASE_DIR/msys2-packages.sh" "$WX_VER"
+LIB_PACKAGES=("${MSYS2_LIB_PACKAGES[@]/#/mingw-w64-ucrt-x86_64-}")
+
+pacman -S --needed --noconfirm "${LIB_PACKAGES[@]}"
 
 if [[ "$INSTALL_TESTS" == "tests" ]]; then
 	pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-gcovr
-
-	if [ ! -f /usr/local/bin/gcovr ]; then
-		mkdir -p /usr/local/bin
-		printf '#!/bin/bash\nexec /ucrt64/bin/gcovr.exe "$@"\n' >/usr/local/bin/gcovr
-		chmod +x /usr/local/bin/gcovr
-	fi
 fi
 
 # download and install ASIO sdk

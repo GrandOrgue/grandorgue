@@ -7,6 +7,9 @@
 
 #include "GOOrganModel.h"
 
+#include <cassert>
+#include <ranges>
+
 #include <wx/intl.h>
 
 #include "combinations/control/GOGeneralButtonControl.h"
@@ -15,6 +18,8 @@
 #include "control/GOPistonControl.h"
 #include "midi/objects/GOMidiObjectContext.h"
 #include "modification/GOModificationListener.h"
+
+#include "go_clear_in_reverse.h"
 
 #include "GODivisionalCoupler.h"
 #include "GOEnclosure.h"
@@ -51,7 +56,8 @@ GOOrganModel::GOOrganModel(GOConfig &config)
     m_OrganModelModified(false),
     m_FirstManual(0),
     m_ODFManualCount(0),
-    m_ODFRankCount(0) {
+    m_ODFRankCount(0),
+    m_ODFEnclosureCount(0) {
   RegisterCombinationButtonSet(this);
 }
 
@@ -84,9 +90,10 @@ void GOOrganModel::Load(GOConfigReader &cfg) {
     ODFSetting, WX_ORGAN, wxT("NumberOfWindchestGroups"), 1, 999);
 
   m_RootPipeConfigNode.Load(cfg, WX_ORGAN, wxEmptyString);
+  m_WindchestNByPipeConfig.clear();
   m_windchests.resize(0);
   for (unsigned i = 0; i < NumberOfWindchestGroups; i++)
-    m_windchests.push_back(new GOWindchest(*this));
+    AddWindchest(std::make_unique<GOWindchest>(*this));
 
   m_ODFManualCount
     = cfg.ReadInteger(ODFSetting, WX_ORGAN, wxT("NumberOfManuals"), 1, 16) + 1;
@@ -101,18 +108,21 @@ void GOOrganModel::Load(GOConfigReader &cfg) {
   for (unsigned i = m_ODFManualCount, l = i + 4; i < l; i++)
     m_manuals.push_back(new GOManual(*this, i, &MIDI_CONTEXT_MANUALS));
 
-  unsigned NumberOfEnclosures
+  m_ODFEnclosureCount
     = cfg.ReadInteger(ODFSetting, WX_ORGAN, wxT("NumberOfEnclosures"), 0, 999);
 
   m_enclosures.resize(0);
-  for (unsigned i = 0; i < NumberOfEnclosures; i++) {
-    GOEnclosure *pEnclosure = new GOEnclosure(*this);
+  for (unsigned i = 0; i < m_ODFEnclosureCount; i++) {
+    // owned by the unique_ptr until it is pushed: if Load() throws, the
+    // half-loaded enclosure is deleted
+    std::unique_ptr<GOEnclosure> oEnclosure
+      = std::make_unique<GOEnclosure>(*this);
     unsigned num = i + 1;
 
-    pEnclosure->SetContext(&MIDI_CONTEXT_ENCLOSURES);
-    set_name_for_context(pEnclosure, num);
-    pEnclosure->Load(cfg, wxString::Format(wxT("Enclosure%03u"), i + 1));
-    m_enclosures.push_back(pEnclosure);
+    oEnclosure->SetContext(&MIDI_CONTEXT_ENCLOSURES);
+    set_name_for_context(oEnclosure.get(), num);
+    oEnclosure->Load(cfg, wxString::Format(wxT("Enclosure%03u"), i + 1));
+    m_enclosures.push_back(std::move(oEnclosure));
   }
 
   // Switches must be loaded before manuals because manuals reference to
@@ -121,24 +131,25 @@ void GOOrganModel::Load(GOConfigReader &cfg) {
     = cfg.ReadInteger(ODFSetting, WX_ORGAN, wxT("NumberOfSwitches"), 0, 999, 0);
   m_switches.resize(0);
   for (unsigned i = 0; i < NumberOfSwitches; i++) {
-    GOSwitch *pSwitch = new GOSwitch(*this);
+    std::unique_ptr<GOSwitch> oSwitch = std::make_unique<GOSwitch>(*this);
     unsigned num = i + 1;
 
-    set_name_for_context(pSwitch, num);
-    pSwitch->Load(cfg, wxString::Format(wxT("Switch%03d"), num));
-    m_switches.push_back(pSwitch);
+    set_name_for_context(oSwitch.get(), num);
+    oSwitch->Load(cfg, wxString::Format(wxT("Switch%03d"), num));
+    m_switches.push_back(std::move(oSwitch));
   }
 
   unsigned NumberOfTremulants
     = cfg.ReadInteger(ODFSetting, WX_ORGAN, wxT("NumberOfTremulants"), 0, 999);
   for (unsigned i = 0; i < NumberOfTremulants; i++) {
-    GOTremulant *pTremulant = new GOTremulant(*this);
+    std::unique_ptr<GOTremulant> oTremulant
+      = std::make_unique<GOTremulant>(*this);
     unsigned num = i + 1;
 
-    pTremulant->SetContext(&MIDI_CONTEXT_TREMULANTS);
-    set_name_for_context(pTremulant, num);
-    pTremulant->Load(cfg, wxString::Format(wxT("Tremulant%03u"), num), num);
-    m_tremulants.push_back(pTremulant);
+    oTremulant->SetContext(&MIDI_CONTEXT_TREMULANTS);
+    set_name_for_context(oTremulant.get(), num);
+    oTremulant->Load(cfg, wxString::Format(wxT("Tremulant%03u"), num));
+    AddTremulant(std::move(oTremulant));
   }
 
   for (unsigned i = 0; i < NumberOfWindchestGroups; i++)
@@ -148,13 +159,13 @@ void GOOrganModel::Load(GOConfigReader &cfg) {
   m_ODFRankCount = cfg.ReadInteger(
     ODFSetting, WX_ORGAN, wxT("NumberOfRanks"), 0, 999, false);
   for (unsigned i = 0; i < m_ODFRankCount; i++) {
-    GORank *pRank = new GORank(*this);
+    std::unique_ptr<GORank> oRank = std::make_unique<GORank>(*this);
     unsigned num = i + 1;
 
-    pRank->SetContext(&MIDI_CONTEXT_RANKS);
-    set_name_for_context(pRank, num);
-    pRank->Load(cfg, wxString::Format(wxT("Rank%03d"), num), -1);
-    m_ranks.push_back(pRank);
+    oRank->SetContext(&MIDI_CONTEXT_RANKS);
+    set_name_for_context(oRank.get(), num);
+    oRank->Load(cfg, wxString::Format(wxT("Rank%03d"), num), -1);
+    m_ranks.push_back(std::move(oRank));
   }
 
   // Switches must be loaded before manuals because manuals reference to
@@ -221,6 +232,9 @@ void GOOrganModel::Load(GOConfigReader &cfg) {
     m_tremulants[i]->SetElementId(
       GetRecorderElementID(wxString::Format(wxT("T%d"), i)));
 
+  // ResolveReferences is the only reader of the referencing objects during
+  // the loading, so it is enough to freeze only this registry here
+  SetReferencingObjectsFrozen(true);
   for (GOReferencingObject *pObj : GetReferencingObjects())
     pObj->ResolveReferences();
 }
@@ -233,11 +247,12 @@ void GOOrganModel::LoadCmbButtons(GOConfigReader &cfg) {
   m_GeneralTemplate.InitGeneral();
   m_generals.resize(0);
   for (unsigned i = 0; i < NumberOfGenerals; i++) {
-    GOGeneralButtonControl *pGeneral = new GOGeneralButtonControl(*this, false);
+    std::unique_ptr<GOGeneralButtonControl> oGeneral
+      = std::make_unique<GOGeneralButtonControl>(*this, false);
 
-    pGeneral->SetContext(&MIDI_CONTEXT_GENERALS);
-    pGeneral->Load(cfg, wxString::Format(wxT("General%03d"), i + 1));
-    m_generals.push_back(pGeneral);
+    oGeneral->SetContext(&MIDI_CONTEXT_GENERALS);
+    oGeneral->Load(cfg, wxString::Format(wxT("General%03d"), i + 1));
+    m_generals.push_back(std::move(oGeneral));
   }
 
   // Divisionals
@@ -245,17 +260,26 @@ void GOOrganModel::LoadCmbButtons(GOConfigReader &cfg) {
     m_manuals[i]->LoadDivisionals(cfg);
 }
 
+void GOOrganModel::CleanupCmbButtons() {
+  go_clear_in_reverse(m_generals);
+  // the template refers to the controls that are deleted by Cleanup()
+  m_GeneralTemplate.Clear();
+}
+
 void GOOrganModel::Cleanup() {
-  GOEventHandlerList::Cleanup();
-  m_windchests.clear();
-  m_manuals.clear();
-  m_enclosures.clear();
-  m_switches.clear();
-  m_tremulants.clear();
-  m_ranks.clear();
-  m_pistons.clear();
-  m_DivisionalCoupler.clear();
-  m_generals.clear();
+  go_clear_in_reverse(m_DivisionalCoupler);
+  go_clear_in_reverse(m_pistons);
+  go_clear_in_reverse(m_ranks);
+  go_clear_in_reverse(m_tremulants);
+  go_clear_in_reverse(m_switches);
+  go_clear_in_reverse(m_enclosures);
+  go_clear_in_reverse(m_manuals);
+  // The pipe config nodes of the ranks are children of the nodes of the
+  // windchests, but the destructors of the nodes detach each other in any
+  // order
+  go_clear_in_reverse(m_windchests);
+  m_WindchestNByPipeConfig.clear();
+  assert(m_RootPipeConfigNode.GetChildCount() == 0);
 }
 
 void GOOrganModel::SetOrganModelModified(bool modified) {
@@ -275,9 +299,27 @@ void GOOrganModel::UpdateVolume() {
     m_windchests[i]->UpdateVolume();
 }
 
-unsigned GOOrganModel::AddWindchest(GOWindchest *windchest) {
-  m_windchests.push_back(windchest);
-  return m_windchests.size();
+unsigned GOOrganModel::AddWindchest(std::unique_ptr<GOWindchest> &&oWindchest) {
+  GOWindchest *pWindchest = oWindchest.get();
+
+  m_windchests.push_back(std::move(oWindchest));
+
+  const unsigned windchestN = m_windchests.size();
+
+  m_WindchestNByPipeConfig[&pWindchest->GetPipeConfig()] = windchestN;
+  return windchestN;
+}
+
+void GOOrganModel::RemoveWindchest(GOWindchest *pWindchest) {
+  const unsigned nWindchests = m_windchests.size();
+  const bool isLast
+    = nWindchests && m_windchests[nWindchests - 1] == pWindchest;
+
+  assert(isLast);
+  if (isLast) {
+    m_WindchestNByPipeConfig.erase(&pWindchest->GetPipeConfig());
+    m_windchests.pop_back();
+  }
 }
 
 unsigned GOOrganModel::GetManualAndPedalCount() {
@@ -319,9 +361,19 @@ GOEnclosure *GOOrganModel::GetEnclosureElement(unsigned index) {
 
 unsigned GOOrganModel::GetEnclosureCount() { return m_enclosures.size(); }
 
-unsigned GOOrganModel::AddEnclosure(GOEnclosure *enclosure) {
-  m_enclosures.push_back(enclosure);
+unsigned GOOrganModel::AddEnclosure(std::unique_ptr<GOEnclosure> &&oEnclosure) {
+  m_enclosures.push_back(std::move(oEnclosure));
   return m_enclosures.size() - 1;
+}
+
+void GOOrganModel::RemoveEnclosure(GOEnclosure *pEnclosure) {
+  const unsigned nEnclosures = m_enclosures.size();
+  const bool isLast
+    = nEnclosures && m_enclosures[nEnclosures - 1] == pEnclosure;
+
+  assert(isLast);
+  if (isLast)
+    m_enclosures.pop_back();
 }
 
 int GOOrganModel::FindSwitchByName(const wxString &name) const {
@@ -346,9 +398,23 @@ int GOOrganModel::FindTremulantByName(const wxString &name) const {
   return resIndex;
 }
 
-void GOOrganModel::AddRank(GORank *rank) {
-  rank->SetContext(&MIDI_CONTEXT_RANKS);
-  m_ranks.push_back(rank);
+unsigned GOOrganModel::AddTremulant(std::unique_ptr<GOTremulant> &&oTremulant) {
+  m_tremulants.push_back(std::move(oTremulant));
+  return m_tremulants.size() - 1;
+}
+
+void GOOrganModel::AddRank(std::unique_ptr<GORank> &&oRank) {
+  oRank->SetContext(&MIDI_CONTEXT_RANKS);
+  m_ranks.push_back(std::move(oRank));
+}
+
+void GOOrganModel::RemoveRank(GORank *pRank) {
+  const unsigned nRanks = m_ranks.size();
+  const bool isLast = nRanks && m_ranks[nRanks - 1] == pRank;
+
+  assert(isLast);
+  if (isLast)
+    m_ranks.pop_back();
 }
 
 std::set<std::pair<unsigned, unsigned>> GOOrganModel::
@@ -363,11 +429,37 @@ std::set<std::pair<unsigned, unsigned>> GOOrganModel::
         = dynamic_cast<const GOSoundingPipe *>(pRank->GetPipe(pipeI));
 
       if (pPipe)
-        pairs.insert({pPipe->GetWindchestN(), pPipe->GetAudioGroupId()});
+        pairs.insert(
+          {pPipe->GetWindchestN(), pPipe->GetEffectiveAudioGroupId()});
     }
   }
 
   return pairs;
+}
+
+void GOOrganModel::CollectWindchestsForNode(
+  const GOPipeConfigNode &node, std::set<unsigned> &outWindchests) const {
+  const bool isWholeOrgan = &node == &m_RootPipeConfigNode;
+
+  if (isWholeOrgan) {
+    // selecting the organ root itself reassigns every windchest at once
+    const auto allWindchestNs
+      = std::views::iota(1u, static_cast<unsigned>(m_windchests.size()) + 1);
+
+    outWindchests.insert(allWindchestNs.begin(), allWindchestNs.end());
+  } else {
+    unsigned windchestN = 0;
+
+    for (const GOPipeConfigNode *p = &node; p && !windchestN;
+         p = p->GetParent()) {
+      const auto it = m_WindchestNByPipeConfig.find(p);
+
+      if (it != m_WindchestNByPipeConfig.end())
+        windchestN = it->second;
+    }
+    assert(windchestN); // a valid non-root node always has a windchest ancestor
+    outWindchests.insert(windchestN);
+  }
 }
 
 unsigned GOOrganModel::GetNumberOfReversiblePistons() {

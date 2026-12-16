@@ -3863,6 +3863,12 @@ With this option checked an alternate algorithm will be used for Bas/Mel coupler
           <para>This dropdown controls the method used to interpolate the waveform when resampling the samples.</para>
           <variablelist>
             <varlistentry>
+              <term>High-quality sinc</term>
+              <listitem>
+                <simpara>Reduces artifacts when retuning pipes or converting sample rates. It uses more CPU and can reduce available polyphony.</simpara>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
               <term>Polyphase</term>
               <listitem>
                 <simpara>This method gives better audio results at the expense of higher CPU load.</simpara>
@@ -5927,6 +5933,43 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	<para>
 	  0 means complete silence. 100 means the enclosure does not affect the
 	  windchest volume at all.
+	</para>
+      </sect2>
+      <sect2>
+	<title>Low/high shelf frequency and attenuation</title>
+	<para>
+	  In addition to the overall volume reduction controlled by
+	  <emphasis>Minimum amplitude level</emphasis>, an enclosure can apply a
+	  two-band shelf equalizer that cuts low or high frequencies more as it
+	  closes, mimicking how a real swell box attenuates treble more than
+	  bass. The equalizer is defined by two independent bands, each with its
+	  own corner frequency and attenuation:
+	</para>
+	<simpara>
+	  <emphasis role="bold">Low shelf frequency (Hz)</emphasis> and
+	  <emphasis role="bold">Low shelf attenuation (dB)</emphasis> control the
+	  cut applied to frequencies below the given corner frequency.
+	</simpara>
+	<simpara>
+	  <emphasis role="bold">High shelf frequency (Hz)</emphasis> and
+	  <emphasis role="bold">High shelf attenuation (dB)</emphasis> control
+	  the cut applied to frequencies above the given corner frequency.
+	</simpara>
+	<para>
+	  Each attenuation value is entered as a non-negative number of
+	  decibels (allowed range 0&#160;-&#160;121) and represents the cut
+	  applied when the enclosure is fully closed. As the enclosure opens,
+	  the attenuation fades linearly to 0&#160;dB, so the filter has no
+	  effect at all when the enclosure is fully open. Setting an
+	  attenuation to 0 disables that band's filter entirely; the
+	  corresponding frequency field is only meaningful, and only needs to
+	  be set, when its attenuation is non-zero.
+	</para>
+	<para>
+	  For enclosures found in the organ definition file, these values are
+	  read-only here and can only be changed by editing the definition
+	  file. For enclosures added internally by GrandOrgue, they can be
+	  edited directly and are saved with the current preset.
 	</para>
       </sect2>
     </sect1>
@@ -8416,6 +8459,51 @@ of MIDIInputNumber to make initial configurations easy for the user.
           </listitem>
         </varlistentry>
         <varlistentry>
+          <term>LowShelfAttenuationDb</term>
+          <listitem>
+            <para>
+(float 0 - 121, default: 0) Attenuation, in decibels, applied to
+frequencies below <emphasis>LowShelfFrequency</emphasis> when the enclosure
+is fully closed. The attenuation fades linearly to 0&#160;dB as the
+enclosure opens, reaching no attenuation at all when fully open. A value of
+0 (the default) disables the low-shelf filter entirely. Together with
+<emphasis>HighShelfAttenuationDb</emphasis>, this lets a closing swell box
+cut treble more than bass, in addition to the overall volume reduction
+controlled by <emphasis>AmpMinimumLevel</emphasis>.
+     </para>
+          </listitem>
+        </varlistentry>
+        <varlistentry>
+          <term>LowShelfFrequency</term>
+          <listitem>
+            <para>
+(float &gt; 0, required if <emphasis>LowShelfAttenuationDb</emphasis> is
+greater than 0) The corner frequency, in Hz, of the low-shelf filter.
+     </para>
+          </listitem>
+        </varlistentry>
+        <varlistentry>
+          <term>HighShelfAttenuationDb</term>
+          <listitem>
+            <para>
+(float 0 - 121, default: 0) Attenuation, in decibels, applied to
+frequencies above <emphasis>HighShelfFrequency</emphasis> when the
+enclosure is fully closed. The attenuation fades linearly to 0&#160;dB as
+the enclosure opens, reaching no attenuation at all when fully open. A
+value of 0 (the default) disables the high-shelf filter entirely.
+     </para>
+          </listitem>
+        </varlistentry>
+        <varlistentry>
+          <term>HighShelfFrequency</term>
+          <listitem>
+            <para>
+(float &gt; 0, required if <emphasis>HighShelfAttenuationDb</emphasis> is
+greater than 0) The corner frequency, in Hz, of the high-shelf filter.
+     </para>
+          </listitem>
+        </varlistentry>
+        <varlistentry>
           <term>MIDIInputNumber</term>
           <listitem>
             <para>
@@ -10280,7 +10368,7 @@ user in lists too, therefore it should be descriptive.
           <term>FirstMidiNoteNumber</term>
           <listitem>
             <para>
-(integer 0 - 256, if the rank is part of a stop section, the default
+(integer 0 - 255, if the rank is part of a stop section, the default
 value is derived from the associated manuals. Otherwise required) MIDI note
 number of the first pipe
      </para>
@@ -10290,7 +10378,8 @@ number of the first pipe
           <term>NumberOfLogicalPipes</term>
           <listitem>
             <para>
-(integer 1 - 192, required) Number of pipes in this rank
+(integer 1 - 192, required) Number of pipes in this rank.
+FirstMidiNoteNumber + NumberOfLogicalPipes - 1 must not exceed 255
      </para>
           </listitem>
         </varlistentry>

@@ -75,6 +75,20 @@ private:
    * round without leaking state from the previous one. */
   void TestCooperativeNewRoundAllowsFreshRound();
 
+  /** Reproduces the GOSoundGroupTask::EnsureBufferReady() TOCTOU deadlock: a
+   * NewRound() landing between EnsureBufferReady()'s own Run() call and its
+   * separate m_RunState re-check leaves it waiting forever on a round
+   * nobody will ever finish. */
+  void TestEnsureBufferReadyDoesNotHangOnRaceWithNewRound();
+
+  /**
+   * CompleteRound() must not return while a thread is still inside its share
+   * of the round. That is the invariant NewRound() depends on and cannot
+   * enforce itself: the share runs outside m_mutex, so the mutex NewRound()
+   * takes would not keep such a thread out of a round being reset.
+   */
+  void TestCooperativeCompleteRoundWaitsForInFlightWork();
+
 public:
   std::string GetName() override { return TEST_NAME; }
   void run() override;

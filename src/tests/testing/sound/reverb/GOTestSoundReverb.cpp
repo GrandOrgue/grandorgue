@@ -9,7 +9,10 @@
 
 #include <cmath>
 
+#include "sound/buffer/GOSoundBufferPlanarMutable.h"
 #include "sound/reverb/GOSoundReverb.h"
+
+#include "GOTestScope.h"
 
 const std::string GOTestSoundReverb::TEST_NAME = "GOTestSoundReverb";
 
@@ -102,10 +105,40 @@ void GOTestSoundReverb::TestLoadIRDataThrowsOnMissingFile() {
     "expects to catch");
 }
 
+void GOTestSoundReverb::TestHasContentTracksProcessAndReset() {
+  static constexpr unsigned N_FRAMES = 64;
+
+  GOSoundReverb reverb(1);
+
+  reverb.Setup(make_config(), N_FRAMES, TEST_IR_SAMPLE_RATE);
+
+  GOAssert(
+    !reverb.HasContent(),
+    "a freshly set-up reverb must not report content before Process() runs");
+
+  GO_DECLARE_LOCAL_SOUND_BUFFER_PLANAR(buffer, 1, N_FRAMES);
+
+  buffer.FillWithSilence();
+  reverb.Process(buffer);
+
+  GOAssert(
+    reverb.HasContent(),
+    "HasContent() must become true once Process() has run the convolution "
+    "engine");
+
+  reverb.Reset();
+
+  GOAssert(
+    !reverb.HasContent(),
+    "Reset() must clear HasContent() so a caller can tell the engine holds "
+    "no tail anymore");
+}
+
 void GOTestSoundReverb::run() {
-  TestLoadIRDataAppliesGain();
-  TestLoadIRDataTrimsOffsetAndLen();
-  TestLoadIRDataComputesDelayFromMs();
-  TestLoadIRDataPassesThroughIsDirect();
-  TestLoadIRDataThrowsOnMissingFile();
+  GO_RUN_TEST(TestLoadIRDataAppliesGain())
+  GO_RUN_TEST(TestLoadIRDataTrimsOffsetAndLen())
+  GO_RUN_TEST(TestLoadIRDataComputesDelayFromMs())
+  GO_RUN_TEST(TestLoadIRDataPassesThroughIsDirect())
+  GO_RUN_TEST(TestLoadIRDataThrowsOnMissingFile())
+  GO_RUN_TEST(TestHasContentTracksProcessAndReset())
 }

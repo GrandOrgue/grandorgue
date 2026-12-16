@@ -11,6 +11,7 @@
 
 #include "loader/cache/GOCache.h"
 #include "loader/cache/GOCacheWriter.h"
+#include "sound/dsp-kernels/GOSoundConversions.h"
 #include "sound/playing/GOSoundAudioSection.h"
 #include "sound/playing/GOSoundReleaseAlignTable.h"
 
@@ -35,7 +36,6 @@ GOSoundProvider::GOSoundProvider()
   : m_MidiKeyNumber(0),
     m_MidiPitchFract(0),
     m_Tuning(1),
-    m_ToneBalanceValue(0),
     m_IsWaveTremulantActive(BOOL3_FALSE),
     m_ReleaseTail(0),
     m_Attack(),
@@ -169,17 +169,15 @@ int GOSoundProvider::IsOneshot() const {
 }
 
 void GOSoundProvider::SetTuning(float cent) {
-  m_Tuning = pow(pow(2, 1.0 / 1200.0), cent);
+  m_Tuning = GOSoundConversions::centsToRatio(cent);
 }
 
 void GOSoundProvider::SetToneBalanceValue(int8_t value) {
-  m_ToneBalanceValue = value;
-  m_ToneBalance.Init(m_ToneBalanceValue);
+  m_ToneBalance.Init(value);
 }
 
 void GOSoundProvider::SetToneBalanceFilterSamplerate(unsigned samplerate) {
-  m_ToneBalance.SetFilterSamplerate(samplerate);
-  m_ToneBalance.Init(m_ToneBalanceValue);
+  m_ToneBalance.SetSamplerate(samplerate);
 }
 
 unsigned GOSoundProvider::GetMidiKeyNumber() const { return m_MidiKeyNumber; }

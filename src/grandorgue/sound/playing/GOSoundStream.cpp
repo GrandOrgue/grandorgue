@@ -7,27 +7,29 @@
 
 #include "GOSoundStream.h"
 
+#include <algorithm>
+#include <type_traits>
+
 #include <wx/log.h>
 
 #include "sound/buffer/GOSoundBufferMutable.h"
 
 #include "GOSoundAudioSection.h"
-#include "GOSoundReleaseAlignTable.h"
 
 /* Block reading functions */
 
-template <class SampleT, uint8_t nChannels>
+template <class SampleT, class ResItemT, uint8_t nChannels>
 class GOSoundStream::StreamPtrWindow
-  : public GOSoundResample::PtrSampleVector<SampleT, int, nChannels> {
+  : public GOSoundResample::PtrFrameVector<SampleT, ResItemT, nChannels> {
 public:
   inline StreamPtrWindow(GOSoundStream &stream)
-    : GOSoundResample::PtrSampleVector<SampleT, int, nChannels>(
+    : GOSoundResample::PtrFrameVector<SampleT, ResItemT, nChannels>(
       (SampleT *)stream.ptr) {}
 };
 
 template <bool format16, uint8_t nChannels>
 class GOSoundStream::StreamCacheWindow
-  : public GOSoundResample::FloatingSampleVector<nChannels> {
+  : public GOSoundResample::FloatingFrameVector<nChannels> {
 private:
   GOSoundCompressionCache &r_cache;
   uint8_t m_ChannelN;
@@ -44,7 +46,7 @@ public:
     m_curr = PREV;
   }
 
-  inline int NextSample() {
+  inline int NextItem() {
     int res;
 
     if (m_curr == PREV) {
@@ -57,11 +59,13 @@ public:
       res = 0;
     return res;
   }
+
+  inline void NormalizePosition(GOSoundResample::ResamplingPosition &) const {}
 };
 
 template <bool format16, unsigned windowLen, uint8_t nChannels>
 class GOSoundStream::StreamCacheReadAheadWindow
-  : public GOSoundResample::PtrSampleVector<int, int, nChannels> {
+  : public GOSoundResample::PtrFrameVector<int, int, nChannels> {
 private:
   static constexpr unsigned WINDOW_SAMPLES = nChannels * windowLen;
   static constexpr unsigned BUFFER_SAMPLES = WINDOW_SAMPLES * 2;
@@ -72,7 +76,7 @@ private:
 
 public:
   inline StreamCacheReadAheadWindow(GOSoundStream &stream)
-    : GOSoundResample::PtrSampleVector<int, int, nChannels>(
+    : GOSoundResample::PtrFrameVector<int, int, nChannels>(
       stream.m_ReadAheadBuffer),
       r_cache(stream.cache),
       p_begin(stream.m_ReadAheadBuffer),
@@ -114,7 +118,7 @@ public:
     /* Now the ring buffer contains windowLen continous samples in the positions
      * from index % windowLen to index % windowLen + windowLen. So use Seek of
      * the parent class */
-    GOSoundResample::PtrSampleVector<int, int, nChannels>::Seek(
+    GOSoundResample::PtrFrameVector<int, int, nChannels>::Seek(
       index % windowLen, channelN);
   }
 };
@@ -124,154 +128,140 @@ public:
  * into the correct range. */
 
 template <class ResamplerT, class WindowT>
-void GOSoundStream::DecodeBlock(float *pOut, unsigned nOutSamples) {
-  ResamplerT resampler(*resample);
+void GOSoundStream::DecodeBlock(
+  unsigned resamplerPosIncrement, float *pOut, unsigned nOutSamples) {
+  ResamplerT resampler(*resample, resamplerPosIncrement);
   WindowT w(*this);
 
   resampler.template ResampleBlock<WindowT, 2>(
-    m_ResamplingPos, w, pOut, nOutSamples);
+    resamplerPosIncrement, m_ResamplingPos, w, pOut, nOutSamples);
 }
 
-GOSoundStream::DecodeBlockFunction GOSoundStream::getDecodeBlockFunction(
+template <class WindowT>
+std::array<int, MAX_OUTPUT_CHANNELS> GOSoundStream::ReadFrame(
+  unsigned frameIndex) {
+  static_assert(WindowT::m_NChannels <= MAX_OUTPUT_CHANNELS);
+
+  WindowT w(*this);
+  std::array<int, MAX_OUTPUT_CHANNELS> items{};
+  int *pItem = items.data();
+
+  for (uint8_t channelI = 0; channelI < WindowT::m_NChannels; ++channelI) {
+    w.Seek(frameIndex, channelI);
+
+    const auto item = w.NextItem();
+
+    // The items of a float window are brought to the raw units of the section
+    if constexpr (std::is_floating_point_v<decltype(item)>)
+      *(pItem++) = GOWave::floatToIntQ23(item);
+    else
+      *(pItem++) = item;
+  }
+  return items;
+}
+
+template <class WindowT, class ResamplerT>
+GOSoundStream::Decoder GOSoundStream::makeDecoder() {
+  return {
+    &GOSoundStream::DecodeBlock<ResamplerT, WindowT>,
+    &GOSoundStream::ReadFrame<WindowT>};
+}
+
+template <class ResamplerT, uint8_t nChannels>
+GOSoundStream::Decoder GOSoundStream::getDecoder(
+  uint8_t nBitsPerSoundItem, bool isFloat, bool isCompressed) {
+  // A compressed section stores int32, so it needs no float decoder
+  assert(!isCompressed || !isFloat);
+
+  Decoder decoder{};
+
+  if (isCompressed) {
+    constexpr bool IS_LINEAR
+      = std::is_same_v<ResamplerT, GOSoundResample::LinearResampler>;
+    using Cache16 = std::conditional_t<
+      IS_LINEAR,
+      StreamCacheWindow<true, nChannels>,
+      StreamCacheReadAheadWindow<true, ResamplerT::VECTOR_LENGTH, nChannels>>;
+    using Cache8 = std::conditional_t<
+      IS_LINEAR,
+      StreamCacheWindow<false, nChannels>,
+      StreamCacheReadAheadWindow<false, ResamplerT::VECTOR_LENGTH, nChannels>>;
+
+    assert(nBitsPerSoundItem >= 12);
+    decoder = nBitsPerSoundItem >= 20 ? makeDecoder<Cache16, ResamplerT>()
+                                      : makeDecoder<Cache8, ResamplerT>();
+  } else if (nBitsPerSoundItem <= 8)
+    decoder
+      = makeDecoder<StreamPtrWindow<GOInt8, int, nChannels>, ResamplerT>();
+  else if (nBitsPerSoundItem <= 16)
+    decoder
+      = makeDecoder<StreamPtrWindow<GOInt16, int, nChannels>, ResamplerT>();
+  else if (nBitsPerSoundItem <= 24)
+    decoder
+      = makeDecoder<StreamPtrWindow<GOInt24, int, nChannels>, ResamplerT>();
+  else if (isFloat)
+    decoder
+      = makeDecoder<StreamPtrWindow<GOFloat32, float, nChannels>, ResamplerT>();
+  else
+    // int32 raw units of the end segments of a compressed float section
+    decoder
+      = makeDecoder<StreamPtrWindow<GOInt32, int, nChannels>, ResamplerT>();
+  return decoder;
+}
+
+template <class ResamplerT>
+GOSoundStream::Decoder GOSoundStream::getDecoder(
   uint8_t nChannels,
   uint8_t nBitsPerSoundItem,
-  bool isCompressed,
-  GOSoundResample::InterpolationType interpolationType) {
+  bool isFloat,
+  bool isCompressed) {
+  Decoder decoder{};
 
-  if (interpolationType == GOSoundResample::GO_POLYPHASE_INTERPOLATION) {
-    if (isCompressed) {
-      // Polyphase interpolation + compressed audio
-      if (nChannels == 1) {
-        if (nBitsPerSoundItem >= 20)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::PolyphaseResampler,
-            StreamCacheReadAheadWindow<
-              true,
-              GOSoundResample::PolyphaseResampler::VECTOR_LENGTH,
-              1>>;
-
-        assert(nBitsPerSoundItem >= 12);
-        return &GOSoundStream::DecodeBlock<
-          GOSoundResample::PolyphaseResampler,
-          StreamCacheReadAheadWindow<
-            false,
-            GOSoundResample::PolyphaseResampler::VECTOR_LENGTH,
-            1>>;
-      } else if (nChannels == 2) {
-        if (nBitsPerSoundItem >= 20)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::PolyphaseResampler,
-            StreamCacheReadAheadWindow<
-              true,
-              GOSoundResample::PolyphaseResampler::VECTOR_LENGTH,
-              2>>;
-
-        assert(nBitsPerSoundItem >= 12);
-        return &GOSoundStream::DecodeBlock<
-          GOSoundResample::PolyphaseResampler,
-          StreamCacheReadAheadWindow<
-            false,
-            GOSoundResample::PolyphaseResampler::VECTOR_LENGTH,
-            2>>;
-      }
-    } else {
-      // Polyphase interpolation + uncompressed audio
-      if (nChannels == 1) {
-        if (nBitsPerSoundItem <= 8)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::PolyphaseResampler,
-            StreamPtrWindow<GOInt8, 1>>;
-        if (nBitsPerSoundItem <= 16)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::PolyphaseResampler,
-            StreamPtrWindow<GOInt16, 1>>;
-        if (nBitsPerSoundItem <= 24)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::PolyphaseResampler,
-            StreamPtrWindow<GOInt24, 1>>;
-      } else if (nChannels == 2) {
-        if (nBitsPerSoundItem <= 8)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::PolyphaseResampler,
-            StreamPtrWindow<GOInt8, 2>>;
-        if (nBitsPerSoundItem <= 16)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::PolyphaseResampler,
-            StreamPtrWindow<GOInt16, 2>>;
-        if (nBitsPerSoundItem <= 24)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::PolyphaseResampler,
-            StreamPtrWindow<GOInt24, 2>>;
-      }
-    }
-  } else {
-    // Linear interpolation
-    if (isCompressed) {
-      // Linear interpolation + compressed audio
-      if (nChannels == 1) {
-        if (nBitsPerSoundItem >= 20)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::LinearResampler,
-            StreamCacheWindow<true, 1>>;
-
-        assert(nBitsPerSoundItem >= 12);
-        return &GOSoundStream::DecodeBlock<
-          GOSoundResample::LinearResampler,
-          StreamCacheWindow<false, 1>>;
-      } else if (nChannels == 2) {
-        if (nBitsPerSoundItem >= 20)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::LinearResampler,
-            StreamCacheWindow<true, 2>>;
-
-        assert(nBitsPerSoundItem >= 12);
-        return &GOSoundStream::DecodeBlock<
-          GOSoundResample::LinearResampler,
-          StreamCacheWindow<false, 2>>;
-      }
-    } else {
-      // Linear interpolation + uncompressed audio
-      if (nChannels == 1) {
-        if (nBitsPerSoundItem <= 8)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::LinearResampler,
-            StreamPtrWindow<GOInt8, 1>>;
-        if (nBitsPerSoundItem <= 16)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::LinearResampler,
-            StreamPtrWindow<GOInt16, 1>>;
-        if (nBitsPerSoundItem <= 24)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::LinearResampler,
-            StreamPtrWindow<GOInt24, 1>>;
-      } else if (nChannels == 2) {
-        if (nBitsPerSoundItem <= 8)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::LinearResampler,
-            StreamPtrWindow<GOInt8, 2>>;
-        if (nBitsPerSoundItem <= 16)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::LinearResampler,
-            StreamPtrWindow<GOInt16, 2>>;
-        if (nBitsPerSoundItem <= 24)
-          return &GOSoundStream::DecodeBlock<
-            GOSoundResample::LinearResampler,
-            StreamPtrWindow<GOInt24, 2>>;
-      }
-    }
-  }
-
-  assert(0 && "unsupported decoder configuration");
-  return NULL;
+  if (nChannels == 1)
+    decoder
+      = getDecoder<ResamplerT, 1>(nBitsPerSoundItem, isFloat, isCompressed);
+  else if (nChannels == 2)
+    decoder
+      = getDecoder<ResamplerT, 2>(nBitsPerSoundItem, isFloat, isCompressed);
+  return decoder;
 }
 
-GOSoundStream::DecodeBlockFunction GOSoundStream::getDecodeBlockFunctionFor(
-  const GOSoundAudioSection *pSection,
+GOSoundStream::Decoder GOSoundStream::getDecoder(
+  uint8_t nChannels,
+  uint8_t nBitsPerSoundItem,
+  bool isFloat,
   bool isCompressed,
   GOSoundResample::InterpolationType interpolationType) {
-  return getDecodeBlockFunction(
+  using Resample = GOSoundResample;
+  Decoder decoder{};
+
+  switch (interpolationType) {
+  case Resample::GO_LINEAR_INTERPOLATION:
+    decoder = getDecoder<Resample::LinearResampler>(
+      nChannels, nBitsPerSoundItem, isFloat, isCompressed);
+    break;
+  case Resample::GO_POLYPHASE_INTERPOLATION:
+    decoder = getDecoder<Resample::PolyphaseResampler>(
+      nChannels, nBitsPerSoundItem, isFloat, isCompressed);
+    break;
+  case Resample::GO_BANDLIMITED_INTERPOLATION:
+    decoder = getDecoder<Resample::BandlimitedResampler>(
+      nChannels, nBitsPerSoundItem, isFloat, isCompressed);
+    break;
+  }
+  assert(decoder.fmDecodeBlock && "unsupported decoder configuration");
+  return decoder;
+}
+
+GOSoundStream::Decoder GOSoundStream::getDecoderFor(
+  const GOSoundAudioSection *pSection,
+  bool isFloat,
+  bool isCompressed,
+  GOSoundResample::InterpolationType interpolationType) {
+  return getDecoder(
     pSection->GetChannels(),
     pSection->GetBitsPerSample(),
+    isFloat,
     isCompressed,
     interpolationType);
 }
@@ -286,8 +276,10 @@ unsigned GOSoundStream::GoToStartSegment(unsigned startSegmentIndex) {
 
   // start segment
   ptr = pData;
-  cache = startSegment.cache;
-  cache.m_ptr = pData + (intptr_t)cache.m_ptr;
+  if (audio_section->IsCompressed()) {
+    cache = startSegment.cache;
+    cache.m_ptr = pData + (intptr_t)cache.m_ptr;
+  }
 
   // end segment
   transition_position = endSegment.transition_offset;
@@ -306,28 +298,36 @@ unsigned GOSoundStream::InitFromSection(
   const GOSoundAudioSection *pSection,
   unsigned startSegmentIndex,
   GOSoundResample::InterpolationType interpolationType) {
+  const bool isFloatData = pSection->IsFloatData();
+
   audio_section = pSection;
+  m_decoder = getDecoderFor(
+    pSection, isFloatData, pSection->IsCompressed(), interpolationType);
+  // End segments are never compressed: they are float exactly when the
+  // section is not compressed
+  m_EndDecoder = getDecoderFor(pSection, isFloatData, false, interpolationType);
 
-  decode_call = getDecodeBlockFunctionFor(
-    pSection, pSection->IsCompressed(), interpolationType);
-  // End segments are never compressed
-  end_decode_call
-    = getDecodeBlockFunctionFor(pSection, false, interpolationType);
+  const unsigned startOffset = GoToStartSegment(startSegmentIndex);
+  const unsigned centrePoint
+    = GOSoundResample::getCentrePoint(interpolationType);
 
-  return GoToStartSegment(startSegmentIndex);
+  assert(centrePoint <= GOSoundAudioSection::PROLOGUE_LENGTH);
+  return startSegmentIndex
+    ? startOffset
+    : startOffset + GOSoundAudioSection::PROLOGUE_LENGTH - centrePoint;
 }
 
 void GOSoundStream::InitStream(
   const GOSoundResample *pResample,
   const GOSoundAudioSection *pSection,
   GOSoundResample::InterpolationType interpolationType,
-  float sampleRateAdjustment) {
+  unsigned startSegmentIndex) {
   resample = pResample;
 
-  const unsigned startOffset = InitFromSection(pSection, 0, interpolationType);
+  const unsigned startOffset
+    = InitFromSection(pSection, startSegmentIndex, interpolationType);
 
-  m_ResamplingPos.Init(
-    sampleRateAdjustment * pSection->GetSampleRate(), startOffset);
+  m_ResamplingPos.Init(startOffset);
 }
 
 void GOSoundStream::InitAlignedStream(
@@ -342,21 +342,32 @@ void GOSoundStream::InitAlignedStream(
   unsigned startOffset = InitFromSection(
     pSection, pSection->GetReleaseStartSegment(), interpolationType);
 
-  if (releaseAligner) {
-    int history[BLOCK_HISTORY][MAX_OUTPUT_CHANNELS];
+  // Alignment matches PCM at the window start. Use the natural start while
+  // the attack's matching frames would include the zero prologue.
+  if (
+    releaseAligner
+    && pExistingStream->m_ResamplingPos.GetIndex()
+      >= GOSoundAudioSection::PROLOGUE_LENGTH) {
+    GOSoundReleaseAlignTable::History history;
 
     pExistingStream->GetHistory(history);
-    startOffset
+    const unsigned alignedOffset
       = releaseAligner->GetPositionFor(history, pSection->GetChannels());
+
+    // A short section can have an empty alignment table.
+    if (alignedOffset)
+      startOffset = alignedOffset;
   }
   m_ResamplingPos.Init(
-    (float)pSection->GetSampleRate()
-      / pExistingStream->audio_section->GetSampleRate(),
-    startOffset,
-    &pExistingStream->m_ResamplingPos);
+    startOffset, pExistingStream->m_ResamplingPos.GetFraction());
 }
 
-bool GOSoundStream::ReadBlock(GOSoundBufferMutable &outBuffer) {
+unsigned GOSoundStream::GetSampleRate() const {
+  return audio_section->GetSampleRate();
+}
+
+bool GOSoundStream::ReadBlock(
+  unsigned resamplerPosIncrement, GOSoundBufferMutable &outBuffer) {
   float *pData = outBuffer.GetData();
   unsigned nFrames = outBuffer.GetNFrames();
   bool res = true;
@@ -368,21 +379,25 @@ bool GOSoundStream::ReadBlock(GOSoundBufferMutable &outBuffer) {
       // whether we are playing the start or the end segment
       bool isToPlayMain = currSrcOffset < transition_position;
       unsigned finishPos = isToPlayMain ? transition_position : end_pos;
-      unsigned targetSamples
-        = std::min(m_ResamplingPos.AvailableTargetSamples(finishPos), nFrames);
+      unsigned targetSamples = std::min(
+        m_ResamplingPos.AvailableTargetSamples(
+          finishPos, resamplerPosIncrement),
+        nFrames);
 
       assert(targetSamples > 0);
       if (isToPlayMain) {
-        assert(decode_call);
-        (this->*decode_call)(pData, targetSamples);
+        assert(m_decoder.fmDecodeBlock);
+        (this->*m_decoder.fmDecodeBlock)(
+          resamplerPosIncrement, pData, targetSamples);
       } else {
-        assert(end_decode_call);
+        assert(m_EndDecoder.fmDecodeBlock);
 
         // Setup ptr and position required by the end-block
         GoToEndSegment();
         // we continue to use the same position as before because end_ptr is a
         // "virtual" pointer: end_data - transition_offset
-        (this->*end_decode_call)(pData, targetSamples);
+        (this->*m_EndDecoder.fmDecodeBlock)(
+          resamplerPosIncrement, pData, targetSamples);
       }
       pData += 2 * targetSamples;
       nFrames -= targetSamples;
@@ -418,29 +433,20 @@ bool GOSoundStream::ReadBlock(GOSoundBufferMutable &outBuffer) {
 }
 
 void GOSoundStream::GetHistory(
-  int history[BLOCK_HISTORY][MAX_OUTPUT_CHANNELS]) const {
-  uint8_t nChannels = audio_section->GetChannels();
-  unsigned pos = m_ResamplingPos.GetIndex();
+  GOSoundReleaseAlignTable::History &outHistory) const {
+  // The window may decode ahead. Keep the playing stream's state intact.
+  GOSoundStream stream = *this;
+  unsigned frameIndex = std::min(m_ResamplingPos.GetIndex(), end_pos);
 
-  memset(
-    history, 0, sizeof(history[0][0]) * BLOCK_HISTORY * MAX_OUTPUT_CHANNELS);
-  if (pos >= transition_position)
-    for (unsigned i = 0; i < BLOCK_HISTORY; i++)
-      for (uint8_t j = 0; j < nChannels; j++)
-        history[i][j] = audio_section->GetSampleData(
-          end_ptr, pos - transition_position + i, j);
-  else if (!audio_section->IsCompressed())
-    for (unsigned i = 0; i < BLOCK_HISTORY; i++)
-      for (uint8_t j = 0; j < nChannels; j++)
-        history[i][j] = audio_section->GetSampleData(ptr, pos + i, j);
-  else {
-    GOSoundCompressionCache tmpCache = cache;
+  static_assert(BLOCK_HISTORY <= GOSoundAudioSection::MAX_READAHEAD);
+  for (auto &frame : outHistory) {
+    const bool isInEndSegment = frameIndex >= transition_position;
+    const ReadFrameFunction fmReadFrame
+      = (isInEndSegment ? m_EndDecoder : m_decoder).fmReadFrame;
 
-    for (unsigned i = 0; i < BLOCK_HISTORY; i++) {
-      for (uint8_t j = 0; j < nChannels; j++)
-        history[i][j] = tmpCache.m_value[j];
-      tmpCache.DecompressionStep(
-        nChannels, audio_section->GetBitsPerSample() >= 20);
-    }
+    if (isInEndSegment)
+      stream.GoToEndSegment();
+    assert(fmReadFrame);
+    frame = (stream.*fmReadFrame)(frameIndex++);
   }
 }

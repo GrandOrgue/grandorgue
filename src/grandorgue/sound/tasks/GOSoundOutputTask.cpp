@@ -8,6 +8,7 @@
 #include "GOSoundOutputTask.h"
 
 #include <algorithm>
+#include <cassert>
 
 #include "scheduler/GOSchedulerThread.h"
 #include "sound/reverb/GOSoundReverb.h"
@@ -25,8 +26,7 @@ GOSoundOutputTask::GOSoundOutputTask(
     m_Outputs(),
     m_OutputCount(0),
     m_MeterInfo(channels),
-    m_Reverb(0),
-    m_HasContent(false) {
+    m_Reverb(0) {
   m_Reverb = new GOSoundReverb(channels);
 }
 
@@ -39,6 +39,7 @@ void GOSoundOutputTask::SetOutputs(
   std::vector<GOSoundBufferTaskBase *> outputs) {
   m_Outputs = outputs;
   m_OutputCount = m_Outputs.size() * 2;
+  assert(m_ScaleFactors.size() == GetNChannels() * m_OutputCount);
 }
 
 bool GOSoundOutputTask::DoRun(GOSchedulerThread *pThread) {
@@ -56,6 +57,14 @@ bool GOSoundOutputTask::DoRun(GOSchedulerThread *pThread) {
       if (factor != 0) {
         GOSoundBufferTaskBase *output = m_Outputs[j / 2];
 
+        // EnsureBufferReady() may return early, on a superseded round, with
+        // the previous round's buffer content instead of the current one -
+        // see GOSoundGroupTask::EnsureBufferReady(). That cannot happen here:
+        // this whole DoRun() runs under m_mutex (GOSoundTaskBase::Run() holds
+        // the locker across it), and GOSoundOrganEngine::NextPeriod() always
+        // completes the round for every output task (CompleteRound(), a
+        // blocking acquisition of that same mutex) before it calls
+        // NewRound() - so no DoRun() call can straddle the reset.
         output->EnsureBufferReady(m_IsToComplete.load(), pThread);
         if (pThread && pThread->ShouldStop())
           isStopped = true;
@@ -65,29 +74,25 @@ bool GOSoundOutputTask::DoRun(GOSchedulerThread *pThread) {
     }
 
   if (!isStopped) {
-    m_HasContent.store(true);
-    m_Reverb->Process(GetData(), GetNFrames());
+    m_Reverb->Process(*this);
 
-    /* Clamp the output and put the maximum amplitude to m_MeterInfo */
-    float *pData = GetData();
-    unsigned nChannelsRest = nChannels;
-    float *pMeterInfo = m_MeterInfo.data();
+    /* Clamp the output and put the maximum amplitude to m_MeterInfo, one
+     * contiguous channel at a time */
+    for (unsigned channelI = 0; channelI < nChannels; channelI++) {
+      float *pData = GetChannelBuffer(channelI).GetData();
+      float meter = m_MeterInfo[channelI];
 
-    for (unsigned nItemsRest = GetNItems(); nItemsRest; nItemsRest--, pData++) {
-      float f = std::clamp(*pData, CLAMP_MIN, CLAMP_MAX);
-      float absF = std::abs(f);
+      for (unsigned nFramesRest = GetNFrames(); nFramesRest;
+           nFramesRest--, pData++) {
+        float f = std::clamp(*pData, CLAMP_MIN, CLAMP_MAX);
+        float absF = std::abs(f);
 
-      if (f != *pData)
-        *pData = f;
-      if (absF > *pMeterInfo)
-        *pMeterInfo = absF;
-
-      // Move to next channel (circular: after last channel, wrap to first)
-      pMeterInfo++;
-      if (!--nChannelsRest) {
-        nChannelsRest = nChannels;
-        pMeterInfo = m_MeterInfo.data();
+        if (f != *pData)
+          *pData = f;
+        if (absF > meter)
+          meter = absF;
       }
+      m_MeterInfo[channelI] = meter;
     }
   }
 
@@ -102,10 +107,21 @@ void GOSoundOutputTask::EnsureBufferReady(
     Run(pThread);
 }
 
+// Read without m_mutex, like every other IsEmpty(): called only while the
+// task is quiescent (deregistered from the scheduler), never concurrently
+// with DoRun()
+bool GOSoundOutputTask::IsEmpty() const {
+  bool isEmpty = GOSoundTaskBase::IsEmpty() && !m_Reverb->HasContent();
+
+  for (unsigned i = 0; i < m_MeterInfo.size() && isEmpty; i++)
+    isEmpty = m_MeterInfo[i] == 0;
+  return isEmpty;
+}
+
 void GOSoundOutputTask::DiscardContent() {
-  m_Reverb->Reset();
+  GOSoundTaskBase::DiscardContent();
   ResetMeterInfo();
-  m_HasContent.store(false);
+  m_Reverb->Reset();
 }
 
 void GOSoundOutputTask::ResetMeterInfo() {
@@ -120,6 +136,11 @@ void GOSoundOutputTask::SetupReverb(
   unsigned nSamplesPerBuffer,
   unsigned sampleRate) {
   m_Reverb->Setup(config, nSamplesPerBuffer, sampleRate);
+  // a freshly configured reverb engine already starts silent, but reset
+  // explicitly in case Setup() ever stops implying it - DiscardContent()
+  // also resets on every deregistration, so this is defense in depth, not
+  // the only place the guarantee comes from
+  m_Reverb->Reset();
 }
 
 const std::vector<float> &GOSoundOutputTask::GetMeterInfo() {

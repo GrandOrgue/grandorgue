@@ -113,11 +113,14 @@ public:
     GOOrganModel *pOrganModel,
     GORank *rank,
     unsigned windchestN,
-    unsigned midi_key_number,
+    uint_fast8_t midiKeyNumber,
     unsigned harmonic_number,
     float min_volume,
     float max_volume,
     bool retune);
+
+  /** Unregisters the cache object registered by the constructor. */
+  ~GOSoundingPipe();
 
   void Init(
     GOConfigReader &cfg,
@@ -130,8 +133,15 @@ public:
   /** @return the 1-based windchest index this pipe belongs to */
   unsigned GetWindchestN() const { return m_WindchestN; }
 
-  /** @return the audio group id this pipe's sound is routed to */
-  unsigned GetAudioGroupId() const { return m_AudioGroupID; }
+  /**
+   * @return the audio group id this pipe would resolve to right now, from
+   *   live config - the same computation UpdateAudioGroup() uses to refresh
+   *   m_AudioGroupID. Does not depend on PreparePlayback() having already run
+   *   this session, so it is safe to call from GOOrganModel::
+   *   GetUsedWindchestGroupPairs() at BuildEngine() time, which runs before
+   *   PreparePlayback() in GOOrganController::StartOrgan().
+   */
+  unsigned GetEffectiveAudioGroupId() const;
 };
 
 #endif

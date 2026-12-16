@@ -39,16 +39,26 @@ static constexpr double AUDIO_PERIODS_PER_SECOND
 // Minimum acceptable throughput of the uncontended hot path: a repeatable
 // task that is already done for this round and is being repeatedly polled
 // by a worker thread with nothing better to do, as GOSchedulerThread does
-// while looking for work. Calibrated from the CI history of this test on
-// GitHub Actions' shared ubuntu-latest runners (github.com/oleg68/
-// GrandOrgue-official, Build workflow, "tests (perf, ...)" jobs, 16 Debug/
-// Release runs between 2026-08-04 and 2026-08-28), separately per build
-// type since they don't share a noise floor: observed 359M-493M runs/sec on
-// Debug (worst 359M) and 375M-435M on Release (worst 375M), each threshold
-// set 10% below its own worst case for run-to-run variance on shared
-// hardware.
+// while looking for work.
+// Rebaselined 2026-09-28: calibrated from 38 successful Build-workflow runs
+// with perf jobs across both GrandOrgue/grandorgue and oleg68/
+// GrandOrgue-official (2026-09-09 to 2026-09-26, ~35 distinct branches/PRs,
+// shared ubuntu-latest runners) plus 3 local Debug and 3 local Release runs,
+// separately per build type since they don't share a noise floor: worst
+// observed was 360.6M runs/sec on Debug (run 35066145714 on GrandOrgue/
+// grandorgue) and 380.1M runs/sec on Release (run 35065323812 on oleg68/
+// GrandOrgue-official) - both from CI, well below any local run. Each
+// threshold set 10% below its own worst case for run-to-run variance on
+// shared hardware, then rounded down to 2 significant figures.
+// Rebaselined 2026-10-31: a further pass over the CI runs of both repos from
+// 2026-10-17..31 found a single Release run at 237.0M runs/sec (run
+// 39319199383 on oleg68/GrandOrgue-official) on a heavily loaded shared
+// runner, all other Release runs being above 352.9M; Debug's worst was 361.3M
+// (run 39384995846 on GrandOrgue/grandorgue). The same -10% rule rounded down
+// to 2 significant figures gives 210M for Release and leaves the Debug
+// threshold unchanged.
 #ifdef NDEBUG
-static constexpr double MIN_UNCONTENDED_RUNS_PER_SECOND = 335'000'000.0;
+static constexpr double MIN_UNCONTENDED_RUNS_PER_SECOND = 210'000'000.0;
 #else
 static constexpr double MIN_UNCONTENDED_RUNS_PER_SECOND = 320'000'000.0;
 #endif
@@ -63,13 +73,22 @@ static constexpr double MIN_CONTENDED_ROUNDS_PER_SECOND
 
 // Minimum acceptable aggregate throughput of the cooperative protocol, now
 // that each thread works its own quota instead of draining one shared
-// counter. Calibrated from 6 local Debug runs: worst observed was ~532M
-// items/sec (nThreads=1), halved for a 2x margin. With the shared-counter
-// artifact gone, throughput scales up with thread count (~740M at 1 thread
-// to ~3.9G at 8) rather than collapsing, so the worst case is now the
-// single-threaded one.
-// TODO: recalibrate once this test has run on CI hardware.
-static constexpr double MIN_COOPERATIVE_ITEMS_PER_SECOND = 250'000'000.0;
+// counter. With the shared-counter artifact gone, throughput scales up with
+// thread count (~460M-850M at 1 thread to ~3.1G-4.9G at 8 across local and
+// CI runs) rather than collapsing, so the worst case is the single-threaded
+// one.
+// Rebaselined 2026-09-28: calibrated from the same 38 CI runs (both repos)
+// plus 3 local Debug and 3 local Release runs used for
+// MIN_UNCONTENDED_RUNS_PER_SECOND above. Worst observed was 461.5M
+// items/sec (Release, nThreads=1, run 36014208781 on GrandOrgue/grandorgue),
+// below any Debug or local observation. Threshold set 10% below this worst
+// case, then rounded down to 2 significant figures; not split by build type
+// since the constant is shared between them.
+// Rebaselined 2026-10-31: a further pass over the CI runs of both repos from
+// 2026-10-17..31 found 453.8M items/sec (Release, nThreads=1, run 40296685492
+// on oleg68/GrandOrgue-official). The same -10% rule rounded down to 2
+// significant figures gives 400M.
+static constexpr double MIN_COOPERATIVE_ITEMS_PER_SECOND = 400'000'000.0;
 
 // Maximum acceptable cost of the round protocol itself - the m_mutex
 // acquisitions in Run() and NewRound() - with barrier and thread scheduling
@@ -104,32 +123,57 @@ static constexpr double MAX_NEXT_PERIOD_PEAK_MICROSECONDS
 
 // Maximum acceptable mean and worst-case latency of one CompleteRound() +
 // NewRound() pair on the cooperative task, measured on the thread standing in
-// for the audio thread while workers race Run() on the same round. Budgeted
-// exactly like the non-cooperative pair above - half a period for the mean,
-// ten periods for the tail - but kept as separate constants because this is
-// the go/no-go gate for replacing the cooperative entry section with a
-// lock-free one, and the two sides of that comparison must not share a
-// threshold with a scenario the change does not touch.
-// Six local Debug runs give a mean of 0.5-0.9 us that does not grow from 1 to
-// 8 threads, of which roughly 0.2 us is the merge pass itself, and peaks of
-// 6-49 us. So the entry section this measures costs a fraction of a
-// microsecond even fully contended: whatever replaces it has very little to
-// win, and this is the number that has to show otherwise.
-// TODO: recalibrate once this test has run on CI hardware.
-static constexpr double MAX_COOPERATIVE_ROUND_MEAN_MICROSECONDS
-  = AUDIO_PERIOD_MICROSECONDS / 2.0;
-static constexpr double MAX_COOPERATIVE_ROUND_PEAK_MICROSECONDS
-  = AUDIO_PERIOD_MICROSECONDS * 10.0;
+// for the audio thread while workers race Run() on the same round. Kept as
+// separate constants from the non-cooperative pair above - not sharing their
+// formula-derived budget - because this is the go/no-go gate for replacing
+// the cooperative entry section with a lock-free one, and the two sides of
+// that comparison must not share a threshold with a scenario the change does
+// not touch.
+// Rebaselined 2026-09-28: calibrated from the same 38 CI runs (both repos)
+// plus 3 local Debug and 3 local Release runs used for
+// MIN_UNCONTENDED_RUNS_PER_SECOND above. Worst observed mean was 1.2 us
+// (Debug, nThreads=8, run 36256259176 on oleg68/GrandOrgue-official); worst
+// observed peak was 315.6 us (Release, nThreads=8, run 36256224129 on
+// oleg68/GrandOrgue-official) - a real outlier next to the mean, consistent
+// with the OS scheduling jitter seen elsewhere in this suite (see
+// TestPerfNextPeriodLatency). So the entry section this measures still costs
+// a fraction of a microsecond on average even fully contended, but its tail
+// can reach close to one audio period on shared CI hardware. Each threshold
+// set 10% above its own worst case for run-to-run variance; not split by
+// build type since the constant is shared between them.
+// Peak raised 2026-10-16: nThreads=1 reached 530.4 us (Release, run
+// 38365044054 on GrandOrgue/grandorgue) and 523.9 us (Release, run
+// 38912090895 on GrandOrgue/grandorgue) - the same scheduling jitter, even with
+// a single worker; set 10% above the new worst case, rounded up to 2
+// significant figures.
+// Peak raised 2026-10-31: nThreads=1 reached 627.7 us (Debug, run 39923570151
+// on oleg68/GrandOrgue-official) - the same OS scheduling jitter on a loaded
+// shared runner, with the mean still far below its own threshold; set 10%
+// above the new worst case, rounded up to 2 significant figures.
+// Peak raised 2026-12-11: nThreads=2 reached 1022.1 us (Debug, job
+// 148914191479, run 48476782414 on GrandOrgue/grandorgue) - the same OS
+// scheduling jitter, with the mean (0.8 us) far below its own threshold;
+// raised to 1100 us, above the new worst case.
+static constexpr double MAX_COOPERATIVE_ROUND_MEAN_MICROSECONDS = 1.5;
+static constexpr double MAX_COOPERATIVE_ROUND_PEAK_MICROSECONDS = 1100.0;
 
 // Minimum acceptable round rate on the lazy-prerequisite path
 // (GOSoundWindchestTask::GetAmplitude() shape) with ~5us of work per
 // DoRun().
 // Unlike MIN_CONTENDED_ROUNDS_PER_SECOND this is NOT the 3000/sec real-time
 // figure: the timed loop includes a full barrier per round, which dominates.
-// Calibrated from 6 local Debug runs: worst observed was ~13986 rounds/sec
-// (doneWithinRound=false, nThreads=8), halved for a 2x margin.
-// TODO: recalibrate once this test has run on CI hardware.
-static constexpr double MIN_LAZY_ROUNDS_PER_SECOND = 7'000.0;
+// Rebaselined 2026-09-28: calibrated from the same 38 CI runs (both repos)
+// plus 3 local Debug and 3 local Release runs used for
+// MIN_UNCONTENDED_RUNS_PER_SECOND above. Worst observed was 8,513.7
+// rounds/sec (Release, doneWithinRound=false, nThreads=8, run 35843769751
+// on GrandOrgue/grandorgue), below any Debug or local observation.
+// Threshold set 10% below this worst case; not split by build type since the
+// constant is shared between them.
+// Rebaselined 2026-10-31: a further pass over the CI runs of both repos from
+// 2026-10-17..31 found 8,125.8 rounds/sec (Release, doneWithinRound=false,
+// nThreads=8, run 40282253233 on GrandOrgue/grandorgue). The same -10% rule
+// rounded down to 2 significant figures gives 7,300.
+static constexpr double MIN_LAZY_ROUNDS_PER_SECOND = 7'300.0;
 
 /**
  * Times nRounds barrier-synchronised rounds across nThreads threads.
@@ -457,8 +501,8 @@ void GOTestPerfSoundTaskBase::TestPerfCooperativeRoundLatency() {
     // pass through the entry section every round.
     task.SetWorkItemsPerThread(N_WORK_ITEMS_PER_THREAD);
     // One stereo buffer of the calibration period, so that the merge section
-    // holds the mutex for as long as GOSoundGroupTask's does. This is the
-    // whole point of the scenario: today the entry section waits behind the
+    // holds the mutex for as long as GOSoundWindchestGroupTask's does. This is
+    // the whole point of the scenario: today the entry section waits behind the
     // merge because both take the same mutex.
     task.SetMergeItems(2 * static_cast<unsigned>(N_FRAMES_PER_BUFFER));
 
@@ -599,12 +643,20 @@ void GOTestPerfSoundTaskBase::TestPerfLazyPrerequisiteAccess() {
   }
 }
 
-void GOTestPerfSoundTaskBase::run() {
+bool GOTestPerfSoundTaskBase::setUp() {
   m_failedTests.clear();
 
   std::cout << "\n========== Performance Tests for GOSoundTaskBase "
                "==========\n";
+  return true;
+}
 
+bool GOTestPerfSoundTaskBase::tearDown() {
+  std::cout << "\n========== Performance Tests Completed ==========\n";
+  return true;
+}
+
+void GOTestPerfSoundTaskBase::run() {
   GO_RUN_TEST(TestPerfUncontendedRunThroughput())
   GO_RUN_TEST(TestPerfContendedRunLatency())
   GO_RUN_TEST(TestPerfCooperativeThroughput())
@@ -612,9 +664,9 @@ void GOTestPerfSoundTaskBase::run() {
   GO_RUN_TEST(TestPerfNextPeriodLatency())
   GO_RUN_TEST(TestPerfCooperativeRoundLatency())
   GO_RUN_TEST(TestPerfLazyPrerequisiteAccess())
-
-  std::cout << "\n========== Performance Tests Completed ==========\n";
-
+  // It must stay here and not in tearDown(), because an exception thrown from
+  // tearDown() is not counted as a test failure. Does nothing if no test was
+  // run
   if (!m_failedTests.empty()) {
     std::string errorMsg
       = std::format("{} performance test(s) failed:\n", m_failedTests.size());

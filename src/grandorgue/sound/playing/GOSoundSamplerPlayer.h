@@ -13,16 +13,14 @@
 #include <memory>
 #include <vector>
 
+#include "sound/dsp-kernels/GOSoundResample.h"
 #include "sound/interfaces/GOSoundSamplerPlayerInterface.h"
 
-#include "GOSoundResample.h"
 #include "GOSoundSamplerPool.h"
-#include "ptrvector.h"
 
 class GOSoundBufferMutable;
-class GOSoundGroupTask;
 class GOSoundReleaseTask;
-class GOSoundTremulantTask;
+class GOSoundWindchestGroupTaskGrid;
 class GOSoundWindchestTask;
 
 /**
@@ -38,9 +36,8 @@ private:
    * Constructor constants
    */
 
-  ptr_vector<GOSoundGroupTask> &r_AudioGroupTasks;
-  std::vector<std::unique_ptr<GOSoundWindchestTask>> &r_WindchestTasks;
-  ptr_vector<GOSoundTremulantTask> &r_TremulantTasks;
+  GOSoundWindchestGroupTaskGrid &r_WindchestGroupTaskGrid;
+  std::vector<std::unique_ptr<GOSoundWindchestTask>> &ro_WindchestTasks;
   /** nullptr when player is constructed; populated in the body of
    * GOSoundOrganEngine constructor. Used only during playback (after Build). */
   std::unique_ptr<GOSoundReleaseTask> &rp_ReleaseTask;
@@ -80,15 +77,16 @@ private:
 
   unsigned MsToSamples(unsigned ms) const { return m_SampleRate * ms / 1000; }
 
+  /**
+   * @param fromSamples the earlier time in samples
+   * @param toSamples the later time in samples
+   * @return the interval in milliseconds, limited to 0..UINT_MAX. A reversed
+   *   interval (toSamples < fromSamples) is 0: for example a sampler released
+   *   before its delay has elapsed has not been playing yet
+   */
   unsigned SamplesDiffToMs(uint64_t fromSamples, uint64_t toSamples) const;
 
-  static constexpr int DETACHED_RELEASE_TASK_ID = 0;
-
-  static bool isWindchestTask(int taskId) { return taskId >= 0; }
-
-  static unsigned windchestTaskToIndex(int taskId) { return (unsigned)taskId; }
-
-  static unsigned tremulantTaskToIndex(int taskId) { return -taskId - 1; }
+  static constexpr unsigned DETACHED_RELEASE_TASK_ID = 0;
 
   float GetRandomFactor() const;
 
@@ -98,8 +96,7 @@ private:
    * @brief Creates and starts a new sampler.
    *
    * @param pSoundProvider     Audio data source.
-   * @param samplerTaskId      Windchest task index (>=0) or negated tremulant
-   *                           index (<0).
+   * @param samplerTaskId      Windchest task index.
    * @param audioGroup         Audio group index.
    * @param velocity           MIDI velocity (0–127).
    * @param delay              Start delay in milliseconds.
@@ -111,7 +108,7 @@ private:
    */
   GOSoundSampler *CreateTaskSample(
     const GOSoundProvider *pSoundProvider,
-    int samplerTaskId,
+    unsigned samplerTaskId,
     unsigned audioGroup,
     unsigned velocity,
     unsigned delay,
@@ -147,9 +144,8 @@ public:
    * GOSoundOrganEngine's constructor body before any playback begins.
    */
   GOSoundSamplerPlayer(
-    ptr_vector<GOSoundGroupTask> &audioGroupTasks,
+    GOSoundWindchestGroupTaskGrid &windchestGroupTaskGrid,
     std::vector<std::unique_ptr<GOSoundWindchestTask>> &windchestTasks,
-    ptr_vector<GOSoundTremulantTask> &tremulantTasks,
     std::unique_ptr<GOSoundReleaseTask> &pReleaseTask);
 
   /*
@@ -247,11 +243,6 @@ public:
     bool isRelease = false,
     uint64_t *pStartTimeSamples = nullptr) override;
 
-  GOSoundSampler *StartTremulantSample(
-    const GOSoundProvider *tremProvider,
-    unsigned tremulantN,
-    uint64_t prevEventTime) override;
-
   uint64_t StopSample(
     const GOSoundProvider *pipe, GOSoundSampler *handle) override;
   void SwitchSample(
@@ -269,7 +260,7 @@ public:
    * @brief Processes one period of audio for a single sampler.
    *
    * @param sampler    The sampler to process.
-   * @param amplitude  Windchest/tremulant amplitude factor.
+   * @param amplitude  Windchest amplitude factor.
    * @param outBuffer  Interleaved stereo buffer to mix into.
    * @return true if the sampler should be kept alive for the next period.
    */
@@ -287,7 +278,7 @@ public:
   void ProcessRelease(GOSoundSampler *sampler);
 
   /**
-   * @brief Queues a sampler into the appropriate group or tremulant task.
+   * @brief Queues a sampler into the appropriate group task.
    * @param sampler  The sampler to pass to its task.
    */
   void PassSampler(GOSoundSampler *sampler);
