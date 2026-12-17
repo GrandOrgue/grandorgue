@@ -6223,7 +6223,8 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	  <emphasis role="bold">Center handles</emphasis> returns the All pipes
 	  handle and all octave handles to 0 without changing any note, so the
 	  next move starts from 0. It does not restore the pipes: use
-	  <emphasis role="bold">Reset</emphasis> for it.
+	  <emphasis role="bold">Revert</emphasis> for it. The button is at the
+	  left of the button bar, next to <emphasis role="bold">Help</emphasis>.
 	</para>
       </sect2>
       <sect2>
@@ -6277,9 +6278,9 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	</para>
       </sect2>
       <sect2>
-	<title>Reset and Close</title>
+	<title>Revert and Close</title>
 	<para>
-	  <emphasis role="bold">Reset</emphasis> restores the values that the pipes
+	  <emphasis role="bold">Revert</emphasis> restores the values that the pipes
 	  had when this window was opened and returns the handles to 0. It is
 	  grayed out while no pipe differs from them. <emphasis role="bold">Close</emphasis> closes the window and
 	  keeps the changes.

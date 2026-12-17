@@ -204,7 +204,7 @@ GOVoicingDialog::GOVoicingDialog(
     p_MasterSlider(nullptr),
     p_MasterSpin(nullptr),
     m_MasterOffset(0.0),
-    p_ResetButton(nullptr),
+    p_RevertButton(nullptr),
     p_NoteScroll(nullptr),
     m_IsHorizontalLayout(false) {
   m_Voicing.SetVoicedNodes(
@@ -227,15 +227,28 @@ GOVoicingDialog::GOVoicingDialog(
   p_NoteScroll->FitInside();
   pMainSizer->Add(p_NoteScroll, 1, wxEXPAND | wxLEFT | wxRIGHT, 5);
 
-  // Reset is added after the standard buttons like in the other dialogs
+  // The button bar is Help - Center handles - (stretch) - Revert - Close
   wxSizer *const pButtonSizer = GetButtonSizer();
+  wxButton *const pCenterButton
+    = new wxButton(this, wxID_ANY, _("Center handles"));
 
-  p_ResetButton = new wxButton(this, wxID_ANY, _("Reset"));
+  p_RevertButton = new wxButton(this, wxID_ANY, _("Revert"));
+  pCenterButton->SetToolTip(
+    _("Returns the All pipes handle and the octave handles to 0 without "
+      "changing any pipe. The next move of a handle starts from 0"));
+  p_RevertButton->SetToolTip(
+    _("Restores the values that the pipes had when this window was opened"));
   if (pButtonSizer) {
-    pButtonSizer->InsertSpacer(2, 10);
+    // The standard items are Help, a stretch spacer and Close, in this order,
+    // from index 1. Revert goes after the stretch, before Close
     pButtonSizer->Insert(
-      3, p_ResetButton, 0, wxALIGN_CENTRE_VERTICAL | wxLEFT | wxRIGHT, 2);
+      3, p_RevertButton, 0, wxALIGN_CENTRE_VERTICAL | wxLEFT | wxRIGHT, 2);
+    // Center handles goes right after Help
+    pButtonSizer->Insert(
+      2, pCenterButton, 0, wxALIGN_CENTRE_VERTICAL | wxLEFT | wxRIGHT, 2);
+    pButtonSizer->InsertSpacer(2, 10);
   }
+
   LayoutWithInnerSizer(pMainSizer);
 
   // The default size. It is replaced by the size kept from the previous session
@@ -245,7 +258,9 @@ GOVoicingDialog::GOVoicingDialog(
     std::min(1000, displayRect.width - 16),
     std::min(560, displayRect.height - 60));
 
-  p_ResetButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { OnReset(); });
+  pCenterButton->Bind(
+    wxEVT_BUTTON, [this](wxCommandEvent &) { ZeroHandles(); });
+  p_RevertButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent &) { OnRevert(); });
 
   ApplySettingLimits();
   RefreshAll();
@@ -293,17 +308,8 @@ wxSizer *GOVoicingDialog::CreateTopRow() {
     OnMasterChanged(p_MasterSpin->GetValue());
   });
   pRow->Add(p_MasterSlider, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 5);
-  pRow->Add(p_MasterSpin, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 20);
+  pRow->Add(p_MasterSpin, 0, wxALIGN_CENTER_VERTICAL);
 
-  wxButton *const pCenterButton
-    = new wxButton(this, wxID_ANY, _("Center handles"));
-
-  pCenterButton->SetToolTip(
-    _("Returns the All pipes handle and the octave handles to 0 without "
-      "changing any pipe. The next move of a handle starts from 0"));
-  pCenterButton->Bind(
-    wxEVT_BUTTON, [this](wxCommandEvent &) { ZeroHandles(); });
-  pRow->Add(pCenterButton, 0, wxALIGN_CENTER_VERTICAL);
   return pRow;
 }
 
@@ -678,9 +684,9 @@ void GOVoicingDialog::ZeroHandles() {
   m_IsRefreshing = wasRefreshing;
 }
 
-void GOVoicingDialog::UpdateResetButton() {
-  if (p_ResetButton)
-    p_ResetButton->Enable(m_Voicing.IsAnyVoicedPipeModified());
+void GOVoicingDialog::UpdateRevertButton() {
+  if (p_RevertButton)
+    p_RevertButton->Enable(m_Voicing.IsAnyVoicedPipeModified());
 }
 
 void GOVoicingDialog::RefreshAll() {
@@ -691,7 +697,7 @@ void GOVoicingDialog::RefreshAll() {
        noteControlI < nNoteControls;
        noteControlI++)
     RefreshNote(noteControlI);
-  UpdateResetButton();
+  UpdateRevertButton();
   m_IsRefreshing = wasRefreshing;
 }
 
@@ -706,7 +712,7 @@ void GOVoicingDialog::RefreshMidiNotes(const std::vector<unsigned> &midiNotes) {
     if (it != m_NoteControlIndicesByMidiNote.end())
       RefreshNote(it->second);
   }
-  UpdateResetButton();
+  UpdateRevertButton();
   m_IsRefreshing = wasRefreshing;
 }
 
@@ -745,7 +751,7 @@ void GOVoicingDialog::OnMasterChanged(double value) {
       if (p_MasterSpin->GetValue() != value)
         p_MasterSpin->SetValue(value);
       ShiftNoteDisplays(delta);
-      UpdateResetButton();
+      UpdateRevertButton();
       m_IsRefreshing = false;
       NotifyPipesChanged(m_Voicing.GetVoicedMidiNotes());
     }
@@ -760,7 +766,7 @@ void GOVoicingDialog::OnNoteChanged(
     m_IsRefreshing = true;
     RefreshNote(noteControlI, pSource);
     // Setting a value back to the old one changes nothing
-    UpdateResetButton();
+    UpdateRevertButton();
     m_IsRefreshing = false;
     NotifyPipesChanged({m_NoteControls[noteControlI].midiNoteNumber});
   }
@@ -877,14 +883,14 @@ void GOVoicingDialog::OnQuickChanged(unsigned octaveI, bool isRight) {
         }
       }
     }
-    UpdateResetButton();
+    UpdateRevertButton();
     m_IsRefreshing = false;
     if (!midiNotes.empty())
       NotifyPipesChanged(midiNotes);
   }
 }
 
-void GOVoicingDialog::OnReset() {
+void GOVoicingDialog::OnRevert() {
   m_Voicing.RevertVoicedPipeSettings();
   RefreshAll();
   ZeroHandles();

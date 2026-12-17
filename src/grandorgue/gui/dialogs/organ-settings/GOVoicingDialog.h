@@ -35,7 +35,7 @@ class GOPipeConfigNode;
  * A modeless voicing window for the pipes below the selected ranks,
  * windchests or organ. Every control change is written to the pipes at once
  * (see GOPipeVoicing), so held notes are heard changing while a slider moves.
- * There is no Apply: Reset restores the values at the opening of the window.
+ * There is no Apply: Revert restores the values at the opening of the window.
  * The changes stay in the organ model when the window is closed. They are
  * written to the settings file together with the other organ settings, by the
  * Save button of the Organ settings dialog.
@@ -128,7 +128,7 @@ private:
   wxSpinCtrlDouble *p_MasterSpin;
   /** The value of the master handle. It is the offset added to all pipes */
   double m_MasterOffset;
-  wxButton *p_ResetButton;
+  wxButton *p_RevertButton;
   /** The scrolled window with the notes and the octave handles */
   wxScrolledWindow *p_NoteScroll;
   /** Are the octaves side by side? Otherwise they are stacked vertically */
@@ -167,8 +167,8 @@ private:
 
   /** Sets the ranges of all sliders and spin controls for m_Setting */
   void ApplySettingLimits();
-  /** Enables Reset only if some voiced pipe differs from the opening */
-  void UpdateResetButton();
+  /** Enables Revert only if some voiced pipe differs from the opening */
+  void UpdateRevertButton();
   /**
    * Shows the display on the controls of the note. Only the controls that
    * show something else are written
@@ -225,7 +225,7 @@ private:
    */
   void OnQuickChanged(unsigned octaveI, bool isRight);
   /** Restores the values of the pipes from the opening of the window */
-  void OnReset();
+  void OnRevert();
 
 protected:
   void OnHide() override;
