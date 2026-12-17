@@ -1369,6 +1369,9 @@ void GOAppWindow::OnChangeVolume(wxCommandEvent &event) {
 
   if (m_Volume->GetValue() != gain) // no echo while the user is typing
     m_Volume->SetValue(gain);
+
+  /* the clip indicators clear on any real gain change, from any source;
+     an icon click without a change keeps them - see the help text */
   for (auto *pGauge : m_VolumeGauge)
     pGauge->ResetClip();
 }

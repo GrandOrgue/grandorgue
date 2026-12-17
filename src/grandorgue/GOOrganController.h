@@ -399,7 +399,9 @@ public:
   /**
    * Sets the master gain clamped to MIN_GAIN_DB..MAX_GAIN_DB, forwards it to
    * the sound engine, refreshes the setter's volume label and calls
-   * OnGainChanged(). Does nothing if the gain is not changed.
+   * OnGainChanged(). Does nothing if the gain is not changed, so the GUI
+   * notifications, including the clip-indicator reset, follow real changes
+   * only.
    * @param gain the requested gain in dB, may be out of the range
    */
   void SetGain(int gain);
