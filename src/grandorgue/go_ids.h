@@ -92,10 +92,32 @@ enum {
   // View menu: main window customization
   ID_VIEW_FIRST,
   ID_VIEW_STATUSBAR = ID_VIEW_FIRST,
-  ID_VIEW_LAST = ID_VIEW_STATUSBAR,
+  ID_VIEW_TB_AUDIO_RECORDER,
+  ID_VIEW_TB_MIDI_RECORDER,
+  ID_VIEW_TB_MIDI_PLAYER,
+  ID_VIEW_TB_FAVORITES,
+  ID_VIEW_TB_FAVORITES_CUSTOMIZE,
+  ID_VIEW_LAST = ID_VIEW_TB_FAVORITES_CUSTOMIZE,
 
   // refreshes the status bar of the main window
-  ID_STATUS_TIMER
+  ID_STATUS_TIMER,
+
+  // optional recorder/player tools of the main window toolbar
+  ID_TB_BUTTON_FIRST,
+  ID_TB_AUDIO_REC = ID_TB_BUTTON_FIRST,
+  ID_TB_AUDIO_STOP,
+  ID_TB_AUDIO_REC_RENAME,
+  ID_TB_MIDI_REC,
+  ID_TB_MIDI_STOP,
+  ID_TB_MIDI_REC_RENAME,
+  ID_TB_PLAYER_PLAY,
+  ID_TB_PLAYER_STOP,
+  ID_TB_PLAYER_PAUSE,
+  ID_TB_BUTTON_LAST = ID_TB_PLAYER_PAUSE,
+
+  // favorite organ buttons of the main window toolbar
+  ID_TB_FAV_FIRST,
+  ID_TB_FAV_LAST = ID_TB_FAV_FIRST + 19
 };
 
 #endif

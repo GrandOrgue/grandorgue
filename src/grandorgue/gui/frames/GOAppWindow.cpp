@@ -9,6 +9,8 @@
 
 #include <algorithm>
 
+#include <wx/button.h>
+#include <wx/choicdlg.h>
 #include <wx/choice.h>
 #include <wx/display.h>
 #include <wx/fileconf.h>
@@ -21,6 +23,7 @@
 #include <wx/sizer.h>
 #include <wx/spinctrl.h>
 #include <wx/splash.h>
+#include <wx/stattext.h>
 #include <wx/statusbr.h>
 #include <wx/textctrl.h>
 #include <wx/toolbar.h>
@@ -29,6 +32,7 @@
 #include "combinations/GOSetter.h"
 #include "config/GOConfig.h"
 #include "config/GORegisteredOrgan.h"
+#include "control/GOButtonControl.h"
 #include "files/GOStdFileName.h"
 #include "gui/GOGuiApp.h"
 #include "gui/GOGuiOrgan.h"
@@ -40,6 +44,7 @@
 #include "gui/dialogs/GOSplash.h"
 #include "gui/dialogs/settings/GOSettingsDialog.h"
 #include "gui/dialogs/settings/GOSettingsReason.h"
+#include "gui/frames/GOToolbarIcons.h"
 #include "gui/panels/GOGUIPanel.h"
 #include "gui/wxcontrols/GOAudioGauge.h"
 #include "gui/wxcontrols/go_gui_utils.h"
@@ -147,6 +152,14 @@ EVT_UPDATE_UI_RANGE(ID_PRESET_0, ID_PRESET_LAST, GOAppWindow::OnUpdateLoaded)
 EVT_MENU_RANGE(ID_VIEW_FIRST, ID_VIEW_LAST, GOAppWindow::OnViewOption)
 EVT_UPDATE_UI_RANGE(
   ID_VIEW_FIRST, ID_VIEW_LAST, GOAppWindow::OnUpdateViewOption)
+EVT_MENU_RANGE(
+  ID_TB_BUTTON_FIRST, ID_TB_BUTTON_LAST, GOAppWindow::OnToolbarButton)
+EVT_UPDATE_UI_RANGE(
+  ID_TB_BUTTON_FIRST, ID_TB_BUTTON_LAST, GOAppWindow::OnUpdateToolbarButton)
+EVT_COMMAND_RANGE(
+  ID_TB_FAV_FIRST, ID_TB_FAV_LAST, wxEVT_BUTTON, GOAppWindow::OnToolbarFavorite)
+EVT_UPDATE_UI_RANGE(
+  ID_TB_FAV_FIRST, ID_TB_FAV_LAST, GOAppWindow::OnUpdateToolbarFavorite)
 EVT_TIMER(ID_STATUS_TIMER, GOAppWindow::OnStatusTimer)
 END_EVENT_TABLE()
 
@@ -173,6 +186,10 @@ GOAppWindow::GOAppWindow(
     m_recent_menu(NULL),
     p_ViewMenu(NULL),
     p_OrganController(nullptr),
+    m_ToolBar(NULL),
+    p_MainSizer(NULL),
+    m_NBaseTools(0),
+    p_ExtraToolBar(NULL),
     m_StatusTimer(this, ID_STATUS_TIMER),
     m_SamplerUsage(NULL),
     m_VolumeControl(NULL),
@@ -299,6 +316,18 @@ GOAppWindow::GOAppWindow(
 
   p_ViewMenu = new wxMenu();
   p_ViewMenu->AppendCheckItem(
+    ID_VIEW_TB_AUDIO_RECORDER, _("Toolbar: &audio recorder buttons"));
+  p_ViewMenu->AppendCheckItem(
+    ID_VIEW_TB_MIDI_RECORDER, _("Toolbar: MIDI &recorder buttons"));
+  p_ViewMenu->AppendCheckItem(
+    ID_VIEW_TB_MIDI_PLAYER, _("Toolbar: MIDI &player buttons"));
+  p_ViewMenu->AppendCheckItem(
+    ID_VIEW_TB_FAVORITES, _("Toolbar: &favorite organs"));
+  p_ViewMenu->Append(
+    ID_VIEW_TB_FAVORITES_CUSTOMIZE,
+    _("&Customize the favorite organs toolbar..."));
+  p_ViewMenu->AppendSeparator();
+  p_ViewMenu->AppendCheckItem(
     ID_VIEW_STATUSBAR, _("&Status bar (MIDI player progress)"));
 
   wxMenuBar *menu_bar = new wxMenuBar;
@@ -417,7 +446,11 @@ GOAppWindow::GOAppWindow(
     _("Panic"),
     wxITEM_NORMAL);
 
+  m_NBaseTools = m_ToolBar->GetToolsCount();
+  p_MainSizer = new wxBoxSizer(wxVERTICAL);
+  SetSizer(p_MainSizer);
   SetAutoLayout(true);
+  UpdateOptionalTools();
   ApplyStatusBar();
 
   UpdateSize();
@@ -480,20 +513,222 @@ bool GOAppWindow::AdjustVolumeControlWithSettings() {
   return rc;
 }
 
-void GOAppWindow::UpdateSize() {
+void GOAppWindow::UpdateSize() { UpdateLayout(true); }
+
+void GOAppWindow::UpdateLayout(bool isToFit) {
   wxToolBar *tb = GetToolBar();
 
   tb->Realize();
+  if (p_ExtraToolBar)
+    p_ExtraToolBar->Realize();
 
-  const wxSize bestTbSize(tb->GetBestSize());
-  const int bestClientWidth = bestTbSize.GetWidth() + 10;
+  const int extraHeight
+    = p_ExtraToolBar ? p_ExtraToolBar->GetBestSize().GetHeight() : 0;
+  int bestClientWidth = tb->GetBestSize().GetWidth() + 10;
 
-  SetClientSize(bestClientWidth, 0);
+  if (p_ExtraToolBar)
+    bestClientWidth = std::max(
+      bestClientWidth, p_ExtraToolBar->GetBestSize().GetWidth() + 10);
+  // never wider than the screen
+  bestClientWidth = std::min(
+    bestClientWidth, wxDisplay(this).GetClientArea().GetWidth() * 95 / 100);
+
+  // remove the old limits before computing the new ones
+  SetMinSize(wxDefaultSize);
+  SetMaxSize(wxDefaultSize);
+
+  // only the toolbars: the window may be resized horizontally only
+  const wxSize client = GetClientSize();
+
+  if (isToFit)
+    SetClientSize(bestClientWidth, extraHeight);
+  else if (
+    client.GetHeight() != extraHeight || client.GetWidth() < bestClientWidth) {
+    // keep all the tools visible
+    SetClientSize(std::max(client.GetWidth(), bestClientWidth), extraHeight);
+  }
 
   const wxSize frameSize(GetSize());
+  const int bestFrameWidth
+    = frameSize.GetWidth() - GetClientSize().GetWidth() + bestClientWidth;
 
-  SetMinSize(wxSize(frameSize.GetWidth() / 4, frameSize.GetHeight()));
-  SetMaxSize(wxSize(frameSize.GetWidth() * 4, frameSize.GetHeight()));
+  SetMinSize(wxSize(bestFrameWidth / 4, frameSize.GetHeight()));
+  SetMaxSize(wxSize(bestFrameWidth * 4, frameSize.GetHeight()));
+  Layout();
+}
+
+void GOAppWindow::UpdateOptionalTools() {
+  wxToolBar *tb = GetToolBar();
+
+  // remove the optional tools added earlier at the end of the main toolbar
+  while (tb->GetToolsCount() > m_NBaseTools)
+    tb->DeleteToolByPos(tb->GetToolsCount() - 1);
+  AddRecorderPlayerTools(tb);
+  tb->Realize();
+
+  if (p_ExtraToolBar) {
+    p_ExtraToolBar->Destroy(); // also detaches it from p_MainSizer
+    p_ExtraToolBar = nullptr;
+  }
+  m_FavoriteOrganHashes.clear();
+  if (r_config.IsToolbarFavoritesShown()) {
+    p_ExtraToolBar = CreateFavoritesToolBar();
+    p_MainSizer->Insert(0, p_ExtraToolBar, 0, wxEXPAND);
+  }
+}
+
+void GOAppWindow::AddRecorderPlayerTools(wxToolBar *tb) {
+  auto addGroupLabel = [tb](const wxString &label) {
+    tb->AddSeparator();
+    tb->AddControl(new wxStaticText(tb, wxID_ANY, label + wxT(" ")));
+  };
+  using GOToolbarIcons::Get;
+  using K = GOToolbarIcons::Kind;
+
+  if (r_config.IsToolbarAudioRecorderShown()) {
+    addGroupLabel(_("Audio:"));
+    tb->AddCheckTool(
+      ID_TB_AUDIO_REC,
+      _("Record"),
+      Get(K::RECORD),
+      wxBitmapBundle(),
+      _("Audio recorder: start recording"));
+    tb->AddTool(
+      ID_TB_AUDIO_STOP,
+      _("Stop"),
+      Get(K::STOP),
+      _("Audio recorder: stop recording"));
+    tb->AddCheckTool(
+      ID_TB_AUDIO_REC_RENAME,
+      _("Record and rename"),
+      Get(K::RECORD_RENAME),
+      wxBitmapBundle(),
+      _("Audio recorder: record and ask for the file name at the end"));
+  }
+  if (r_config.IsToolbarMidiRecorderShown()) {
+    addGroupLabel(_("MIDI rec.:"));
+    tb->AddCheckTool(
+      ID_TB_MIDI_REC,
+      _("Record"),
+      Get(K::RECORD),
+      wxBitmapBundle(),
+      _("MIDI recorder: start recording"));
+    tb->AddTool(
+      ID_TB_MIDI_STOP,
+      _("Stop"),
+      Get(K::STOP),
+      _("MIDI recorder: stop recording"));
+    tb->AddCheckTool(
+      ID_TB_MIDI_REC_RENAME,
+      _("Record and rename"),
+      Get(K::RECORD_RENAME),
+      wxBitmapBundle(),
+      _("MIDI recorder: record and ask for the file name at the end"));
+  }
+  if (r_config.IsToolbarMidiPlayerShown()) {
+    addGroupLabel(_("MIDI player:"));
+    tb->AddTool(
+      ID_MIDI_LOAD, _("Load MIDI"), Get(K::OPEN), _("Load a MIDI file"));
+    tb->AddCheckTool(
+      ID_TB_PLAYER_PLAY,
+      _("Play"),
+      Get(K::PLAY),
+      wxBitmapBundle(),
+      _("MIDI player: play from the beginning"));
+    tb->AddTool(
+      ID_TB_PLAYER_STOP, _("Stop"), Get(K::STOP), _("MIDI player: stop"));
+    tb->AddCheckTool(
+      ID_TB_PLAYER_PAUSE,
+      _("Pause"),
+      Get(K::PAUSE),
+      wxBitmapBundle(),
+      _("MIDI player: pause / continue"));
+  }
+}
+
+bool GOAppWindow::IsOrganHiddenOnToolbar(const wxString &organHash) const {
+  const wxString hiddenHashes
+    = wxT(" ") + r_config.ToolbarHiddenOrgans() + wxT(" ");
+
+  return hiddenHashes.Contains(wxT(" ") + organHash + wxT(" "));
+}
+
+wxToolBar *GOAppWindow::CreateFavoritesToolBar() {
+  wxToolBar *tb = new wxToolBar(
+    this,
+    wxID_ANY,
+    wxDefaultPosition,
+    wxDefaultSize,
+    wxTB_HORIZONTAL | wxTB_FLAT | wxTB_NODIVIDER);
+  const unsigned nMaxButtons = ID_TB_FAV_LAST - ID_TB_FAV_FIRST + 1;
+
+  tb->AddControl(new wxStaticText(tb, wxID_ANY, _("Organs:") + wxT(" ")));
+  for (const GOOrgan *pOrgan : r_config.GetOrganList()) {
+    const wxString hash = pOrgan->GetOrganHash();
+
+    if (
+      m_FavoriteOrganHashes.size() < nMaxButtons
+      && !IsOrganHiddenOnToolbar(hash)) {
+      wxString label = pOrgan->GetChurchName();
+
+      if (label.IsEmpty())
+        label = pOrgan->GetUITitle();
+      if (label.length() > 24)
+        label = label.Left(23) + wxString(wxUniChar(0x2026));
+
+      wxButton *pButton = new wxButton(
+        tb,
+        ID_TB_FAV_FIRST + m_FavoriteOrganHashes.size(),
+        label,
+        wxDefaultPosition,
+        wxDefaultSize,
+        wxBU_EXACTFIT);
+
+      pButton->SetToolTip(pOrgan->GetUITitle());
+      tb->AddControl(pButton);
+      m_FavoriteOrganHashes.push_back(hash);
+    }
+  }
+  tb->Realize();
+  return tb;
+}
+
+void GOAppWindow::CustomizeFavoritesToolBar() {
+  const ptr_vector<GOOrgan> &organs = r_config.GetOrganList();
+  wxArrayString titles;
+  wxArrayInt selections;
+
+  for (unsigned nOrgans = organs.size(), organI = 0; organI < nOrgans;
+       organI++) {
+    const GOOrgan &organ = *organs[organI];
+
+    titles.Add(organ.GetUITitle());
+    if (!IsOrganHiddenOnToolbar(organ.GetOrganHash()))
+      selections.Add(organI);
+  }
+
+  wxMultiChoiceDialog dlg(
+    this,
+    _("Select the organs shown on the toolbar:"),
+    _("Favorite organs toolbar"),
+    titles);
+
+  dlg.SetSelections(selections);
+  if (dlg.ShowModal() == wxID_OK) {
+    const wxArrayInt shown = dlg.GetSelections();
+    wxString hiddenHashes;
+
+    for (unsigned nOrgans = organs.size(), organI = 0; organI < nOrgans;
+         organI++)
+      if (shown.Index(organI) == wxNOT_FOUND) {
+        if (!hiddenHashes.IsEmpty())
+          hiddenHashes += wxT(" ");
+        hiddenHashes += organs[organI]->GetOrganHash();
+      }
+    r_config.ToolbarHiddenOrgans(hiddenHashes);
+    UpdateOptionalTools();
+    UpdateLayout(true);
+  }
 }
 
 void GOAppWindow::ApplyStatusBar() {
@@ -559,22 +794,146 @@ void GOAppWindow::ShowMidiPlayerState() {
 }
 
 void GOAppWindow::OnViewOption(wxCommandEvent &event) {
-  switch (event.GetId()) {
+  const int id = event.GetId();
+
+  switch (id) {
   case ID_VIEW_STATUSBAR:
     r_config.IsStatusBarShown(!r_config.IsStatusBarShown());
     ApplyStatusBar();
-    UpdateSize();
+    UpdateLayout(false);
     break;
+  case ID_VIEW_TB_FAVORITES_CUSTOMIZE:
+    CustomizeFavoritesToolBar();
+    break;
+  default: {
+    GOSettingBool *pSetting = nullptr;
+
+    switch (id) {
+    case ID_VIEW_TB_AUDIO_RECORDER:
+      pSetting = &r_config.IsToolbarAudioRecorderShown;
+      break;
+    case ID_VIEW_TB_MIDI_RECORDER:
+      pSetting = &r_config.IsToolbarMidiRecorderShown;
+      break;
+    case ID_VIEW_TB_MIDI_PLAYER:
+      pSetting = &r_config.IsToolbarMidiPlayerShown;
+      break;
+    case ID_VIEW_TB_FAVORITES:
+      pSetting = &r_config.IsToolbarFavoritesShown;
+      break;
+    }
+    if (pSetting) {
+      (*pSetting)(!(*pSetting)());
+      UpdateOptionalTools();
+      UpdateLayout(true);
+    }
+  }
   }
   r_config.Flush();
 }
 
 void GOAppWindow::OnUpdateViewOption(wxUpdateUIEvent &event) {
   switch (event.GetId()) {
+  case ID_VIEW_TB_AUDIO_RECORDER:
+    event.Check(r_config.IsToolbarAudioRecorderShown());
+    break;
+  case ID_VIEW_TB_MIDI_RECORDER:
+    event.Check(r_config.IsToolbarMidiRecorderShown());
+    break;
+  case ID_VIEW_TB_MIDI_PLAYER:
+    event.Check(r_config.IsToolbarMidiPlayerShown());
+    break;
+  case ID_VIEW_TB_FAVORITES:
+    event.Check(r_config.IsToolbarFavoritesShown());
+    break;
+  case ID_VIEW_TB_FAVORITES_CUSTOMIZE:
+    event.Enable(r_config.IsToolbarFavoritesShown());
+    break;
   case ID_VIEW_STATUSBAR:
     event.Check(r_config.IsStatusBarShown());
     break;
   }
+}
+
+GOButtonControl *GOAppWindow::GetToolbarButtonControl(int toolId) const {
+  const wxChar *name = nullptr;
+
+  switch (toolId) {
+  case ID_TB_AUDIO_REC:
+    name = wxT("AudioRecorderRecord");
+    break;
+  case ID_TB_AUDIO_STOP:
+    name = wxT("AudioRecorderStop");
+    break;
+  case ID_TB_AUDIO_REC_RENAME:
+    name = wxT("AudioRecorderRecordRename");
+    break;
+  case ID_TB_MIDI_REC:
+    name = wxT("MidiRecorderRecord");
+    break;
+  case ID_TB_MIDI_STOP:
+    name = wxT("MidiRecorderStop");
+    break;
+  case ID_TB_MIDI_REC_RENAME:
+    name = wxT("MidiRecorderRecordRename");
+    break;
+  case ID_TB_PLAYER_PLAY:
+    name = wxT("MidiPlayerPlay");
+    break;
+  case ID_TB_PLAYER_STOP:
+    name = wxT("MidiPlayerStop");
+    break;
+  case ID_TB_PLAYER_PAUSE:
+    name = wxT("MidiPlayerPause");
+    break;
+  }
+  return name && p_OrganController ? p_OrganController->GetButtonControl(name)
+                                   : nullptr;
+}
+
+void GOAppWindow::OnToolbarButton(wxCommandEvent &event) {
+  // the same as clicking the button on the Recorder / Player panel
+  if (GOButtonControl *pControl = GetToolbarButtonControl(event.GetId()))
+    pControl->Push();
+}
+
+void GOAppWindow::OnUpdateToolbarButton(wxUpdateUIEvent &event) {
+  GOButtonControl *pControl = GetToolbarButtonControl(event.GetId());
+
+  event.Enable(pControl);
+  if (event.IsCheckable())
+    event.Check(pControl && pControl->IsDisplayed());
+}
+
+void GOAppWindow::OnToolbarFavorite(wxCommandEvent &event) {
+  const unsigned buttonI = event.GetId() - ID_TB_FAV_FIRST;
+
+  if (buttonI < m_FavoriteOrganHashes.size()) {
+    const wxString hash = m_FavoriteOrganHashes[buttonI];
+
+    // Loading an organ may rebuild the toolbar together with this button,
+    // so do it after the button event has been processed
+    CallAfter([this, hash]() {
+      for (const GOOrgan *pOrgan : r_config.GetOrganList())
+        if (pOrgan->GetOrganHash() == hash) {
+          Open(*pOrgan);
+          break;
+        }
+    });
+  }
+}
+
+void GOAppWindow::OnUpdateToolbarFavorite(wxUpdateUIEvent &event) {
+  const unsigned buttonI = event.GetId() - ID_TB_FAV_FIRST;
+  const bool isExisting = buttonI < m_FavoriteOrganHashes.size();
+
+  // the button of the organ already loaded is disabled
+  event.Enable(
+    isExisting
+    && !(
+      p_OrganController
+      && m_FavoriteOrganHashes[buttonI]
+        == p_OrganController->GetOrganInfo().GetOrganHash()));
 }
 
 GOLogicalRect GOAppWindow::GetPosSize() const {
@@ -782,6 +1141,12 @@ void GOAppWindow::LoadOrgan(const GOOrgan &organ, const wxString &cmb) {
     if (p_OrganController)
       p_OrganController->SetModificationListener(this);
     EnsureOrganStartedIfReady();
+    if (r_config.IsToolbarFavoritesShown())
+      // the list of the organs may have changed
+      CallAfter([this]() {
+        UpdateOptionalTools();
+        UpdateLayout(false);
+      });
   }
 }
 
@@ -909,18 +1274,8 @@ void GOAppWindow::UpdateTemperamentMenu() {
 }
 
 void GOAppWindow::OnSize(wxSizeEvent &event) {
-  wxWindow *child = (wxWindow *)NULL;
-  for (wxWindowList::compatibility_iterator node = GetChildren().GetFirst();
-       node;
-       node = node->GetNext()) {
-    wxWindow *win = node->GetData();
-    if (!win->IsTopLevel() && !IsOneOfBars(win)) {
-      child = win;
-    }
-  }
-  if (child)
-    child->SetSize(
-      0, 0, GetClientSize().GetWidth(), GetClientSize().GetHeight());
+  // the extra toolbar and the embedded organ panel are in p_MainSizer
+  Layout();
 }
 
 void GOAppWindow::OnMeters(wxCommandEvent &event) {
