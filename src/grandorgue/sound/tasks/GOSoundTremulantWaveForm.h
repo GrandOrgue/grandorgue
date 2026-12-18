@@ -11,7 +11,7 @@
 #include <cstdint>
 
 #include "model/GOTremulant.h"
-#include "sound/buffer/GOSoundTypedBufferLoopMonoManaged.h"
+#include "sound/buffer/GOSoundTypedBufferMonoLoopManaged.h"
 #include "sound/dsp-kernels/GOSoundLinearFaderCore.h"
 #include "sound/effects/GOSoundVibratoPitchRateCurve.h"
 
@@ -32,7 +32,7 @@ private:
   const unsigned m_NLoopFrames;
   // the amplitude multiplier per frame, in units: UNIT_AMP is the gain 1.0; not
   // built without AM
-  GOSoundTypedBufferLoopMonoManaged<uint16_t> m_AmpUnits;
+  GOSoundTypedBufferMonoLoopManaged<uint16_t> m_AmpUnits;
   // the pitch rates per frame, in resampler units; not built without PM
   GOSoundVibratoPitchRateCurve m_PitchRateCurve;
   // the depth ramps; they have no frames if the time is 0 (instant)
@@ -64,7 +64,7 @@ public:
   unsigned GetNLoopFrames() const { return m_NLoopFrames; }
 
   /** @return the amplitude loop in units; IsValid() is false without AM */
-  const GOSoundTypedBufferLoopMonoManaged<uint16_t> &GetAmpUnits() const {
+  const GOSoundTypedBufferMonoLoopManaged<uint16_t> &GetAmpUnits() const {
     return m_AmpUnits;
   }
 
@@ -79,8 +79,7 @@ public:
    *   factor; 1.0 if the wave form does not modulate the amplitude
    */
   inline float GetAmplitudeAt(
-    const GOSoundTypedBufferLoopBase::LoopPosition &pos,
-    float rampFactor) const {
+    const GOSoundBufferLoopBase::LoopPosition &pos, float rampFactor) const {
     float amplitude = 1.0f;
 
     if (HasAmplitude()) {

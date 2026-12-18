@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <memory>
 
-#include "sound/buffer/GOSoundTypedBufferLoopBase.h"
+#include "sound/buffer/GOSoundBufferLoopBase.h"
 #include "sound/effects/GOSoundVibratoPitchRateCurve.h"
 
 #include "GOSoundTaskBase.h"
@@ -54,7 +54,7 @@ private:
   std::unique_ptr<GOSoundTremulantWaveForm> o_WaveForm;
 
   /** The cursor in the loop, in frames: the phase of the tremulant */
-  GOSoundTypedBufferLoopBase::LoopPosition m_position;
+  GOSoundBufferLoopBase::LoopPosition m_position;
 
   /**
    * Whether the tremulant was engaged in the previous round; it chooses the

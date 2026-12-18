@@ -59,7 +59,7 @@ protected:
 
   /**
    * Asserts buffer dimensions and validity match expected values. Works for
-   * any buffer exposing isValid()/GetNChannels()/GetNFrames() (interleaved
+   * any buffer exposing IsValid()/GetNChannels()/GetNFrames() (interleaved
    * or planar).
    */
   template <typename BufferType>
@@ -71,7 +71,7 @@ protected:
     const bool expectedValid = expectedNChannels > 0 && expectedNFrames > 0;
 
     GOAssert(
-      buffer.isValid() == expectedValid,
+      buffer.IsValid() == expectedValid,
       std::format(
         "{}: buffer should be {}",
         context,
@@ -105,24 +105,24 @@ protected:
   void TestNullAndZeroDimensionInvalid(const std::string &context) {
     BufferType nullBuffer(nullptr, 2, 4);
     GOAssert(
-      !nullBuffer.isValid(),
+      !nullBuffer.IsValid(),
       context + ": buffer with null data pointer should be invalid");
 
     typename BufferType::Item dummyData[8];
     BufferType zeroChannelsBuffer(dummyData, 0, 4);
     GOAssert(
-      !zeroChannelsBuffer.isValid(),
+      !zeroChannelsBuffer.IsValid(),
       context + ": buffer with 0 channels should be invalid");
 
     BufferType zeroFramesBuffer(dummyData, 2, 0);
     GOAssert(
-      !zeroFramesBuffer.isValid(),
+      !zeroFramesBuffer.IsValid(),
       context + ": buffer with 0 frames should be invalid");
 
     typename BufferType::Item singleFrame[2] = {1.0f, 2.0f};
     BufferType singleBuffer(singleFrame, 2, 1);
     GOAssert(
-      singleBuffer.isValid(),
+      singleBuffer.IsValid(),
       context + ": buffer with 1 frame should be valid");
     GOAssert(
       singleBuffer.GetNItems() == 2,
@@ -357,7 +357,7 @@ private:
     const typename ManagedType::Item *originalPtr,
     const ManagedType &source,
     float offset) {
-    GOAssert(buffer.isValid(), context + ": moved-to buffer should be valid");
+    GOAssert(buffer.IsValid(), context + ": moved-to buffer should be valid");
     GOAssert(
       buffer.GetData() == originalPtr,
       context + ": moved-to buffer should have same data pointer");
@@ -365,7 +365,7 @@ private:
     AssertSequentialData(context, buffer, offset);
 
     GOAssert(
-      !source.isValid(), context + ": moved-from buffer should be invalid");
+      !source.IsValid(), context + ": moved-from buffer should be invalid");
     GOAssert(
       !source.GetData(),
       context + ": moved-from buffer should have null data pointer");

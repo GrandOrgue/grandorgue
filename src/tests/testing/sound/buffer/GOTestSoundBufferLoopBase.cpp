@@ -5,28 +5,28 @@
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
-#include "GOTestSoundTypedBufferLoopBase.h"
+#include "GOTestSoundBufferLoopBase.h"
 
-#include "sound/buffer/GOSoundTypedBufferLoopBase.h"
+#include "sound/buffer/GOSoundBufferLoopBase.h"
 
 #include "GOTestScope.h"
 
-const std::string GOTestSoundTypedBufferLoopBase::TEST_NAME
-  = "GOTestSoundTypedBufferLoopBase";
+const std::string GOTestSoundBufferLoopBase::TEST_NAME
+  = "GOTestSoundBufferLoopBase";
 
-using LoopPosition = GOSoundTypedBufferLoopBase::LoopPosition;
+using LoopPosition = GOSoundBufferLoopBase::LoopPosition;
 
-void GOTestSoundTypedBufferLoopBase::TestConstructors() {
+void GOTestSoundBufferLoopBase::TestConstructors() {
   const LoopPosition invalid;
   const LoopPosition pos(10);
 
   GOAssert(!invalid.IsValid(), "a default constructed position is invalid");
-  GOAssert(invalid.GetNLoopFrames() == 0, "an invalid position has no loop");
+  GOAssert(invalid.GetNFrames() == 0, "an invalid position has no loop");
   GOAssert(pos.IsValid(), "a position of a loop is valid");
-  GOAssert(pos.GetNLoopFrames() == 10, "the loop length is kept");
+  GOAssert(pos.GetNFrames() == 10, "the loop length is kept");
   GOAssert(pos.GetIndex() == 0, "a position starts at the loop start");
 
-  const GOSoundTypedBufferLoopBase base;
+  const GOSoundBufferLoopBase base;
 
   GOAssert(!base.IsValid(), "an empty base is invalid");
   GOAssert(
@@ -34,7 +34,7 @@ void GOTestSoundTypedBufferLoopBase::TestConstructors() {
     "an empty base has zero sizes");
 }
 
-void GOTestSoundTypedBufferLoopBase::TestAdvance() {
+void GOTestSoundBufferLoopBase::TestAdvance() {
   LoopPosition pos(5);
 
   pos.Advance(3);
@@ -56,7 +56,7 @@ void GOTestSoundTypedBufferLoopBase::TestAdvance() {
   GOAssert(oneFrame.IsValid(), "a one-frame loop stays valid");
 }
 
-void GOTestSoundTypedBufferLoopBase::TestRescalingConstructor() {
+void GOTestSoundBufferLoopBase::TestRescalingConstructor() {
   LoopPosition old(100);
 
   old.Advance(50);
@@ -67,30 +67,30 @@ void GOTestSoundTypedBufferLoopBase::TestRescalingConstructor() {
   const LoopPosition fromInvalid(LoopPosition(), 7);
 
   GOAssert(
-    longer.GetNLoopFrames() == 300 && longer.GetIndex() == 150,
+    longer.GetNFrames() == 300 && longer.GetIndex() == 150,
     "the phase is kept when the loop gets longer");
   GOAssert(
-    shorter.GetNLoopFrames() == 10 && shorter.GetIndex() == 5,
+    shorter.GetNFrames() == 10 && shorter.GetIndex() == 5,
     "the phase is kept when the loop gets shorter");
   GOAssert(
-    same.GetNLoopFrames() == 100 && same.GetIndex() == 50,
+    same.GetNFrames() == 100 && same.GetIndex() == 50,
     "the same length keeps the index");
   GOAssert(
-    fromInvalid.GetNLoopFrames() == 7 && fromInvalid.GetIndex() == 0
+    fromInvalid.GetNFrames() == 7 && fromInvalid.GetIndex() == 0
       && fromInvalid.IsValid(),
     "from an invalid position the index is 0");
 }
 
-void GOTestSoundTypedBufferLoopBase::TestReset() {
+void GOTestSoundBufferLoopBase::TestReset() {
   LoopPosition pos(8);
 
   pos.Advance(5);
   pos.Reset();
   GOAssert(pos.GetIndex() == 0, "Reset() returns to the start");
-  GOAssert(pos.GetNLoopFrames() == 8, "Reset() keeps the loop length");
+  GOAssert(pos.GetNFrames() == 8, "Reset() keeps the loop length");
 }
 
-void GOTestSoundTypedBufferLoopBase::run() {
+void GOTestSoundBufferLoopBase::run() {
   GO_RUN_TEST(TestConstructors())
   GO_RUN_TEST(TestAdvance())
   GO_RUN_TEST(TestRescalingConstructor())

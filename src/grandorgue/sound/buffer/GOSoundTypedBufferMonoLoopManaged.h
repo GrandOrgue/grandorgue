@@ -5,17 +5,17 @@
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
-#ifndef GOSOUNDTYPEDBUFFERLOOPMONOMANAGED_H
-#define GOSOUNDTYPEDBUFFERLOOPMONOMANAGED_H
+#ifndef GOSOUNDTYPEDBUFFERMONOLOOPMANAGED_H
+#define GOSOUNDTYPEDBUFFERMONOLOOPMANAGED_H
 
 #include <algorithm>
 #include <memory>
 #include <utility>
 
-#include "GOSoundTypedBufferLoopBase.h"
+#include "GOSoundBufferLoopBase.h"
 
 /**
- * The owner of a mono loop buffer with a tail (see GOSoundTypedBufferLoopBase).
+ * The owner of a mono loop buffer with a tail (see GOSoundBufferLoopBase).
  * Move-only. Filled in three steps, on a non-audio thread:
  *   1. Resize(nLoopFrames, nChunkFrames) allocates;
  *   2. the caller writes nLoopFrames values through GetLoopData();
@@ -37,7 +37,7 @@
  * @tparam T the type of one value (for example uint16_t or float)
  */
 template <typename T>
-class GOSoundTypedBufferLoopMonoManaged : public GOSoundTypedBufferLoopBase {
+class GOSoundTypedBufferMonoLoopManaged : public GOSoundBufferLoopBase {
 private:
   /** nLoopFrames + nChunkFrames - 1 values: the loop followed by the tail. */
   std::unique_ptr<T[]> o_data;
@@ -47,29 +47,29 @@ private:
 #endif
 
 public:
-  GOSoundTypedBufferLoopMonoManaged() = default;
+  GOSoundTypedBufferMonoLoopManaged() = default;
 
   /** Allocates like Resize(); the content is undefined. */
-  GOSoundTypedBufferLoopMonoManaged(
+  GOSoundTypedBufferMonoLoopManaged(
     unsigned nLoopFrames, unsigned nChunkFrames) {
     Resize(nLoopFrames, nChunkFrames);
   }
 
-  GOSoundTypedBufferLoopMonoManaged(const GOSoundTypedBufferLoopMonoManaged &)
+  GOSoundTypedBufferMonoLoopManaged(const GOSoundTypedBufferMonoLoopManaged &)
     = delete;
-  GOSoundTypedBufferLoopMonoManaged &operator=(
-    const GOSoundTypedBufferLoopMonoManaged &)
+  GOSoundTypedBufferMonoLoopManaged &operator=(
+    const GOSoundTypedBufferMonoLoopManaged &)
     = delete;
 
   /** Takes the data over; other becomes empty. */
-  GOSoundTypedBufferLoopMonoManaged(
-    GOSoundTypedBufferLoopMonoManaged &&other) noexcept {
+  GOSoundTypedBufferMonoLoopManaged(
+    GOSoundTypedBufferMonoLoopManaged &&other) noexcept {
     *this = std::move(other);
   }
 
   /** Takes the data over and frees the old; other becomes empty. */
-  GOSoundTypedBufferLoopMonoManaged &operator=(
-    GOSoundTypedBufferLoopMonoManaged &&other) noexcept {
+  GOSoundTypedBufferMonoLoopManaged &operator=(
+    GOSoundTypedBufferMonoLoopManaged &&other) noexcept {
     if (this != &other) {
       o_data = std::move(other.o_data);
       m_NLoopFrames = std::exchange(other.m_NLoopFrames, 0);
@@ -148,9 +148,9 @@ public:
   const T *GetChunk(const LoopPosition &pos) const {
     assert(IsValid());
     assert(m_IsTailFilled);
-    assert(pos.IsValid() && pos.GetNLoopFrames() == m_NLoopFrames);
+    assert(pos.IsValid() && pos.GetNFrames() == m_NLoopFrames);
     return o_data.get() + pos.GetIndex();
   }
 };
 
-#endif /* GOSOUNDTYPEDBUFFERLOOPMONOMANAGED_H */
+#endif /* GOSOUNDTYPEDBUFFERMONOLOOPMANAGED_H */

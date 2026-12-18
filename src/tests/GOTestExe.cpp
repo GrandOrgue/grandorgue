@@ -50,6 +50,7 @@
 #include "testing/sound/buffer/GOTestPerfSoundBufferMutable.h"
 #include "testing/sound/buffer/GOTestPerfSoundBufferPlanarMutable.h"
 #include "testing/sound/buffer/GOTestSoundBuffer.h"
+#include "testing/sound/buffer/GOTestSoundBufferLoopBase.h"
 #include "testing/sound/buffer/GOTestSoundBufferManaged.h"
 #include "testing/sound/buffer/GOTestSoundBufferMono.h"
 #include "testing/sound/buffer/GOTestSoundBufferMutable.h"
@@ -57,8 +58,7 @@
 #include "testing/sound/buffer/GOTestSoundBufferPlanar.h"
 #include "testing/sound/buffer/GOTestSoundBufferPlanarManaged.h"
 #include "testing/sound/buffer/GOTestSoundBufferPlanarMutable.h"
-#include "testing/sound/buffer/GOTestSoundTypedBufferLoopBase.h"
-#include "testing/sound/buffer/GOTestSoundTypedBufferLoopMonoManaged.h"
+#include "testing/sound/buffer/GOTestSoundTypedBufferMonoLoopManaged.h"
 #include "testing/sound/dsp-kernels/GOTestPerfSoundLinearFaderCore.h"
 #include "testing/sound/dsp-kernels/GOTestPerfSoundResample.h"
 #include "testing/sound/dsp-kernels/GOTestSoundConversions.h"
@@ -287,8 +287,8 @@ int main(int argc, char *argv[]) {
   GOTestSoundBufferPlanar testSoundBufferPlanar;
   GOTestSoundBufferPlanarMutable testSoundBufferPlanarMutable;
   GOTestSoundBufferPlanarManaged testSoundBufferPlanarManaged;
-  GOTestSoundTypedBufferLoopBase testSoundTypedBufferLoopBase;
-  GOTestSoundTypedBufferLoopMonoManaged testSoundTypedBufferLoopMonoManaged;
+  GOTestSoundBufferLoopBase testSoundBufferLoopBase;
+  GOTestSoundTypedBufferMonoLoopManaged testSoundTypedBufferMonoLoopManaged;
   GOTestPerfSoundBufferMutable testPerfSoundBufferMutable;
   GOTestPerfSoundBufferPlanarMutable testPerfSoundBufferPlanarMutable;
   GOTestSoundProcessingChain testSoundProcessingChain;
