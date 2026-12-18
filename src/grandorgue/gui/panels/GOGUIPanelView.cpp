@@ -43,13 +43,32 @@ GOGUIPanelView *GOGUIPanelView::createWithFrame(
   return new GOGUIPanelView(doc, panel, frame);
 }
 
+GOGUIPanelView *GOGUIPanelView::createEmbedded(
+  GODocumentBase *doc, GOGUIPanel *panel, wxTopLevelWindow *mainWindow) {
+  GOGUIPanelView *pView = new GOGUIPanelView(doc, panel, mainWindow, true);
+
+  pView->InitEmbedded();
+  return pView;
+}
+
 GOGUIPanelView::GOGUIPanelView(
-  GODocumentBase *doc, GOGUIPanel *panel, wxTopLevelWindow *topWindow)
+  GODocumentBase *doc,
+  GOGUIPanel *panel,
+  wxTopLevelWindow *topWindow,
+  bool isEmbedded)
   : wxScrolledWindow(topWindow),
-    GODocumentView(doc, topWindow),
+    // an embedded view is shown/hidden/destroyed by itself, a detached view
+    // together with its own frame
+    GODocumentView(doc, isEmbedded ? (wxWindow *)this : topWindow),
     m_panelwidget(new GOGUIPanelWidget(panel, this)),
     m_panel(panel),
-    m_TopWindow(topWindow) {
+    m_TopWindow(topWindow),
+    m_IsEmbedded(isEmbedded),
+    m_NaturalSize(panel->GetWidth(), panel->GetHeight()) {}
+
+GOGUIPanelView::GOGUIPanelView(
+  GODocumentBase *doc, GOGUIPanel *panel, wxTopLevelWindow *topWindow)
+  : GOGUIPanelView(doc, panel, topWindow, false) {
   // Set a black background color (especially useful if user switches to full
   // screen)
   topWindow->SetBackgroundColour(*wxBLACK);
@@ -105,6 +124,22 @@ GOGUIPanelView::GOGUIPanelView(
     topWindow->Bind(wxEVT_CHAR_HOOK, &GOGUIPanelView::OnCharHook, this);
 }
 
+void GOGUIPanelView::InitEmbedded() {
+  // The view lives inside the main window. It must not change the main
+  // window's size or decorations: the main window places it in its sizer.
+  // GOAppWindow's own EVT_CHAR_HOOK already handles the keyboard shortcuts.
+  SetBackgroundColour(*wxBLACK);
+  SetMinSize(wxSize(100, 100));
+  SetSize(m_NaturalSize);
+
+  wxSize scaledsize = m_panelwidget->SetInitialSize(m_NaturalSize);
+
+  SetScrollRate(5, 5);
+  SetVirtualSize(scaledsize);
+  m_panelwidget->SetPosition(wxPoint(0, 0));
+  m_panel->SetView(this);
+}
+
 GOGUIPanelView::~GOGUIPanelView() {
   if (m_TopWindow && m_TopWindow != wxTheApp->GetTopWindow())
     m_TopWindow->Unbind(wxEVT_CHAR_HOOK, &GOGUIPanelView::OnCharHook, this);
@@ -145,7 +180,10 @@ void GOGUIPanelView::AddEvent(GOGUIControl *control) {
 }
 
 void GOGUIPanelView::SyncState() {
-  if (m_TopWindow)
+  // the main window position belongs to the main window, not to the panel
+  if (m_IsEmbedded && m_panel)
+    m_panel->SetInitialOpenWindow(true);
+  else if (m_TopWindow)
     m_panel->CaptureSizeInfo(*m_TopWindow);
 }
 
@@ -199,8 +237,10 @@ void GOGUIPanelView::OnSize(wxSizeEvent &event) {
     m_panelwidget->SetPosition(wxPoint(0, 0));
 
     // In a direction where the actual window size is larger than the
-    // size of the panel (=scaledsize), the panel needs to be centered
-    wxSize actualsize = GetParent()->GetClientSize();
+    // size of the panel (=scaledsize), the panel needs to be centered.
+    // Use the size of the view itself: when the view is embedded in the
+    // main window, the parent's client area also contains other controls
+    const wxSize &actualsize = newSize;
 
     if (actualsize.GetWidth() > maxSize.GetWidth())
       m_panelwidget->CentreOnParent(wxHORIZONTAL);

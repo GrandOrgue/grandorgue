@@ -26,6 +26,7 @@
 class GOAudioGauge;
 class GOButtonControl;
 class GOConfig;
+class GOGUIPanelView;
 class GOGuiApp;
 class GOGuiOrgan;
 class GOMidiEvent;
@@ -70,7 +71,8 @@ private:
   std::unique_ptr<GOGuiOrgan> mp_organ;
   GOOrganController *p_OrganController;
   wxToolBar *m_ToolBar;
-  // the main window content below the main toolbar
+  // the main window content below the main toolbar: the optional extra
+  // toolbar and the optional embedded organ panel
   wxBoxSizer *p_MainSizer;
   // the number of the tools of the main toolbar without the optional ones
   unsigned m_NBaseTools;
@@ -78,6 +80,10 @@ private:
   wxToolBar *p_ExtraToolBar;
   // the hashes of the organs of the favorite organ buttons, in button order
   std::vector<wxString> m_FavoriteOrganHashes;
+  // whether the last layout had an embedded organ panel
+  bool m_HadEmbeddedView;
+  // the size of the window with the embedded organ panel when not maximized
+  GOLogicalRect m_EmbeddedNormalRect;
   // refreshes the MIDI player state in the status bar
   wxTimer m_StatusTimer;
   // the texts shown in the status bar fields
@@ -116,10 +122,16 @@ private:
   void UpdateSize();
   void UpdateVolumeControlWithSettings();
 
+  /** Sets the window position and size, kept within the size limits */
+  void ApplyRect(wxRect rect);
+  /** Stores the window size with the embedded organ panel in the settings */
+  void SaveEmbeddedWindowState();
+  /** @return the organ panel view embedded in the main window, or nullptr */
+  GOGUIPanelView *FindEmbeddedView() const;
   /**
-   * Lays out the optional toolbar row and adjusts the size and the size
-   * limits of the main window to the toolbars.
-   * @param isToFit set the width to the natural width of the toolbars
+   * Places the embedded organ panel (if any) into the window layout and
+   * adjusts the size limits of the main window.
+   * @param isToFit resize the window to the natural size of its content
    */
   void UpdateLayout(bool isToFit = false);
   /**

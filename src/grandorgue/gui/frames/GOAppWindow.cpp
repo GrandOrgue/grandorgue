@@ -46,6 +46,7 @@
 #include "gui/dialogs/settings/GOSettingsReason.h"
 #include "gui/frames/GOToolbarIcons.h"
 #include "gui/panels/GOGUIPanel.h"
+#include "gui/panels/GOGUIPanelView.h"
 #include "gui/wxcontrols/GOAudioGauge.h"
 #include "gui/wxcontrols/go_gui_utils.h"
 #include "loader/cache/GOCacheCleaner.h"
@@ -190,6 +191,8 @@ GOAppWindow::GOAppWindow(
     p_MainSizer(NULL),
     m_NBaseTools(0),
     p_ExtraToolBar(NULL),
+    m_HadEmbeddedView(false),
+    m_EmbeddedNormalRect(),
     m_StatusTimer(this, ID_STATUS_TIMER),
     m_SamplerUsage(NULL),
     m_VolumeControl(NULL),
@@ -315,6 +318,9 @@ GOAppWindow::GOAppWindow(
   m_panel_menu = new wxMenu();
 
   p_ViewMenu = new wxMenu();
+  p_ViewMenu->AppendCheckItem(
+    ID_VIEW_EMBED_PANEL, _("Organ panel in the &main window"));
+  p_ViewMenu->AppendSeparator();
   p_ViewMenu->AppendCheckItem(
     ID_VIEW_TB_AUDIO_RECORDER, _("Toolbar: &audio recorder buttons"));
   p_ViewMenu->AppendCheckItem(
@@ -513,7 +519,22 @@ bool GOAppWindow::AdjustVolumeControlWithSettings() {
   return rc;
 }
 
-void GOAppWindow::UpdateSize() { UpdateLayout(true); }
+void GOAppWindow::UpdateSize() {
+  // fit the toolbar-only window; never shrink an embedded organ panel
+  UpdateLayout(!FindEmbeddedView());
+}
+
+GOGUIPanelView *GOAppWindow::FindEmbeddedView() const {
+  GOGUIPanelView *pFound = nullptr;
+
+  for (wxWindow *pWin : GetChildren()) {
+    GOGUIPanelView *pView = dynamic_cast<GOGUIPanelView *>(pWin);
+
+    if (!pFound && pView && pView->IsEmbedded() && !pWin->IsBeingDeleted())
+      pFound = pView;
+  }
+  return pFound;
+}
 
 void GOAppWindow::UpdateLayout(bool isToFit) {
   wxToolBar *tb = GetToolBar();
@@ -521,6 +542,26 @@ void GOAppWindow::UpdateLayout(bool isToFit) {
   tb->Realize();
   if (p_ExtraToolBar)
     p_ExtraToolBar->Realize();
+
+  GOGUIPanelView *pView = FindEmbeddedView();
+  bool isNewView = false;
+
+  if (!pView && m_HadEmbeddedView) {
+    // the organ panel has just been removed: remember the window size for
+    // the next time and leave the maximized state
+    SaveEmbeddedWindowState();
+    if (IsMaximized())
+      Maximize(false);
+  }
+  // maximizing makes sense only with the organ panel
+  SetWindowStyleFlag(
+    pView ? GetWindowStyleFlag() | wxMAXIMIZE_BOX
+          : GetWindowStyleFlag() & ~wxMAXIMIZE_BOX);
+
+  if (pView && !p_MainSizer->GetItem(pView)) {
+    p_MainSizer->Add(pView, 1, wxEXPAND);
+    isNewView = true;
+  }
 
   const int extraHeight
     = p_ExtraToolBar ? p_ExtraToolBar->GetBestSize().GetHeight() : 0;
@@ -537,23 +578,55 @@ void GOAppWindow::UpdateLayout(bool isToFit) {
   SetMinSize(wxDefaultSize);
   SetMaxSize(wxDefaultSize);
 
-  // only the toolbars: the window may be resized horizontally only
-  const wxSize client = GetClientSize();
+  if (!pView) {
+    // only the toolbars: the window may be resized horizontally only
+    const wxSize client = GetClientSize();
 
-  if (isToFit)
-    SetClientSize(bestClientWidth, extraHeight);
-  else if (
-    client.GetHeight() != extraHeight || client.GetWidth() < bestClientWidth) {
-    // keep all the tools visible
-    SetClientSize(std::max(client.GetWidth(), bestClientWidth), extraHeight);
+    if (isToFit || m_HadEmbeddedView)
+      SetClientSize(bestClientWidth, extraHeight);
+    else if (
+      client.GetHeight() != extraHeight
+      || client.GetWidth() < bestClientWidth) {
+      // keep all the tools visible
+      SetClientSize(std::max(client.GetWidth(), bestClientWidth), extraHeight);
+    }
+
+    const wxSize frameSize(GetSize());
+    const int bestFrameWidth
+      = frameSize.GetWidth() - GetClientSize().GetWidth() + bestClientWidth;
+
+    SetMinSize(wxSize(bestFrameWidth / 4, frameSize.GetHeight()));
+    SetMaxSize(wxSize(bestFrameWidth * 4, frameSize.GetHeight()));
+  } else {
+    const GOLogicalRect &savedRect = r_config.GetEmbeddedWindowRect();
+    const bool isToRestore = !isToFit && (isNewView || !m_HadEmbeddedView)
+      && savedRect.width && savedRect.height;
+
+    if (isToRestore) {
+      // the size of the window when the organ panel was last shown
+      ApplyRect(
+        wxRect(savedRect.x, savedRect.y, savedRect.width, savedRect.height));
+      if (r_config.IsEmbeddedWindowMaximized())
+        Maximize(true);
+    } else if (isToFit || isNewView || !m_HadEmbeddedView) {
+      const wxSize natural = pView->GetNaturalSize();
+      const wxRect area = wxDisplay(this).GetClientArea();
+      // leave some room for the window decorations, the menu and the toolbar
+      const int maxWidth = area.GetWidth() * 95 / 100;
+      const int maxHeight = area.GetHeight() * 90 / 100
+        - tb->GetBestSize().GetHeight() - extraHeight - 60;
+      const int width
+        = std::min(std::max(bestClientWidth, natural.GetWidth()), maxWidth);
+      const int height
+        = extraHeight + std::min(natural.GetHeight(), std::max(maxHeight, 100));
+
+      SetClientSize(width, height);
+    } else if (GetClientSize().GetWidth() < bestClientWidth)
+      // keep all the tools visible
+      SetClientSize(bestClientWidth, GetClientSize().GetHeight());
+    SetMinClientSize(wxSize(bestClientWidth / 4, extraHeight + 100));
   }
-
-  const wxSize frameSize(GetSize());
-  const int bestFrameWidth
-    = frameSize.GetWidth() - GetClientSize().GetWidth() + bestClientWidth;
-
-  SetMinSize(wxSize(bestFrameWidth / 4, frameSize.GetHeight()));
-  SetMaxSize(wxSize(bestFrameWidth * 4, frameSize.GetHeight()));
+  m_HadEmbeddedView = pView;
   Layout();
 }
 
@@ -795,8 +868,18 @@ void GOAppWindow::ShowMidiPlayerState() {
 
 void GOAppWindow::OnViewOption(wxCommandEvent &event) {
   const int id = event.GetId();
+  const int oldExtraHeight
+    = p_ExtraToolBar ? p_ExtraToolBar->GetBestSize().GetHeight() : 0;
 
   switch (id) {
+  case ID_VIEW_EMBED_PANEL:
+    r_config.IsMainPanelEmbedded(!r_config.IsMainPanelEmbedded());
+    if (mp_organ && p_OrganController) {
+      mp_organ->ReopenMainPanel();
+      UpdatePanelMenu();
+    }
+    UpdateLayout(true);
+    break;
   case ID_VIEW_STATUSBAR:
     r_config.IsStatusBarShown(!r_config.IsStatusBarShown());
     ApplyStatusBar();
@@ -825,7 +908,19 @@ void GOAppWindow::OnViewOption(wxCommandEvent &event) {
     if (pSetting) {
       (*pSetting)(!(*pSetting)());
       UpdateOptionalTools();
-      UpdateLayout(true);
+      if (FindEmbeddedView()) {
+        // keep the size of the organ panel: grow or shrink the window
+        const int newExtraHeight
+          = p_ExtraToolBar ? p_ExtraToolBar->GetBestSize().GetHeight() : 0;
+        const wxSize client = GetClientSize();
+
+        UpdateLayout(false);
+        SetClientSize(
+          std::max(client.GetWidth(), GetClientSize().GetWidth()),
+          client.GetHeight() + newExtraHeight - oldExtraHeight);
+        Layout();
+      } else
+        UpdateLayout(true);
     }
   }
   }
@@ -834,6 +929,9 @@ void GOAppWindow::OnViewOption(wxCommandEvent &event) {
 
 void GOAppWindow::OnUpdateViewOption(wxUpdateUIEvent &event) {
   switch (event.GetId()) {
+  case ID_VIEW_EMBED_PANEL:
+    event.Check(r_config.IsMainPanelEmbedded());
+    break;
   case ID_VIEW_TB_AUDIO_RECORDER:
     event.Check(r_config.IsToolbarAudioRecorderShown());
     break;
@@ -948,22 +1046,52 @@ GOLogicalRect GOAppWindow::GetPosSize() const {
 }
 
 void GOAppWindow::SetPosSize(const GOLogicalRect &lRect) {
-  if (lRect.width && lRect.height) { // settings are valid
+  // place a just created embedded organ panel first, so that the size limits
+  // below are already the ones with the panel
+  UpdateLayout(false);
+
+  const bool isEmbedded = FindEmbeddedView();
+
+  // With an embedded organ panel, the size stored when the panel was last
+  // shown is used (UpdateLayout has applied it), not the organ's one
+  if (
+    lRect.width && lRect.height // settings are valid
+    && !(isEmbedded && r_config.GetEmbeddedWindowRect().height)) {
     wxRect rect(lRect.x, lRect.y, lRect.width, lRect.height);
 
-    const wxRect minSize(GetMinSize());
-    const wxRect maxSize(GetMaxSize());
-
-    if (rect.width < minSize.width)
-      rect.width = minSize.width;
-    if (rect.width > maxSize.width)
-      rect.width = maxSize.width;
-    if (rect.height < minSize.height)
-      rect.height = minSize.height;
-    if (rect.height > maxSize.height)
-      rect.height = maxSize.height;
-    SetSize(rect);
+    if (isEmbedded && rect.height < GetSize().GetHeight() / 2) {
+      // the saved size is a toolbar-only one (from the time the panel was not
+      // embedded): keep the size fitted to the panel, use only the position
+      rect.width = std::max(rect.width, GetSize().GetWidth());
+      rect.height = GetSize().GetHeight();
+    }
+    ApplyRect(rect);
   }
+}
+
+void GOAppWindow::ApplyRect(wxRect rect) {
+  const wxSize minSize(GetMinSize());
+  const wxSize maxSize(GetMaxSize());
+
+  // a limit of wxDefaultCoord means no limit
+  if (minSize.GetWidth() > 0 && rect.width < minSize.GetWidth())
+    rect.width = minSize.GetWidth();
+  if (maxSize.GetWidth() > 0 && rect.width > maxSize.GetWidth())
+    rect.width = maxSize.GetWidth();
+  if (minSize.GetHeight() > 0 && rect.height < minSize.GetHeight())
+    rect.height = minSize.GetHeight();
+  if (maxSize.GetHeight() > 0 && rect.height > maxSize.GetHeight())
+    rect.height = maxSize.GetHeight();
+  SetSize(rect);
+}
+
+void GOAppWindow::SaveEmbeddedWindowState() {
+  const bool isMaximized = IsMaximized();
+
+  r_config.SetEmbeddedWindowRect(
+    isMaximized ? m_EmbeddedNormalRect : GetPosSize());
+  r_config.SetEmbeddedWindowMaximized(isMaximized);
+  r_config.Flush();
 }
 
 void GOAppWindow::UpdateReleaseLength(unsigned releaseLength) {
@@ -1109,6 +1237,7 @@ bool GOAppWindow::CloseOrgan(bool isForce) {
         p_OrganController = nullptr;
         mp_organ.reset();
         UpdatePanelMenu();
+        UpdateLayout(false);
       } else
         isClosed = false;
     }
@@ -1141,6 +1270,7 @@ void GOAppWindow::LoadOrgan(const GOOrgan &organ, const wxString &cmb) {
     if (p_OrganController)
       p_OrganController->SetModificationListener(this);
     EnsureOrganStartedIfReady();
+    UpdateLayout(false);
     if (r_config.IsToolbarFavoritesShown())
       // the list of the organs may have changed
       CallAfter([this]() {
@@ -1166,6 +1296,7 @@ void GOAppWindow::OnPanel(wxCommandEvent &event) {
 
   if (mp_organ && no < mp_organ->GetPanelCount())
     mp_organ->ShowPanel(no);
+  UpdateLayout(false);
 }
 
 void GOAppWindow::OnIsModifiedChanged(bool modified) {
@@ -1276,6 +1407,9 @@ void GOAppWindow::UpdateTemperamentMenu() {
 void GOAppWindow::OnSize(wxSizeEvent &event) {
   // the extra toolbar and the embedded organ panel are in p_MainSizer
   Layout();
+  if (m_HadEmbeddedView && !IsMaximized() && !IsIconized())
+    // the size to restore after maximizing
+    m_EmbeddedNormalRect = GetPosSize();
 }
 
 void GOAppWindow::OnMeters(wxCommandEvent &event) {

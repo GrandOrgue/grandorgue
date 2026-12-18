@@ -5352,6 +5352,10 @@ msgid "&View"
 msgstr "&Nézet"
 
 #: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Organ panel in the &main window"
+msgstr "Orgonalap a &főablakban"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
 msgid "Toolbar: &audio recorder buttons"
 msgstr "Eszköztár: &hangfelvevő gombjai"
 
