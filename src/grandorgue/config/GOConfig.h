@@ -209,6 +209,18 @@ public:
 
   GOSettingBool CheckForUpdatesAtStartup;
 
+  // Main window customization
+  // Whether the status bar with the MIDI player state is shown
+  GOSettingBool IsStatusBarShown;
+  // Optional toolbar groups of the main window
+  GOSettingBool IsToolbarAudioRecorderShown;
+  GOSettingBool IsToolbarMidiRecorderShown;
+  GOSettingBool IsToolbarMidiPlayerShown;
+  GOSettingBool IsToolbarFavoritesShown;
+  // Hashes of the organs hidden from the favorite organs toolbar, separated by
+  // spaces
+  GOSettingString ToolbarHiddenOrgans;
+
   GOMidiDeviceConfigList m_MidiIn;
   GOMidiDeviceConfigList m_MidiOut;
 

@@ -1,3 +1,5 @@
+- Added optional toolbar buttons of the audio recorder, the MIDI recorder, the MIDI player and the favorite organs to the main window (View menu)
+- Added a status bar to the main window showing the name and the progress of the file played by the MIDI player (View menu)
 - Added volume -/+ buttons to the Master Controls panel
 - Fixed Windows builds after MSYS2 replaced wxWidgets 3.3 with 3.4 by selecting the latest available wxWidgets MSYS2 package automatically
 - Dropped support of x86_64 CPUs without AVX2 and armhf CPUs without NEON or VFPv4 in the ready-made builds; such CPUs can still be supported by building GrandOrgue from the sources, see "Building for old processors" in BUILD.md https://github.com/GrandOrgue/grandorgue/discussions/2745
