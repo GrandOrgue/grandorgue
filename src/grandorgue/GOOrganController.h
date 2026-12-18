@@ -389,6 +389,9 @@ public:
     const wxString &filename,
     const GOConfig::MidiChannelMappingChooser &chooseMapping);
 
+  /** @return the MIDI player of this organ (nullptr if not created yet) */
+  GOMidiPlayer *GetMidiPlayer() const { return m_MidiPlayer; }
+
   /** The lowest master gain in dB accepted by SetGain() */
   static constexpr int MIN_GAIN_DB = -120;
   /** The highest master gain in dB accepted by SetGain() */

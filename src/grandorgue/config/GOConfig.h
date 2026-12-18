@@ -209,6 +209,10 @@ public:
 
   GOSettingBool CheckForUpdatesAtStartup;
 
+  // Main window customization
+  // Whether the status bar with the MIDI player state is shown
+  GOSettingBool IsStatusBarShown;
+
   GOMidiDeviceConfigList m_MidiIn;
   GOMidiDeviceConfigList m_MidiOut;
 

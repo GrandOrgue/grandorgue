@@ -13,6 +13,7 @@
 #include <wx/display.h>
 #include <wx/fileconf.h>
 #include <wx/filedlg.h>
+#include <wx/filename.h>
 #include <wx/image.h>
 #include <wx/menu.h>
 #include <wx/msgdlg.h>
@@ -20,6 +21,7 @@
 #include <wx/sizer.h>
 #include <wx/spinctrl.h>
 #include <wx/splash.h>
+#include <wx/statusbr.h>
 #include <wx/textctrl.h>
 #include <wx/toolbar.h>
 
@@ -42,6 +44,7 @@
 #include "gui/wxcontrols/GOAudioGauge.h"
 #include "gui/wxcontrols/go_gui_utils.h"
 #include "loader/cache/GOCacheCleaner.h"
+#include "midi/GOMidiPlayer.h"
 #include "midi/GOMidiSystem.h"
 #include "midi/events/GOMidiEvent.h"
 #include "sound/GOSoundSystem.h"
@@ -141,6 +144,10 @@ EVT_UPDATE_CHECKING_COMPLETION(GOAppWindow::OnUpdateCheckingCompletion)
 EVT_UPDATE_UI_RANGE(
   ID_FILE_RELOAD, ID_AUDIO_MEMSET, GOAppWindow::OnUpdateLoaded)
 EVT_UPDATE_UI_RANGE(ID_PRESET_0, ID_PRESET_LAST, GOAppWindow::OnUpdateLoaded)
+EVT_MENU_RANGE(ID_VIEW_FIRST, ID_VIEW_LAST, GOAppWindow::OnViewOption)
+EVT_UPDATE_UI_RANGE(
+  ID_VIEW_FIRST, ID_VIEW_LAST, GOAppWindow::OnUpdateViewOption)
+EVT_TIMER(ID_STATUS_TIMER, GOAppWindow::OnStatusTimer)
 END_EVENT_TABLE()
 
 GOAppWindow::GOAppWindow(
@@ -164,7 +171,9 @@ GOAppWindow::GOAppWindow(
     m_panel_menu(NULL),
     m_favorites_menu(NULL),
     m_recent_menu(NULL),
+    p_ViewMenu(NULL),
     p_OrganController(nullptr),
+    m_StatusTimer(this, ID_STATUS_TIMER),
     m_SamplerUsage(NULL),
     m_VolumeControl(NULL),
     m_VolumeGauge(),
@@ -288,9 +297,14 @@ GOAppWindow::GOAppWindow(
     wxITEM_NORMAL);
   m_panel_menu = new wxMenu();
 
+  p_ViewMenu = new wxMenu();
+  p_ViewMenu->AppendCheckItem(
+    ID_VIEW_STATUSBAR, _("&Status bar (MIDI player progress)"));
+
   wxMenuBar *menu_bar = new wxMenuBar;
   menu_bar->Append(m_file_menu, _("&File"));
   menu_bar->Append(m_audio_menu, _("&Audio/MIDI"));
+  menu_bar->Append(p_ViewMenu, _("&View"));
   menu_bar->Append(m_panel_menu, _("&Panel"));
   menu_bar->Append(help_menu, _("&Help"));
   SetMenuBar(menu_bar);
@@ -404,16 +418,19 @@ GOAppWindow::GOAppWindow(
     wxITEM_NORMAL);
 
   SetAutoLayout(true);
+  ApplyStatusBar();
 
   UpdateSize();
 
   SetPosSize(r_config.GetMainWindowRect());
+  m_StatusTimer.Start(250);
 
   m_listener.Register(&r_MidiSystem);
   m_isMeterReady = true;
 }
 
 GOAppWindow::~GOAppWindow() {
+  m_StatusTimer.Stop();
   m_isMeterReady = false;
   m_listener.SetCallback(NULL);
   r_SoundSystem.SetCloseListener(nullptr);
@@ -479,6 +496,87 @@ void GOAppWindow::UpdateSize() {
   SetMaxSize(wxSize(frameSize.GetWidth() * 4, frameSize.GetHeight()));
 }
 
+void GOAppWindow::ApplyStatusBar() {
+  wxStatusBar *pStatusBar = GetStatusBar();
+
+  if (r_config.IsStatusBarShown() && !pStatusBar) {
+    const int widths[] = {-3, -1};
+
+    CreateStatusBar(N_STATUS_FIELDS);
+    SetStatusWidths(N_STATUS_FIELDS, widths);
+    for (wxString &statusText : m_StatusTexts)
+      statusText = wxEmptyString;
+    UpdateStatusBar();
+  } else if (!r_config.IsStatusBarShown() && pStatusBar) {
+    SetStatusBar(nullptr);
+    pStatusBar->Destroy();
+  }
+}
+
+static wxString format_time(GOTime ms) {
+  const long secs = (ms / 1000).ToLong();
+
+  return wxString::Format(
+    wxT("%ld:%02ld:%02ld"), secs / 3600, (secs / 60) % 60, secs % 60);
+}
+
+void GOAppWindow::UpdateStatusBar() {
+  if (GetStatusBar())
+    ShowMidiPlayerState();
+}
+
+void GOAppWindow::ShowMidiPlayerState() {
+  GOMidiPlayer *pPlayer
+    = p_OrganController ? p_OrganController->GetMidiPlayer() : nullptr;
+  wxString texts[N_STATUS_FIELDS];
+
+  if (pPlayer && !pPlayer->GetFileName().IsEmpty()) {
+    const wxString name = wxFileName(pPlayer->GetFileName()).GetFullName();
+    const GOTime length = pPlayer->GetLengthMs();
+    const GOTime pos = pPlayer->GetPositionMs();
+    wxString state;
+
+    if (pPlayer->IsPaused())
+      state = _("Paused");
+    else if (pPlayer->IsPlaying())
+      state = _("Playing");
+    else
+      state = _("Loaded");
+    texts[0] = wxString::Format(wxT("%s: %s"), state, name);
+    texts[1]
+      = wxString::Format(wxT("%s / %s"), format_time(pos), format_time(length));
+    if (length > 0)
+      texts[1] += wxString::Format(
+        wxT("  (%d%%)"), (int)(pos.ToDouble() * 100.0 / length.ToDouble()));
+  } else
+    texts[0] = p_OrganController ? _("No MIDI file loaded") : wxString();
+
+  for (unsigned fieldI = 0; fieldI < N_STATUS_FIELDS; fieldI++)
+    if (texts[fieldI] != m_StatusTexts[fieldI]) {
+      m_StatusTexts[fieldI] = texts[fieldI];
+      SetStatusText(texts[fieldI], fieldI);
+    }
+}
+
+void GOAppWindow::OnViewOption(wxCommandEvent &event) {
+  switch (event.GetId()) {
+  case ID_VIEW_STATUSBAR:
+    r_config.IsStatusBarShown(!r_config.IsStatusBarShown());
+    ApplyStatusBar();
+    UpdateSize();
+    break;
+  }
+  r_config.Flush();
+}
+
+void GOAppWindow::OnUpdateViewOption(wxUpdateUIEvent &event) {
+  switch (event.GetId()) {
+  case ID_VIEW_STATUSBAR:
+    event.Check(r_config.IsStatusBarShown());
+    break;
+  }
+}
+
 GOLogicalRect GOAppWindow::GetPosSize() const {
   GOLogicalRect lRect;
   const wxRect gRect(GetRect());
@@ -493,6 +591,7 @@ GOLogicalRect GOAppWindow::GetPosSize() const {
 void GOAppWindow::SetPosSize(const GOLogicalRect &lRect) {
   if (lRect.width && lRect.height) { // settings are valid
     wxRect rect(lRect.x, lRect.y, lRect.width, lRect.height);
+
     const wxRect minSize(GetMinSize());
     const wxRect maxSize(GetMaxSize());
 

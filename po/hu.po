@@ -5346,3 +5346,27 @@ msgid ""
 msgstr ""
 "A GrandOrgue egy virtuális sípos orgona lejátszó, amely a HW1-gyel "
 "kompatibilis fájlformátumot támogat."
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "&View"
+msgstr "&Nézet"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "&Status bar (MIDI player progress)"
+msgstr "Á&llapotsor (MIDI-lejátszás állása)"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Paused"
+msgstr "Szünetel"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Playing"
+msgstr "Lejátszás"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Loaded"
+msgstr "Betöltve"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "No MIDI file loaded"
+msgstr "Nincs betöltött MIDI-fájl"
