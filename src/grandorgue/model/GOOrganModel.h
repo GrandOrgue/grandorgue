@@ -91,6 +91,7 @@ protected:
   unsigned m_ODFManualCount;
   unsigned m_ODFRankCount;
   unsigned m_ODFEnclosureCount;
+  unsigned m_ODFTremulantCount;
 
   /**
    * Undoes LoadCmbButtons(): deletes the generals and clears the general
@@ -226,6 +227,11 @@ public:
   int FindSwitchByName(const wxString &name) const;
 
   unsigned GetTremulantCount() const { return m_tremulants.size(); }
+
+  /** @return the number of tremulants declared in the ODF only; excludes the
+   * internal tremulants added later via AddTremulant(). Use it for validating
+   * tremulant references that come from the ODF */
+  unsigned GetODFTremulantCount() const { return m_ODFTremulantCount; }
   GOTremulant *GetTremulant(unsigned index) { return m_tremulants[index]; }
   const GOTremulant *GetTremulant(unsigned index) const {
     return m_tremulants[index];
@@ -235,6 +241,13 @@ public:
    * @return the zero-based index of the tremulant
    */
   unsigned AddTremulant(std::unique_ptr<GOTremulant> &&oTremulant);
+  /**
+   * Deletes the tremulant added by AddTremulant(). The mirror of
+   * AddTremulant(): the tremulant must be the last added one (an assertion
+   * failure in Debug; ignored in Release if it is not the last one).
+   * @param pTremulant the tremulant to remove
+   */
+  void RemoveTremulant(GOTremulant *pTremulant);
   /**
    * Find a tremulant by it's name
    * @param name - the name of tremulant to find
