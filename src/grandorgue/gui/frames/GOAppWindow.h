@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <wx/frame.h>
+#include <wx/timer.h>
 
 #include "gui/size/GOResizable.h"
 #include "help/GOHelpRequestor.h"
@@ -23,7 +24,9 @@
 #include "updater/GOUpdateChecker.h"
 
 class GOAudioGauge;
+class GOButtonControl;
 class GOConfig;
+class GOGUIPanelView;
 class GOGuiApp;
 class GOGuiOrgan;
 class GOMidiEvent;
@@ -32,6 +35,7 @@ class GOOrgan;
 class GOOrganController;
 class GOProgressDialog;
 class GOSoundSystem;
+class wxBoxSizer;
 class wxChoice;
 class wxMsgBoxEvent;
 class wxRenameFileEvent;
@@ -59,10 +63,31 @@ private:
   wxMenu *m_favorites_menu;
   wxMenu *m_recent_menu;
   wxMenu *m_temperament_menu;
+  wxMenu *p_ViewMenu;
+
+  // the number of the status bar fields: the MIDI file and its progress
+  static constexpr unsigned N_STATUS_FIELDS = 2;
 
   std::unique_ptr<GOGuiOrgan> mp_organ;
   GOOrganController *p_OrganController;
   wxToolBar *m_ToolBar;
+  // the main window content below the main toolbar: the optional extra
+  // toolbar and the optional embedded organ panel
+  wxBoxSizer *p_MainSizer;
+  // the number of the tools of the main toolbar without the optional ones
+  unsigned m_NBaseTools;
+  // optional second toolbar row with the favorite organ buttons
+  wxToolBar *p_ExtraToolBar;
+  // the hashes of the organs of the favorite organ buttons, in button order
+  std::vector<wxString> m_FavoriteOrganHashes;
+  // whether the last layout had an embedded organ panel
+  bool m_HadEmbeddedView;
+  // the size of the window with the embedded organ panel when not maximized
+  GOLogicalRect m_EmbeddedNormalRect;
+  // refreshes the MIDI player state in the status bar
+  wxTimer m_StatusTimer;
+  // the texts shown in the status bar fields
+  wxString m_StatusTexts[N_STATUS_FIELDS];
   GOAudioGauge *m_SamplerUsage;
   wxControl *m_VolumeControl;
   wxToolBarToolBase *m_VolumeControlTool;
@@ -96,6 +121,59 @@ private:
   bool AdjustVolumeControlWithSettings();
   void UpdateSize();
   void UpdateVolumeControlWithSettings();
+
+  /** Sets the window position and size, kept within the size limits */
+  void ApplyRect(wxRect rect);
+  /** Stores the window size with the embedded organ panel in the settings */
+  void SaveEmbeddedWindowState();
+  /** @return the organ panel view embedded in the main window, or nullptr */
+  GOGUIPanelView *FindEmbeddedView() const;
+  /**
+   * Places the embedded organ panel (if any) into the window layout and
+   * adjusts the size limits of the main window.
+   * @param isToFit resize the window to the natural size of its content
+   */
+  void UpdateLayout(bool isToFit = false);
+  /**
+   * Updates the optional recorder/player tools at the end of the main toolbar
+   * and (re)creates the favorite organs toolbar according to the settings
+   */
+  void UpdateOptionalTools();
+  /** Appends the enabled recorder/player tool groups to the toolbar */
+  void AddRecorderPlayerTools(wxToolBar *tb);
+  /** @return whether the organ is hidden from the favorite organs toolbar */
+  bool IsOrganHiddenOnToolbar(const wxString &organHash) const;
+  /**
+   * Creates the favorite organs toolbar with a button for each organ that is
+   * not hidden. Fills m_FavoriteOrganHashes
+   * @return the new toolbar, a child of this window
+   */
+  wxToolBar *CreateFavoritesToolBar();
+  /** Lets the user select the organs shown on the favorite organs toolbar */
+  void CustomizeFavoritesToolBar();
+  /** Shows or hides the status bar according to the settings */
+  void ApplyStatusBar();
+  /** Shows the state of the MIDI player in the status bar, if it is shown */
+  void UpdateStatusBar();
+  /** Shows the state of the MIDI player in the existing status bar */
+  void ShowMidiPlayerState();
+  /** @return the organ button control behind a toolbar tool, or nullptr */
+  GOButtonControl *GetToolbarButtonControl(int toolId) const;
+
+  /** Toggles a View menu option and applies it */
+  void OnViewOption(wxCommandEvent &event);
+  /** Shows the state of a View menu option */
+  void OnUpdateViewOption(wxUpdateUIEvent &event);
+  /** Pushes the organ button control behind a toolbar tool */
+  void OnToolbarButton(wxCommandEvent &event);
+  /** Enables a toolbar tool and shows the state of its button control */
+  void OnUpdateToolbarButton(wxUpdateUIEvent &event);
+  /** Loads the organ of a favorite organ button */
+  void OnToolbarFavorite(wxCommandEvent &event);
+  /** Disables the favorite organ button of the loaded organ */
+  void OnUpdateToolbarFavorite(wxUpdateUIEvent &event);
+  /** Refreshes the status bar periodically */
+  void OnStatusTimer(wxTimerEvent &event) { UpdateStatusBar(); }
 
   /** GOSoundCloseListener: stops the organ before the sound system closes. */
   void OnBeforeSoundClose() override;

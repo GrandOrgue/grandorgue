@@ -389,6 +389,16 @@ GOConfig::GOConfig(
       MIDI_PLAY_CHANNELS_PEDAL_LAST),
     CheckForUpdatesAtStartup(
       this, GENERAL, wxT("CheckForUpdatesAtStartup"), true),
+    IsStatusBarShown(this, GENERAL, wxT("StatusBar"), false),
+    IsToolbarAudioRecorderShown(
+      this, GENERAL, wxT("ToolbarAudioRecorder"), false),
+    IsToolbarMidiRecorderShown(
+      this, GENERAL, wxT("ToolbarMidiRecorder"), false),
+    IsToolbarMidiPlayerShown(this, GENERAL, wxT("ToolbarMidiPlayer"), false),
+    IsToolbarFavoritesShown(this, GENERAL, wxT("ToolbarFavorites"), false),
+    ToolbarHiddenOrgans(
+      this, GENERAL, wxT("ToolbarHiddenOrgans"), wxEmptyString),
+    IsMainPanelEmbedded(this, GENERAL, wxT("MainPanelEmbedded"), false),
     m_MidiIn(MIDI_IN),
     m_MidiOut(MIDI_OUT),
     MetronomeMeasure(this, wxT("Metronome"), wxT("Measure"), 0, 32, 4),
@@ -568,6 +578,16 @@ void GOConfig::Load() {
       CMBSetting, wxT("UI"), wxT("MainWindowWidth"), 0, 32000, false, 0);
     m_MainWindowRect.height = (unsigned)cfg.ReadInteger(
       CMBSetting, wxT("UI"), wxT("MainWindowHeight"), 0, 32000, false, 0);
+    m_EmbeddedWindowRect.x = cfg.ReadInteger(
+      CMBSetting, wxT("UI"), wxT("EmbeddedWindowX"), -32000, 32000, false, 0);
+    m_EmbeddedWindowRect.y = cfg.ReadInteger(
+      CMBSetting, wxT("UI"), wxT("EmbeddedWindowY"), -32000, 32000, false, 0);
+    m_EmbeddedWindowRect.width = (unsigned)cfg.ReadInteger(
+      CMBSetting, wxT("UI"), wxT("EmbeddedWindowWidth"), 0, 32000, false, 0);
+    m_EmbeddedWindowRect.height = (unsigned)cfg.ReadInteger(
+      CMBSetting, wxT("UI"), wxT("EmbeddedWindowHeight"), 0, 32000, false, 0);
+    m_IsEmbeddedWindowMaximized = cfg.ReadBoolean(
+      CMBSetting, wxT("UI"), wxT("EmbeddedWindowMaximized"), false, false);
 
     m_Temperaments.Load(cfg);
 
@@ -865,6 +885,14 @@ void GOConfig::Flush() {
   cfg.WriteInteger(wxT("UI"), wxT("MainWindowY"), m_MainWindowRect.y);
   cfg.WriteInteger(wxT("UI"), wxT("MainWindowWidth"), m_MainWindowRect.width);
   cfg.WriteInteger(wxT("UI"), wxT("MainWindowHeight"), m_MainWindowRect.height);
+  cfg.WriteInteger(wxT("UI"), wxT("EmbeddedWindowX"), m_EmbeddedWindowRect.x);
+  cfg.WriteInteger(wxT("UI"), wxT("EmbeddedWindowY"), m_EmbeddedWindowRect.y);
+  cfg.WriteInteger(
+    wxT("UI"), wxT("EmbeddedWindowWidth"), m_EmbeddedWindowRect.width);
+  cfg.WriteInteger(
+    wxT("UI"), wxT("EmbeddedWindowHeight"), m_EmbeddedWindowRect.height);
+  cfg.WriteBoolean(
+    wxT("UI"), wxT("EmbeddedWindowMaximized"), m_IsEmbeddedWindowMaximized);
 
   m_Temperaments.Save(cfg);
 

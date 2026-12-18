@@ -35,6 +35,8 @@ public:
 
   bool WindowExists(WindowType type, void *data);
   bool showWindow(WindowType type, void *data);
+  // closes the window of the given type and data if it is open
+  void closeWindow(WindowType type, void *data);
   void registerWindow(WindowType type, void *data, GODocumentView *window);
   void unregisterWindow(GODocumentView *window);
 };

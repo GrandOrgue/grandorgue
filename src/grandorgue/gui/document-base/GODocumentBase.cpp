@@ -7,6 +7,8 @@
 
 #include "GODocumentBase.h"
 
+#include <algorithm>
+
 #include "GODocumentView.h"
 
 GODocumentBase::GODocumentBase() : m_Windows() {}
@@ -27,6 +29,20 @@ bool GODocumentBase::showWindow(WindowType type, void *data) {
       return true;
     }
   return false;
+}
+
+void GODocumentBase::closeWindow(WindowType type, void *data) {
+  auto it = std::find_if(
+    m_Windows.begin(), m_Windows.end(), [type, data](const WindowInfo &info) {
+      return info.type == type && info.data == data;
+    });
+
+  if (it != m_Windows.end()) {
+    GODocumentView *pWnd = it->window;
+
+    m_Windows.erase(it);
+    pWnd->RemoveView();
+  }
 }
 
 void GODocumentBase::registerWindow(

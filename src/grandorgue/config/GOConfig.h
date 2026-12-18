@@ -107,6 +107,10 @@ private:
   GOTemperamentList m_Temperaments;
 
   GOLogicalRect m_MainWindowRect;
+  // the size of the main window with the embedded organ panel (not maximized)
+  GOLogicalRect m_EmbeddedWindowRect;
+  // whether the main window with the embedded organ panel was maximized
+  bool m_IsEmbeddedWindowMaximized = false;
 
   GOOrgan *CloneOrgan(const GOOrgan &newOrgan) const override;
   bool IsValidOrgan(const GOOrgan *pOrgan) const override;
@@ -209,6 +213,20 @@ public:
 
   GOSettingBool CheckForUpdatesAtStartup;
 
+  // Main window customization
+  // Whether the status bar with the MIDI player state is shown
+  GOSettingBool IsStatusBarShown;
+  // Optional toolbar groups of the main window
+  GOSettingBool IsToolbarAudioRecorderShown;
+  GOSettingBool IsToolbarMidiRecorderShown;
+  GOSettingBool IsToolbarMidiPlayerShown;
+  GOSettingBool IsToolbarFavoritesShown;
+  // Hashes of the organs hidden from the favorite organs toolbar, separated by
+  // spaces
+  GOSettingString ToolbarHiddenOrgans;
+  // Whether the main organ panel is shown inside the main window
+  GOSettingBool IsMainPanelEmbedded;
+
   GOMidiDeviceConfigList m_MidiIn;
   GOMidiDeviceConfigList m_MidiOut;
 
@@ -275,6 +293,20 @@ public:
 
   const GOLogicalRect &GetMainWindowRect() const { return m_MainWindowRect; }
   void SetMainWindowRect(const GOLogicalRect &rect) { m_MainWindowRect = rect; }
+  /** @return the main window size with the embedded organ panel */
+  const GOLogicalRect &GetEmbeddedWindowRect() const {
+    return m_EmbeddedWindowRect;
+  }
+  /** Stores the main window size with the embedded organ panel */
+  void SetEmbeddedWindowRect(const GOLogicalRect &rect) {
+    m_EmbeddedWindowRect = rect;
+  }
+  /** @return whether the main window with the embedded panel was maximized */
+  bool IsEmbeddedWindowMaximized() const { return m_IsEmbeddedWindowMaximized; }
+  /** Stores whether the main window with the embedded panel is maximized */
+  void SetEmbeddedWindowMaximized(bool isMaximized) {
+    m_IsEmbeddedWindowMaximized = isMaximized;
+  }
 
   void Flush();
 };

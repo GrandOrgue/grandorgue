@@ -23,7 +23,24 @@ private:
   GOGUIPanelWidget *m_panelwidget;
   GOGUIPanel *m_panel;
   wxTopLevelWindow *m_TopWindow;
+  // true if the view is placed inside the main window instead of its own frame
+  bool m_IsEmbedded;
+  // the panel size at 100% scaling
+  wxSize m_NaturalSize;
   wxSize m_Scroll;
+
+  /**
+   * Initializes the members only. The public constructor and createEmbedded()
+   * finish the initialization
+   * @param isEmbedded whether the view is placed inside the main window
+   */
+  GOGUIPanelView(
+    GODocumentBase *doc,
+    GOGUIPanel *panel,
+    wxTopLevelWindow *topWindow,
+    bool isEmbedded);
+  /** Sets up a view placed inside the main window */
+  void InitEmbedded();
 
   void OnSize(wxSizeEvent &event);
   void OnCharHook(wxKeyEvent &e);
@@ -32,6 +49,15 @@ public:
   GOGUIPanelView(
     GODocumentBase *doc, GOGUIPanel *panel, wxTopLevelWindow *parent);
   ~GOGUIPanelView();
+
+  // creates a PanelView as a child of the main window (no own frame).
+  // The main window is responsible for placing it into its layout
+  static GOGUIPanelView *createEmbedded(
+    GODocumentBase *doc, GOGUIPanel *panel, wxTopLevelWindow *mainWindow);
+
+  bool IsEmbedded() const { return m_IsEmbedded; }
+  // the size of the panel at 100% scaling
+  const wxSize &GetNaturalSize() const { return m_NaturalSize; }
 
   void AddEvent(GOGUIControl *control);
 
