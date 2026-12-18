@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <wx/frame.h>
+#include <wx/timer.h>
 
 #include "gui/size/GOResizable.h"
 #include "help/GOHelpRequestor.h"
@@ -59,10 +60,18 @@ private:
   wxMenu *m_favorites_menu;
   wxMenu *m_recent_menu;
   wxMenu *m_temperament_menu;
+  wxMenu *p_ViewMenu;
+
+  // the number of the status bar fields: the MIDI file and its progress
+  static constexpr unsigned N_STATUS_FIELDS = 2;
 
   std::unique_ptr<GOGuiOrgan> mp_organ;
   GOOrganController *p_OrganController;
   wxToolBar *m_ToolBar;
+  // refreshes the MIDI player state in the status bar
+  wxTimer m_StatusTimer;
+  // the texts shown in the status bar fields
+  wxString m_StatusTexts[N_STATUS_FIELDS];
   GOAudioGauge *m_SamplerUsage;
   wxControl *m_VolumeControl;
   wxToolBarToolBase *m_VolumeControlTool;
@@ -96,6 +105,20 @@ private:
   bool AdjustVolumeControlWithSettings();
   void UpdateSize();
   void UpdateVolumeControlWithSettings();
+
+  /** Shows or hides the status bar according to the settings */
+  void ApplyStatusBar();
+  /** Shows the state of the MIDI player in the status bar, if it is shown */
+  void UpdateStatusBar();
+  /** Shows the state of the MIDI player in the existing status bar */
+  void ShowMidiPlayerState();
+
+  /** Toggles a View menu option and applies it */
+  void OnViewOption(wxCommandEvent &event);
+  /** Shows the state of a View menu option */
+  void OnUpdateViewOption(wxUpdateUIEvent &event);
+  /** Refreshes the status bar periodically */
+  void OnStatusTimer(wxTimerEvent &event) { UpdateStatusBar(); }
 
   /** GOSoundCloseListener: stops the organ before the sound system closes. */
   void OnBeforeSoundClose() override;
