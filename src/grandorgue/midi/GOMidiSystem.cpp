@@ -113,6 +113,7 @@ void GOMidiSystem::OnDiscoveryTimer(wxTimerEvent &WXUNUSED(event)) {
 
 void GOMidiSystem::OpenDevices(bool isToReconnectActive) {
   const GOPortsConfig &portsConfig(m_config.GetMidiPortsConfig());
+  const bool isToAutoAdd = m_config.IsToAutoAddMidi();
 
   UpdateDevices(portsConfig);
 
@@ -120,7 +121,7 @@ void GOMidiSystem::OpenDevices(bool isToReconnectActive) {
     OpenOrClosePort(
       pPort,
       m_config.m_MidiIn,
-      isToReconnectActive && m_config.IsToAutoAddMidi(),
+      isToReconnectActive && isToAutoAdd,
       isToReconnectActive);
   for (GOMidiPort *pPort : m_midi_out_devices)
     OpenOrClosePort(pPort, m_config.m_MidiOut, false, isToReconnectActive);
@@ -169,13 +170,8 @@ bool GOMidiSystem::OpenPort(
   GOMidiPort *pPort, const GOMidiDeviceConfig &devConf) {
   const unsigned id = m_MidiMap.EnsureLogicalName(devConf.GetLogicalName());
   GOMidiInPort *pInPort = dynamic_cast<GOMidiInPort *>(pPort);
-  bool isOpen = false;
 
-  if (pInPort)
-    isOpen = pInPort->Open(id, devConf.m_ChannelShift);
-  else
-    isOpen = pPort->Open(id);
-  return isOpen;
+  return pInPort ? pInPort->Open(id, devConf.m_ChannelShift) : pPort->Open(id);
 }
 
 bool GOMidiSystem::HasActiveDevice() {

@@ -34,7 +34,7 @@ class wxTimerEvent;
  */
 
 class GOMidiSystem : public wxEvtHandler {
-  friend class GOTestMidiSystem;
+  friend class GOTestMidiSystem; // the unit tests drive the discovery timer
 
 private:
   GOConfig &m_config;
