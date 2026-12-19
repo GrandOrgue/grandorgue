@@ -44,17 +44,17 @@ constexpr const char *OUTPUT_32 = "Output:32";
 // so each concrete class keeps its own override.
 template <class Base> class TestMidiPort : public Base {
 protected:
-  const bool m_Available;
+  const bool m_IsAvailable;
 
 public:
-  unsigned m_Opens = 0;
-
-  TestMidiPort(GOMidiSystem &midi, const wxString &name, bool available = true)
-    : Base(&midi, PORT_NAME, API_NAME, name, name), m_Available(available) {}
+  TestMidiPort(
+    GOMidiSystem &midi, const wxString &name, bool isAvailable = true)
+    : Base(&midi, PORT_NAME, API_NAME, name, name),
+      m_IsAvailable(isAvailable) {}
 
   bool BeginOpen() {
-    ++m_Opens;
-    return m_Available;
+    this->m_IsActive = m_IsAvailable;
+    return m_IsAvailable;
   }
 };
 
@@ -63,7 +63,6 @@ public:
   using TestMidiPort<GOMidiInPort>::TestMidiPort;
 
   bool Open(unsigned id, int channelShift) override {
-    m_IsActive = m_Available;
     return BeginOpen() && GOMidiInPort::Open(id, channelShift);
   }
 
@@ -75,7 +74,6 @@ public:
   using TestMidiPort<GOMidiOutPort>::TestMidiPort;
 
   bool Open(unsigned id) override {
-    m_IsActive = m_Available;
     return BeginOpen() && GOMidiOutPort::Open(id);
   }
 
@@ -91,99 +89,107 @@ void configure_test_ports(GOConfig &config) {
 
 } // namespace
 
+GOMidiDeviceConfig *GOTestMidiSystem::appendTestDevices(GOConfig &config) {
+  GOMidiDeviceConfig *pInput = config.m_MidiIn.Append(
+    KEYBOARD, KEYBOARD_REGEX, PORT_NAME, API_NAME, true);
+
+  config.m_MidiOut.Append(CONSOLE, CONSOLE_REGEX, PORT_NAME, API_NAME, true);
+  return pInput;
+}
+
+void GOTestMidiSystem::addTestPorts(
+  GOMidiSystem &midi, GOMidiPort *oIn, GOMidiPort *oOut) {
+  midi.m_midi_in_devices.push_back(oIn);
+  midi.m_midi_out_devices.push_back(oOut);
+}
+
+void GOTestMidiSystem::AssertDiscoveryState(
+  const GOMidiSystem &midi, bool isRunning, const char *message) {
+  GOAssert(midi.HasPendingDevices() == isRunning, message);
+  GOAssert(midi.o_DiscoveryTimer->IsRunning() == isRunning, message);
+}
+
 void GOTestMidiSystem::TestLateDiscovery() {
   GOConfig config(GetName(), "");
+
   configure_test_ports(config);
+
   GOMidiSystem midi(config);
-  GOMidiDeviceConfig *input = config.m_MidiIn.Append(
-    KEYBOARD, KEYBOARD_REGEX, PORT_NAME, API_NAME, true);
-  config.m_MidiOut.Append(CONSOLE, CONSOLE_REGEX, PORT_NAME, API_NAME, true);
+  GOMidiDeviceConfig *pInput = appendTestDevices(config);
 
-  input->m_ChannelShift = CHANNEL_SHIFT;
+  pInput->m_ChannelShift = CHANNEL_SHIFT;
   midi.Open();
-  GOAssert(
-    midi.HasPendingDevices(),
-    "Configured ports must stay pending while their devices are absent");
-  GOAssert(
-    midi.o_DiscoveryTimer->IsRunning(),
-    "Absent configured ports must start discovery");
+  AssertDiscoveryState(
+    midi,
+    true,
+    "Absent configured ports must keep discovery pending and running");
 
-  TestMidiInput *in = new TestMidiInput(midi, INPUT_28);
-  TestMidiOutput *out = new TestMidiOutput(midi, OUTPUT_28);
+  TestMidiInput *pIn = new TestMidiInput(midi, INPUT_28);
+  TestMidiOutput *pOut = new TestMidiOutput(midi, OUTPUT_28);
 
-  midi.m_midi_in_devices.push_back(in);
-  midi.m_midi_out_devices.push_back(out);
+  addTestPorts(midi, pIn, pOut);
+
   wxTimerEvent event;
 
   midi.OnDiscoveryTimer(event);
-  GOAssert(in->IsActive(), "A late input must open without a restart");
-  GOAssert(out->IsActive(), "A late output must open without a restart");
+  GOAssert(pIn->IsActive(), "A late input must open without a restart");
+  GOAssert(pOut->IsActive(), "A late output must open without a restart");
   GOAssert(
-    in->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(KEYBOARD),
+    pIn->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(KEYBOARD),
     "A late input must retain its logical ID");
   GOAssert(
-    in->GetChannelShift() == CHANNEL_SHIFT,
+    pIn->GetChannelShift() == CHANNEL_SHIFT,
     "A late input must retain its channel shift");
   GOAssert(
-    out->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(CONSOLE),
+    pOut->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(CONSOLE),
     "A late output must retain its logical ID");
-  GOAssert(
-    !midi.HasPendingDevices(),
-    "Discovery must stop after all configured ports connect");
-  GOAssert(
-    !midi.o_DiscoveryTimer->IsRunning(),
-    "Discovery must stop after all configured ports connect");
+  AssertDiscoveryState(
+    midi, false, "Discovery must stop after all configured ports connect");
 }
 
 void GOTestMidiSystem::TestFailedOpen() {
   GOConfig config(GetName(), "");
+
   configure_test_ports(config);
+
   GOMidiSystem midi(config);
 
-  config.m_MidiIn.Append(KEYBOARD, KEYBOARD_REGEX, PORT_NAME, API_NAME, true);
-  config.m_MidiOut.Append(CONSOLE, CONSOLE_REGEX, PORT_NAME, API_NAME, true);
-  TestMidiInput *unavailableIn = new TestMidiInput(midi, INPUT_28, false);
-  TestMidiOutput *unavailableOut = new TestMidiOutput(midi, OUTPUT_28, false);
+  appendTestDevices(config);
 
-  midi.m_midi_in_devices.push_back(unavailableIn);
-  midi.m_midi_out_devices.push_back(unavailableOut);
+  TestMidiInput *pUnavailableIn = new TestMidiInput(midi, INPUT_28, false);
+  TestMidiOutput *pUnavailableOut = new TestMidiOutput(midi, OUTPUT_28, false);
+
+  addTestPorts(midi, pUnavailableIn, pUnavailableOut);
   midi.Open();
-  GOAssert(
-    midi.HasPendingDevices(),
-    "Failed opens must keep the configuration pending");
-  GOAssert(
-    midi.o_DiscoveryTimer->IsRunning(),
-    "A failed open must continue discovery");
+  AssertDiscoveryState(
+    midi, true, "Failed opens must keep discovery pending and running");
 
-  TestMidiInput *readyIn = new TestMidiInput(midi, INPUT_32);
-  TestMidiOutput *readyOut = new TestMidiOutput(midi, OUTPUT_32);
+  TestMidiInput *pReadyIn = new TestMidiInput(midi, INPUT_32);
+  TestMidiOutput *pReadyOut = new TestMidiOutput(midi, OUTPUT_32);
 
-  midi.m_midi_in_devices.push_back(readyIn);
-  midi.m_midi_out_devices.push_back(readyOut);
+  addTestPorts(midi, pReadyIn, pReadyOut);
+
   wxTimerEvent event;
 
   midi.OnDiscoveryTimer(event);
   GOAssert(
-    readyIn->IsActive(), "Discovery must retry an input at a new address");
+    pReadyIn->IsActive(), "Discovery must retry an input at a new address");
   GOAssert(
-    readyOut->IsActive(), "Discovery must retry an output at a new address");
+    pReadyOut->IsActive(), "Discovery must retry an output at a new address");
   GOAssert(
-    readyIn->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(KEYBOARD),
+    pReadyIn->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(KEYBOARD),
     "A retried input must keep its saved logical mapping");
   GOAssert(
-    readyOut->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(CONSOLE),
+    pReadyOut->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(CONSOLE),
     "A retried output must keep its saved logical mapping");
-  GOAssert(
-    !midi.HasPendingDevices(), "Discovery must stop after successful retries");
-  GOAssert(
-    !midi.o_DiscoveryTimer->IsRunning(),
-    "Discovery must stop after successful retries");
+  AssertDiscoveryState(
+    midi, false, "Discovery must stop after successful retries");
 }
 
 void GOTestMidiSystem::run() {
   wxAppConsole app;
-  std::unique_ptr<wxEventLoopBase> loop(app.GetTraits()->CreateEventLoop());
-  wxEventLoopActivator activeLoop(loop.get());
+  std::unique_ptr<wxEventLoopBase> oLoop(app.GetTraits()->CreateEventLoop());
+  wxEventLoopActivator activeLoop(oLoop.get());
 
   GO_RUN_TEST(TestLateDiscovery())
   GO_RUN_TEST(TestFailedOpen())
