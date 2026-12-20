@@ -87,7 +87,15 @@ enum {
 
   ID_CHECK_FOR_UPDATES,
   ID_DOWNLOAD_NEW_RELEASE,
-  ID_SHOW_RELEASE_CHANGELOG
+  ID_SHOW_RELEASE_CHANGELOG,
+
+  // View menu: main window customization
+  ID_VIEW_FIRST,
+  ID_VIEW_STATUSBAR = ID_VIEW_FIRST,
+  ID_VIEW_LAST = ID_VIEW_STATUSBAR,
+
+  // refreshes the status bar of the main window
+  ID_STATUS_TIMER
 };
 
 #endif

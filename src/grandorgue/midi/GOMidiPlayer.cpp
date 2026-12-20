@@ -131,6 +131,7 @@ void GOMidiPlayer::LoadFile(
   const GOConfig::MidiChannelMappingChooser &chooseMapping) {
   StopPlaying();
   m_content.Clear();
+  m_FileName = wxEmptyString;
 
   GOMidiFileReader reader(r_MidiMap);
 
@@ -164,7 +165,12 @@ void GOMidiPlayer::LoadFile(
         _("MIDI Player"),
         wxOK | wxICON_ERROR,
         NULL);
+    else
+      m_FileName = filename;
   }
+  if (!IsLoaded())
+    m_FileName = wxEmptyString;
+  UpdateDisplay();
 }
 
 bool GOMidiPlayer::IsLoaded() { return m_content.IsLoaded(); }
@@ -228,6 +234,24 @@ void GOMidiPlayer::StopPlaying() {
 }
 
 bool GOMidiPlayer::IsPlaying() { return m_IsPlaying; }
+
+GOTime GOMidiPlayer::GetPositionMs() const {
+  GOTime pos = 0;
+
+  if (m_IsPlaying) {
+    // While paused m_Start holds the elapsed time, otherwise the start time
+    const GOTime elapsed = m_Pause ? m_Start : wxGetLocalTimeMillis() - m_Start;
+    const GOTime length = GetLengthMs();
+
+    pos = m_Speed > 0 ? GOTime((wxLongLong_t)(elapsed.ToDouble() / m_Speed))
+                      : elapsed;
+    if (pos < 0)
+      pos = 0;
+    if (pos > length)
+      pos = length;
+  }
+  return pos;
+}
 
 void GOMidiPlayer::UpdateDisplay() {
   if (!IsLoaded())
