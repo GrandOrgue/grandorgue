@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2024 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -26,6 +26,17 @@ public:
   virtual void ApplyAdditionalSizes(const GOAdditionalSizeKeeper &sizeKeeper) {}
   virtual void CaptureAdditionalSizes(
     GOAdditionalSizeKeeper &sizeKeeper) const {}
+
+  /** Called each time the dialog containing this tab is shown */
+  virtual void OnDialogShown() {}
+
+  /**
+   * Called whenever the dialog containing this tab is hidden (closed by the
+   * user, ended modally or hidden because the organ is closed). It is called
+   * before an auto-destroyable dialog is destroyed, so the tab may still use
+   * its members and close windows of its own.
+   */
+  virtual void OnDialogHidden() {}
 
   /**
    * Makes this tab selected in the book control and shows the erroe message box
