@@ -34,6 +34,7 @@ class GOMidiSystem;
 class GOOrgan;
 class GOProgressMonitor;
 class GOResizable;
+class wxTopLevelWindow;
 
 class GOGuiOrgan : public GODocumentBase, protected GOMidiCallback {
 private:
@@ -174,6 +175,11 @@ private:
    */
   void OnMidiEvent(const GOMidiEvent &event) override;
 
+  /** @return the main window as a top level window, or nullptr */
+  wxTopLevelWindow *GetMainTopLevelWindow() const;
+  /** @return whether the main panel should be shown inside the main window */
+  bool IsMainPanelEmbedded() const;
+
 public:
   /*
    * constructor / destructor
@@ -266,6 +272,10 @@ public:
 
   /** @param id the panel index to show, per GetPanel()/GetPanelCount() */
   void ShowPanel(unsigned id);
+
+  /** Closes and reopens the main panel (panel 0), so that it follows the
+   * current "organ panel in the main window" setting */
+  void ReopenMainPanel();
 
   void ShowOrganSettingsDialog();
   void ShowMidiList();

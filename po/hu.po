@@ -5346,3 +5346,135 @@ msgid ""
 msgstr ""
 "A GrandOrgue egy virtuális sípos orgona lejátszó, amely a HW1-gyel "
 "kompatibilis fájlformátumot támogat."
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "&View"
+msgstr "&Nézet"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Organ panel in the &main window"
+msgstr "Orgonalap a &főablakban"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Toolbar: &audio recorder buttons"
+msgstr "Eszköztár: &hangfelvevő gombjai"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Toolbar: MIDI &recorder buttons"
+msgstr "Eszköztár: MIDI-&felvevő gombjai"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Toolbar: MIDI &player buttons"
+msgstr "Eszköztár: MIDI-&lejátszó gombjai"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Toolbar: &favorite organs"
+msgstr "Eszköztár: &kedvenc orgonák"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "&Status bar (MIDI player progress)"
+msgstr "Á&llapotsor (MIDI-lejátszás állása)"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Audio:"
+msgstr "Hang:"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "MIDI rec.:"
+msgstr "MIDI-felv.:"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "MIDI player:"
+msgstr "MIDI-lejátszó:"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Organs:"
+msgstr "Orgonák:"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Record"
+msgstr "Felvétel"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Record and rename"
+msgstr "Felvétel átnevezéssel"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Load MIDI"
+msgstr "MIDI betöltése"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Load a MIDI file"
+msgstr "MIDI-fájl betöltése"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Play"
+msgstr "Lejátszás"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Pause"
+msgstr "Szünet"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Audio recorder: start recording"
+msgstr "Hangfelvevő: felvétel indítása"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Audio recorder: stop recording"
+msgstr "Hangfelvevő: felvétel leállítása"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Audio recorder: record and ask for the file name at the end"
+msgstr "Hangfelvevő: felvétel, a végén rákérdez a fájlnévre"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "MIDI recorder: start recording"
+msgstr "MIDI-felvevő: felvétel indítása"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "MIDI recorder: stop recording"
+msgstr "MIDI-felvevő: felvétel leállítása"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "MIDI recorder: record and ask for the file name at the end"
+msgstr "MIDI-felvevő: felvétel, a végén rákérdez a fájlnévre"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "MIDI player: play from the beginning"
+msgstr "MIDI-lejátszó: lejátszás az elejétől"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "MIDI player: stop"
+msgstr "MIDI-lejátszó: leállítás"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "MIDI player: pause / continue"
+msgstr "MIDI-lejátszó: szünet / folytatás"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Paused"
+msgstr "Szünetel"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Playing"
+msgstr "Lejátszás"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Loaded"
+msgstr "Betöltve"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "No MIDI file loaded"
+msgstr "Nincs betöltött MIDI-fájl"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "&Customize the favorite organs toolbar..."
+msgstr "A kedvenc orgonák eszköztárának &testreszabása..."
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Select the organs shown on the toolbar:"
+msgstr "Válaszd ki az eszköztáron megjelenő orgonákat:"
+
+#: src/grandorgue/gui/frames/GOAppWindow.cpp
+msgid "Favorite organs toolbar"
+msgstr "Kedvenc orgonák eszköztára"

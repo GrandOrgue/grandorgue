@@ -36,6 +36,7 @@ private:
   GOTimer &r_timer;
   GOMidiSystem *p_midi;
   GOMidiPlayerContent m_content;
+  wxString m_FileName;
   GOLabelControl m_PlayingTime;
   GOTime m_Start;
   unsigned m_PlayingSeconds;
@@ -103,6 +104,14 @@ public:
   void Pause();
   void StopPlaying();
   bool IsPlaying();
+  bool IsPaused() const { return m_IsPlaying && m_Pause; }
+
+  /** @return the path of the loaded MIDI file, or empty if none loaded */
+  const wxString &GetFileName() const { return m_FileName; }
+  /** @return the total playing time of the loaded file in milliseconds */
+  GOTime GetLengthMs() const { return m_content.GetLengthMs(); }
+  /** @return the current playing position in milliseconds */
+  GOTime GetPositionMs() const;
 
   void Load(GOConfigReader &cfg) override;
   GOEnclosure *GetEnclosure(const wxString &name, bool is_panel) override;

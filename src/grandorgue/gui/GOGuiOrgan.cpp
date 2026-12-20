@@ -8,6 +8,7 @@
 #include "GOGuiOrgan.h"
 
 #include <wx/app.h>
+#include <wx/toplevel.h>
 
 #include "config/GOConfig.h"
 #include "document-base/GODocumentView.h"
@@ -194,7 +195,7 @@ GOOrganController *GOGuiOrgan::LoadOrgan(
     wxTheApp->GetTopWindow()->GetEventHandler()->AddPendingEvent(event);
 
     for (unsigned i = 0; i < GetPanelCount(); i++)
-      if (GetPanel(i)->InitialOpenWindow())
+      if (GetPanel(i)->InitialOpenWindow() || (i == 0 && IsMainPanelEmbedded()))
         ShowPanel(i);
 
     const GOLogicalRect &mRect(GetMainWindowData()->GetWindowRect());
@@ -226,12 +227,35 @@ bool GOGuiOrgan::UpdateCache(bool compress, GOProgressMonitor &monitor) {
  * the rest, callee-first
  */
 
+wxTopLevelWindow *GOGuiOrgan::GetMainTopLevelWindow() const {
+  return dynamic_cast<wxTopLevelWindow *>(p_MainWindow);
+}
+
+bool GOGuiOrgan::IsMainPanelEmbedded() const {
+  return r_config.IsMainPanelEmbedded() && GetMainTopLevelWindow();
+}
+
 void GOGuiOrgan::ShowPanel(unsigned id) {
   GOGUIPanel *panel = GetPanel(id);
 
   if (!showWindow(GOGuiOrgan::PANEL, panel)) {
     registerWindow(
-      GOGuiOrgan::PANEL, panel, GOGUIPanelView::createWithFrame(this, panel));
+      GOGuiOrgan::PANEL,
+      panel,
+      id == 0 && IsMainPanelEmbedded()
+        ? GOGUIPanelView::createEmbedded(this, panel, GetMainTopLevelWindow())
+        : GOGUIPanelView::createWithFrame(this, panel));
+  }
+}
+
+void GOGuiOrgan::ReopenMainPanel() {
+  if (GetPanelCount() > 0) {
+    GOGUIPanel *panel = GetPanel(0);
+
+    // keep the size of a detached panel window for the next detaching
+    SyncState();
+    closeWindow(GOGuiOrgan::PANEL, panel);
+    ShowPanel(0);
   }
 }
 
