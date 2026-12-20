@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2025 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -42,32 +42,57 @@ void GOTabbedDialog::AddTab(GODialogTab *tab) {
   AddTab(tab, tab->GetName(), tab->GetLabel());
 }
 
+template <class TabType>
+static void do_for_each_tab(
+  wxBookCtrlBase &book, const std::function<void(TabType &)> &fVisit) {
+  for (unsigned nPages = book.GetPageCount(), pageI = 0; pageI < nPages;
+       pageI++) {
+    TabType *pTab = dynamic_cast<TabType *>(book.GetPage(pageI));
+
+    if (pTab)
+      fVisit(*pTab);
+  }
+}
+
+void GOTabbedDialog::DoForEachTab(
+  const std::function<void(const GODialogTab &)> &fVisit) const {
+  do_for_each_tab<const GODialogTab>(*p_book, fVisit);
+}
+
+void GOTabbedDialog::DoForEachTab(
+  const std::function<void(GODialogTab &)> &fVisit) {
+  do_for_each_tab<GODialogTab>(*p_book, fVisit);
+}
+
 void GOTabbedDialog::ApplyAdditionalSizes(
   const GOAdditionalSizeKeeper &sizeKeeper) {
-  for (unsigned l = p_book->GetPageCount(), i = 0; i < l; i++) {
-    GODialogTab *tab = dynamic_cast<GODialogTab *>(p_book->GetPage(i));
+  DoForEachTab([&sizeKeeper](GODialogTab &tab) {
+    GOAdditionalSizeKeeperProxy proxy(
+      const_cast<GOAdditionalSizeKeeper &>(sizeKeeper), tab.GetName());
 
-    if (tab) {
-      GOAdditionalSizeKeeperProxy proxy(
-        const_cast<GOAdditionalSizeKeeper &>(sizeKeeper), tab->GetName());
-
-      tab->ApplyAdditionalSizes(proxy);
-    }
-  }
+    tab.ApplyAdditionalSizes(proxy);
+  });
 }
 
 void GOTabbedDialog::CaptureAdditionalSizes(
   GOAdditionalSizeKeeper &sizeKeeper) const {
-  for (unsigned l = p_book->GetPageCount(), i = 0; i < l; i++) {
-    const GODialogTab *tab
-      = dynamic_cast<const GODialogTab *>(p_book->GetPage(i));
+  DoForEachTab([&sizeKeeper](const GODialogTab &tab) {
+    GOAdditionalSizeKeeperProxy proxy(sizeKeeper, tab.GetName());
 
-    if (tab) {
-      GOAdditionalSizeKeeperProxy proxy(sizeKeeper, tab->GetName());
+    tab.CaptureAdditionalSizes(proxy);
+  });
+}
 
-      tab->CaptureAdditionalSizes(proxy);
-    }
-  }
+void GOTabbedDialog::OnShow() {
+  GODialogCloser::OnShow();
+  DoForEachTab([](GODialogTab &tab) { tab.OnDialogShown(); });
+}
+
+void GOTabbedDialog::OnHide() {
+  DoForEachTab([](GODialogTab &tab) { tab.OnDialogHidden(); });
+
+  // the base OnHide() may destroy the dialog, so it must be the last
+  GODialogCloser::OnHide();
 }
 
 const wxString &GOTabbedDialog::GetCurrTabName() const {
