@@ -13,10 +13,10 @@
 #include <vector>
 
 #include "ptrvector.h"
+#include "sound/buffer/GOSoundBufferPlanarMutable.h"
 
 class Convproc;
 class GOConfig;
-class GOSoundBufferPlanarMutable;
 
 class GOSoundReverb {
 public:

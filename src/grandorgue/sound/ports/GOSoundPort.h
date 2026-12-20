@@ -13,8 +13,8 @@
 #include <vector>
 
 #include "config/GOPortsConfig.h"
+#include "sound/buffer/GOSoundBufferPlanarMutable.h"
 
-class GOSoundBufferPlanarMutable;
 class GOSoundCallbackConnector;
 
 class GOSoundPort {

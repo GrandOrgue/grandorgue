@@ -12,8 +12,6 @@
 
 #include <wx/log.h>
 
-#include "sound/buffer/GOSoundBufferMutable.h"
-
 #include "GOSoundAudioSection.h"
 
 /* Block reading functions */

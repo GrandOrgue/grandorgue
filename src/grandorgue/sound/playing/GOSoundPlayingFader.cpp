@@ -9,7 +9,6 @@
 
 #include <algorithm>
 
-#include "sound/buffer/GOSoundBufferMutable.h"
 #include "sound/dsp-kernels/GOSoundLinearFaderCore.h"
 
 void GOSoundPlayingFader::Setup(

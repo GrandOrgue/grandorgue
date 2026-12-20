@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "buffer/GOSoundBufferPlanarMutable.h"
 #include "playing/GOSoundSamplerPlayer.h"
 #include "reverb/GOSoundReverb.h"
 #include "scheduler/GOScheduler.h"
@@ -31,7 +32,6 @@ class GOMemoryPool;
 class GOOrganModel;
 class GOSchedulerTask;
 class GOSchedulerThread;
-class GOSoundBufferPlanarMutable;
 class GOSoundBufferTaskBase;
 class GOSoundGroupTask;
 class GOSoundOutputTask;

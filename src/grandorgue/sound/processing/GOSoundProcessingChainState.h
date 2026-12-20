@@ -11,9 +11,10 @@
 #include <memory>
 #include <vector>
 
+#include "sound/buffer/GOSoundBufferPlanarMutable.h"
+
 #include "GOSoundProcessingChain.h"
 
-class GOSoundBufferPlanarMutable;
 class GOSoundProcessorState;
 
 /**

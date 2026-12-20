@@ -10,7 +10,7 @@
 
 #include <assert.h>
 
-class GOSoundBufferMutable;
+#include "sound/buffer/GOSoundBufferMutable.h"
 
 /**
  * This class is responsible for smoothly changing a volume of samples.

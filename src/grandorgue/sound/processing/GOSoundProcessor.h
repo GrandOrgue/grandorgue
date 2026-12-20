@@ -10,7 +10,8 @@
 
 #include <memory>
 
-class GOSoundBufferPlanarMutable;
+#include "sound/buffer/GOSoundBufferPlanarMutable.h"
+
 class GOSoundProcessorState;
 
 /**

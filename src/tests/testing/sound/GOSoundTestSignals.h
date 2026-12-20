@@ -11,8 +11,9 @@
 #include <cmath>
 #include <vector>
 
+#include "sound/buffer/GOSoundBufferPlanarMutable.h"
+
 class GOInt24;
-class GOSoundBufferPlanarMutable;
 
 /**
  * Generators and measurements of test signals shared by the sound tests. It is

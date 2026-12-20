@@ -10,10 +10,10 @@
 
 #include <atomic>
 
+#include "sound/buffer/GOSoundBufferPlanarMutable.h"
 #include "threading/GOCondition.h"
 #include "threading/GOMutex.h"
 
-class GOSoundBufferPlanarMutable;
 class GOSoundOrganEngine;
 
 /**

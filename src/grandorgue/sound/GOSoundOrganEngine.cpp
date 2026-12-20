@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <set>
 
-#include "buffer/GOSoundBufferPlanarMutable.h"
 #include "config/GOConfig.h"
 #include "dsp-kernels/GOSoundConversions.h"
 #include "effects/GOSoundShelfFilterProcessor.h"

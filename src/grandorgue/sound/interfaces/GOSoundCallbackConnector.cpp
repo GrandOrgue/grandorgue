@@ -11,7 +11,6 @@
 #include <wx/log.h>
 
 #include "sound/GOSoundOrganEngine.h"
-#include "sound/buffer/GOSoundBufferPlanarMutable.h"
 #include "threading/GOMutexLocker.h"
 
 void GOSoundCallbackConnector::ConnectToEngine(GOSoundOrganEngine &engine) {
