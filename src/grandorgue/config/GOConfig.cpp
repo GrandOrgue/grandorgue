@@ -389,6 +389,15 @@ GOConfig::GOConfig(
       MIDI_PLAY_CHANNELS_PEDAL_LAST),
     CheckForUpdatesAtStartup(
       this, GENERAL, wxT("CheckForUpdatesAtStartup"), true),
+    IsStatusBarShown(this, GENERAL, wxT("StatusBar"), false),
+    IsToolbarAudioRecorderShown(
+      this, GENERAL, wxT("ToolbarAudioRecorder"), false),
+    IsToolbarMidiRecorderShown(
+      this, GENERAL, wxT("ToolbarMidiRecorder"), false),
+    IsToolbarMidiPlayerShown(this, GENERAL, wxT("ToolbarMidiPlayer"), false),
+    IsToolbarFavoritesShown(this, GENERAL, wxT("ToolbarFavorites"), false),
+    ToolbarHiddenOrgans(
+      this, GENERAL, wxT("ToolbarHiddenOrgans"), wxEmptyString),
     m_MidiIn(MIDI_IN),
     m_MidiOut(MIDI_OUT),
     MetronomeMeasure(this, wxT("Metronome"), wxT("Measure"), 0, 32, 4),
