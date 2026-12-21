@@ -647,7 +647,8 @@ bool GOAppWindow::CloseOrgan(bool isForce) {
 
       if (m_locker.IsLocked()) {
         EnsureOrganStopped();
-        p_OrganController->SetModificationListener(nullptr);
+        if (p_OrganController)
+          p_OrganController->RemoveModificationListener(this);
         p_OrganController = nullptr;
         mp_organ.reset();
         UpdatePanelMenu();
@@ -674,15 +675,18 @@ void GOAppWindow::LoadOrgan(const GOOrgan &organ, const wxString &cmb) {
     GOOrganController *const pOldController = p_OrganController;
 
     p_OrganController = nullptr;
-    if (pOldController && pOldController->IsOrganStarted())
-      pOldController->StopOrgan(r_SoundSystem);
+    if (pOldController) {
+      pOldController->RemoveModificationListener(this);
+      if (pOldController->IsOrganStarted())
+        pOldController->StopOrgan(r_SoundSystem);
+    }
 
     p_OrganController = mp_organ->LoadOrgan(organ, cmb, m_IsGuiOnly, dlg);
     OnIsModifiedChanged(false);
     UpdatePanelMenu();
 
     if (p_OrganController)
-      p_OrganController->SetModificationListener(this);
+      p_OrganController->AddModificationListener(this);
     EnsureOrganStartedIfReady();
   }
 }

@@ -171,8 +171,28 @@ public:
   void NotifyPipeConfigModified() override { SetOrganModelModified(true); }
   void ResetOrganModelModified() { SetOrganModelModified(false); }
 
-  void SetModelModificationListener(GOModificationListener *listener) {
-    m_ModificationProxy.SetModificationListener(listener);
+  /**
+   * Saves the organ settings. The base implementation saves nothing:
+   * GOOrganModel alone has no file to save to. GOOrganController overrides it
+   * @return whether the settings have been saved
+   */
+  virtual bool SaveOrganSettings() { return false; }
+
+  /**
+   * Adds a listener of the modified state of the organ model
+   * @param pListener the listener to add, not null. It must be removed with
+   *   RemoveModelModificationListener() before it is destroyed
+   */
+  void AddModelModificationListener(GOModificationListener *pListener) {
+    m_ModificationProxy.AddModificationListener(pListener);
+  }
+
+  /**
+   * Removes a listener added by AddModelModificationListener()
+   * @param pListener the listener to remove
+   */
+  void RemoveModelModificationListener(GOModificationListener *pListener) {
+    m_ModificationProxy.RemoveModificationListener(pListener);
   }
 
   void UpdateTremulant(GOTremulant *tremulant);

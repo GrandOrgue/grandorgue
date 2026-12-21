@@ -6084,6 +6084,21 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	  </listitem>
 	</varlistentry>
 	<varlistentry>
+	  <term>Save</term>
+	  <listitem>
+	    <simpara>
+	      This button writes the organ settings to the settings file of the
+	      organ. It is grayed out until the organ settings are modified.
+	    </simpara>
+	    <simpara>
+	      Changes that have not yet been applied are not saved. GrandOrgue
+	      asks the user to press either
+	      <emphasis role="bold">Apply</emphasis> or
+	      <emphasis role="bold">Discard</emphasis> button before.
+	    </simpara>
+	  </listitem>
+	</varlistentry>
+	<varlistentry>
 	  <term>Close</term>
 	  <listitem>
 	    <simpara>This button closes the Organ Settings window.</simpara>
@@ -6092,6 +6107,12 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	      closing the window and asks the user to press either
 	      <emphasis role="bold">Apply</emphasis> or
 	      <emphasis role="bold">Discard</emphasis> button before.
+	    </simpara>
+	    <simpara>
+	      If the organ settings have been modified and not saved, then
+	      GrandOrgue asks whether to save them. The question is the same as
+	      when the organ is closed with the
+	      <emphasis role="bold">File</emphasis> menu.
 	    </simpara>
 	  </listitem>
 	</varlistentry>
