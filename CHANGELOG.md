@@ -1,3 +1,4 @@
+- Added a live per-pipe voicing window for gain, tuning and tone balance: changes are heard on held notes while a slider moves, with Revert https://github.com/GrandOrgue/grandorgue/issues/2389
 - Added a Save button to the Organ settings dialog https://github.com/GrandOrgue/grandorgue/issues/2389
 - Stopped rebuilding the Panel menu after every modification of the organ: it is rebuilt after loading an organ only
 - Added volume -/+ buttons to the Master Controls panel
