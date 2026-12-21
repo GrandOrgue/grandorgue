@@ -283,7 +283,7 @@ void GOGuiOrgan::ShowMIDIEventDialog(
       true,
       pDialogListener);
     dlg->RegisterMIDIListener(mp_controller->GetMidi());
-    dlg->SetModificationListener(&*mp_controller);
+    dlg->AddModificationListener(&*mp_controller);
     registerWindow(GOGuiOrgan::MIDI_EVENT, &obj, dlg);
   }
 }

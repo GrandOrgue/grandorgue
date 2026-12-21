@@ -9,10 +9,12 @@
 
 #include <wx/bookctrl.h>
 #include <wx/button.h>
+#include <wx/msgdlg.h>
 #include <wx/sizer.h>
 
 #include "model/GOOrganModel.h"
 
+#include "GOEvent.h"
 #include "GOOrganSettingsEnclosuresTab.h"
 #include "GOOrganSettingsPipesTab.h"
 
@@ -22,6 +24,7 @@ enum {
   ID_BUTTON_DEFAULT,
   ID_BUTTON_DISCARD,
   ID_BUTTON_APPLY,
+  ID_BUTTON_SAVE,
 };
 
 BEGIN_EVENT_TABLE(GOOrganSettingsDialog, GOOrganSettingsDialogBase)
@@ -30,6 +33,7 @@ EVT_BUTTON(
 EVT_BUTTON(ID_BUTTON_DEFAULT, GOOrganSettingsDialog::OnButtonDefault)
 EVT_BUTTON(ID_BUTTON_DISCARD, GOOrganSettingsDialog::OnButtonDiscard)
 EVT_BUTTON(ID_BUTTON_APPLY, GOOrganSettingsDialog::OnButtonApply)
+EVT_BUTTON(ID_BUTTON_SAVE, GOOrganSettingsDialog::OnButtonSave)
 EVT_BOOKCTRL_PAGE_CHANGING(wxID_ANY, GOOrganSettingsDialog::OnTabSelecting)
 EVT_BOOKCTRL_PAGE_CHANGED(wxID_ANY, GOOrganSettingsDialog::OnTabSelected)
 END_EVENT_TABLE()
@@ -44,7 +48,8 @@ GOOrganSettingsDialog::GOOrganSettingsDialog(
     wxEmptyString,
     0,
     wxHELP | wxCLOSE),
-    GODocumentView(doc, this) {
+    GODocumentView(doc, this),
+    r_OrganModel(organModel) {
   // add a custom button 'Reason into the space of the standard dialog button
   wxSizer *const pButtonSizer = GetButtonSizer();
 
@@ -68,7 +73,10 @@ GOOrganSettingsDialog::GOOrganSettingsDialog(
     m_Apply = new wxButton(this, ID_BUTTON_APPLY, _("Apply"));
     pButtonSizer->Insert(
       8, m_Apply, 0, wxALIGN_CENTRE_VERTICAL | wxLEFT | wxRIGHT, 2);
-    pButtonSizer->InsertSpacer(9, 10);
+    p_SaveBtn = new wxButton(this, ID_BUTTON_SAVE, _("Save"));
+    pButtonSizer->Insert(
+      9, p_SaveBtn, 0, wxALIGN_CENTRE_VERTICAL | wxLEFT | wxRIGHT, 2);
+    pButtonSizer->InsertSpacer(10, 10);
   }
 
   // Don't move above because adding tabs raises events that require buttons
@@ -79,6 +87,22 @@ GOOrganSettingsDialog::GOOrganSettingsDialog(
   AddTab(m_EnclosuresTab);
 
   LayoutDialog();
+}
+
+void GOOrganSettingsDialog::OnShow() {
+  GOOrganSettingsDialogBase::OnShow();
+  p_SaveBtn->Enable(r_OrganModel.IsOrganModelModified());
+  r_OrganModel.AddModelModificationListener(this);
+}
+
+void GOOrganSettingsDialog::OnHide() {
+  r_OrganModel.RemoveModelModificationListener(this);
+  // the base OnHide() may destroy the dialog, so it must be the last
+  GOOrganSettingsDialogBase::OnHide();
+}
+
+void GOOrganSettingsDialog::OnIsModifiedChanged(bool modified) {
+  p_SaveBtn->Enable(modified);
 }
 
 void GOOrganSettingsDialog::ButtonStatesChanged() {
@@ -104,4 +128,39 @@ T GOOrganSettingsDialog::CallTabFunc(T (GOOrganSettingsTab::*pFunc)()) {
 void GOOrganSettingsDialog::OnTabSelecting(wxBookCtrlEvent &e) {
   if (CallTabFunc(&GOOrganSettingsTab::CheckForUnapplied))
     e.Veto();
+}
+
+bool GOOrganSettingsDialog::SaveOrganSettings() {
+  bool isSaved = false;
+
+  // Otherwise the file would not match what the controls show
+  if (!CallTabFunc(&GOOrganSettingsTab::CheckForUnapplied)) {
+    isSaved = r_OrganModel.SaveOrganSettings();
+    if (!isSaved)
+      GOMessageBox(
+        _("Failed to save the organ settings"),
+        _("Error"),
+        wxOK | wxICON_ERROR,
+        this);
+  }
+  return isSaved;
+}
+
+bool GOOrganSettingsDialog::Validate() {
+  bool isValid = GOOrganSettingsDialogBase::Validate();
+
+  if (isValid && r_OrganModel.IsOrganModelModified()) {
+    const int choice = wxMessageBox(
+      _("The organ settings have been modified\n"
+        "Do you want to save them?"),
+      _("Save organ settings"),
+      wxYES_NO | wxCANCEL | wxCENTRE,
+      this);
+
+    if (choice == wxYES)
+      isValid = SaveOrganSettings();
+    else if (choice == wxCANCEL)
+      isValid = false;
+  }
+  return isValid;
 }

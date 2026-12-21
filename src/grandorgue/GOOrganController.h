@@ -303,6 +303,10 @@ public:
    * @return true if the file was written successfully
    */
   bool Save(const wxString &path = wxEmptyString);
+
+  /** @see GOOrganModel::SaveOrganSettings() */
+  bool SaveOrganSettings() override { return Save(); }
+
   bool CachePresent() const {
     return wxFileExists(m_LoadedOrganInfo.cacheFilePath);
   }

@@ -283,9 +283,10 @@ void GOOrganModel::Cleanup() {
 }
 
 void GOOrganModel::SetOrganModelModified(bool modified) {
-  if (modified != m_OrganModelModified)
-    m_OrganModelModified = modified;
-  if (modified)
+  const bool isChanged = modified != m_OrganModelModified;
+
+  m_OrganModelModified = modified;
+  if (modified || isChanged)
     m_ModificationProxy.OnIsModifiedChanged(modified);
 }
 
