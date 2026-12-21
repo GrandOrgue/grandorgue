@@ -647,7 +647,8 @@ bool GOAppWindow::CloseOrgan(bool isForce) {
 
       if (m_locker.IsLocked()) {
         EnsureOrganStopped();
-        p_OrganController->RemoveModificationListener(this);
+        if (p_OrganController)
+          p_OrganController->RemoveModificationListener(this);
         p_OrganController = nullptr;
         mp_organ.reset();
         UpdatePanelMenu();

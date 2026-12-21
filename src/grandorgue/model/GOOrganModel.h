@@ -178,10 +178,19 @@ public:
    */
   virtual bool SaveOrganSettings() { return false; }
 
+  /**
+   * Adds a listener of the modified state of the organ model
+   * @param pListener the listener to add, not null. It must be removed with
+   *   RemoveModelModificationListener() before it is destroyed
+   */
   void AddModelModificationListener(GOModificationListener *pListener) {
     m_ModificationProxy.AddModificationListener(pListener);
   }
 
+  /**
+   * Removes a listener added by AddModelModificationListener()
+   * @param pListener the listener to remove
+   */
   void RemoveModelModificationListener(GOModificationListener *pListener) {
     m_ModificationProxy.RemoveModificationListener(pListener);
   }
