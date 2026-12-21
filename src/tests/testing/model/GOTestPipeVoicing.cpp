@@ -103,8 +103,17 @@ void GOTestPipeVoicing::run() {
   GO_RUN_TEST(TestValueIsEmptyWhenPipesDiffer())
   GO_RUN_TEST(TestRevertRestoresSavedSettings())
   GO_RUN_TEST(TestAllAndRamp())
+  GO_RUN_TEST(TestMasterHandleKeepsDifferences())
+  GO_RUN_TEST(TestOctaveHandlesTilt())
+  GO_RUN_TEST(TestSettingNoteDirectlyMovesOrigin())
+  GO_RUN_TEST(TestClampedPipeReturnsFromOrigin())
+  GO_RUN_TEST(TestCenterHandlesKeepsPipes())
+  GO_RUN_TEST(TestPipesChangedOutsideAreAdopted())
+  GO_RUN_TEST(TestRevertAndSelectSettingZeroHandles())
+  GO_RUN_TEST(TestToneBalanceHandleKeepsInherited())
   GO_RUN_TEST(TestValuesAreClamped())
   GO_RUN_TEST(TestVoicingWorksOnTopOfUpperLevels())
+  GO_RUN_TEST(TestEffectiveToneBalanceFromMidiNote())
   GO_RUN_TEST(TestPipeIsVoicedOnce())
 }
 
@@ -355,6 +364,331 @@ void GOTestPipeVoicing::TestAllAndRamp() {
     "the others");
 }
 
+/* Takes the gains of the four pipes of the test tree */
+static std::vector<float> take_gains(TestTree &tree) {
+  std::vector<float> gains;
+
+  for (GOPipeConfigNode *pPipe : tree.mp_pipes)
+    gains.push_back(pPipe->GetPipeConfig().GetGain());
+  return gains;
+}
+
+/* Sets the gains of the pipes: rank1 36 -> 1, 37 -> 2; rank2 36 -> 3, 37 -> 5
+ */
+static void set_gains(TestTree &tree) {
+  tree.mp_pipes[0]->GetPipeConfig().SetGain(1.0f);
+  tree.mp_pipes[1]->GetPipeConfig().SetGain(2.0f);
+  tree.mp_pipes[2]->GetPipeConfig().SetGain(3.0f);
+  tree.mp_pipes[3]->GetPipeConfig().SetGain(5.0f);
+}
+
+void GOTestPipeVoicing::TestMasterHandleKeepsDifferences() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  voicing.SetVoicedNodes({tree.o_rank1.get(), tree.o_rank2.get()});
+  set_gains(tree);
+  voicing.SelectSetting(GOPipeVoicing::SETTING_GAIN);
+
+  const std::vector<unsigned> changedNotes = voicing.SetMasterHandle(2.0f);
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({3.0f, 4.0f, 5.0f, 7.0f}),
+    "The handle should be added to every pipe keeping the differences");
+  this->GOAssert(
+    changedNotes == std::vector<unsigned>({36, 37}),
+    "Both notes should be reported as changed");
+  this->GOAssert(
+    voicing.GetMasterHandle() == 2.0f, "The handle should keep its value");
+  this->GOAssert(
+    voicing.SetMasterHandle(2.0f).empty(),
+    "Moving the handle to the same value changes nothing");
+
+  // A long way up and down with the values that are not exact in binary must
+  // not accumulate any error
+  for (unsigned stepI = 0; stepI <= 30; stepI++)
+    voicing.SetMasterHandle(0.1f * (float)stepI);
+  for (unsigned stepI = 30; stepI > 0; stepI--)
+    voicing.SetMasterHandle(0.1f * (float)(stepI - 1));
+  voicing.SetMasterHandle(0.0f);
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({1.0f, 2.0f, 3.0f, 5.0f}),
+    "The handle back at 0 should restore the pipes exactly");
+}
+
+void GOTestPipeVoicing::TestOctaveHandlesTilt() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  voicing.SetVoicedNodes({tree.o_rank1.get(), tree.o_rank2.get()});
+  set_gains(tree);
+  voicing.SelectSetting(GOPipeVoicing::SETTING_GAIN);
+
+  // Notes 36 and 37 are in the octave 3
+  const std::vector<unsigned> changedNotes
+    = voicing.SetOctaveHandles(3, 0.0f, 4.0f);
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({1.0f, 6.0f, 3.0f, 9.0f}),
+    "The right handle should add its value to the last note only");
+  this->GOAssert(
+    changedNotes == std::vector<unsigned>({37}),
+    "Only the note 37 should be reported as changed");
+
+  voicing.SetOctaveHandles(3, 1.0f, 1.0f);
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({2.0f, 3.0f, 4.0f, 6.0f}),
+    "Equal handles should translate the octave");
+
+  voicing.SetMasterHandle(10.0f);
+  voicing.SetOctaveHandles(3, 0.0f, 0.0f);
+  voicing.SetMasterHandle(0.0f);
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({1.0f, 2.0f, 3.0f, 5.0f}),
+    "Zero handles should restore the pipes");
+
+  float left = -1.0f;
+  float right = -1.0f;
+
+  voicing.SetOctaveHandles(3, 1.5f, 2.5f);
+  voicing.GetOctaveHandles(3, left, right);
+  this->GOAssert(
+    left == 1.5f && right == 2.5f, "The handles of the octave are kept");
+
+  // An octave with a single voiced note takes both handles in full
+  set_gains(tree);
+  voicing.SetVoicedNodes({tree.mp_pipes[1]});
+  voicing.SelectSetting(GOPipeVoicing::SETTING_GAIN);
+  voicing.SetOctaveHandles(3, 1.0f, 2.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[1]->GetPipeConfig().GetGain() == 5.0f
+      && tree.mp_pipes[0]->GetPipeConfig().GetGain() == 1.0f,
+    "A single-note octave should get the sum of both handles");
+}
+
+void GOTestPipeVoicing::TestSettingNoteDirectlyMovesOrigin() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  voicing.SetVoicedNodes({tree.o_rank1.get()});
+  voicing.SelectSetting(GOPipeVoicing::SETTING_GAIN);
+  voicing.SetMasterHandle(3.0f);
+  voicing.ApplySettingValueToMidiNote(36, GOPipeVoicing::SETTING_GAIN, 10.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain() == 10.0f,
+    "A note set directly should have the value that it is set to");
+  this->GOAssert(
+    voicing.GetMasterHandle() == 3.0f,
+    "Setting a note should not move the handles");
+
+  voicing.SetMasterHandle(8.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain() == 15.0f
+      && tree.mp_pipes[1]->GetPipeConfig().GetGain() == 8.0f,
+    "The handle should move the note from the value that is set directly");
+
+  voicing.SetMasterHandle(0.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain() == 7.0f
+      && tree.mp_pipes[1]->GetPipeConfig().GetGain() == 0.0f,
+    "The origin of a note set directly is the value minus its offset");
+}
+
+void GOTestPipeVoicing::TestClampedPipeReturnsFromOrigin() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  voicing.SetVoicedNodes({tree.o_rank1.get()});
+  voicing.SelectSetting(GOPipeVoicing::SETTING_GAIN);
+  voicing.ApplySettingValueToMidiNote(
+    36, GOPipeVoicing::SETTING_GAIN, GOSoundConversions::MAX_GAIN_DB - 5.0f);
+  voicing.SetMasterHandle(20.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain()
+      == GOSoundConversions::MAX_GAIN_DB,
+    "A pipe over the range should sound at the maximum");
+
+  voicing.SetMasterHandle(15.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain()
+      == GOSoundConversions::MAX_GAIN_DB,
+    "The pipe should stay at the maximum while the origin plus the offset is "
+    "over it");
+
+  voicing.SetMasterHandle(0.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain()
+      == GOSoundConversions::MAX_GAIN_DB - 5.0f,
+    "The pipe should return to the value that it had before it was clamped");
+
+  // The values over the range are clamped at the bottom too
+  voicing.SetMasterHandle(-1000.0f);
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain()
+      == GOSoundConversions::MIN_GAIN_DB,
+    "A pipe under the range should sound at the minimum");
+  voicing.SetMasterHandle(0.0f);
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain()
+      == GOSoundConversions::MAX_GAIN_DB - 5.0f,
+    "The pipe should return from the minimum too");
+}
+
+void GOTestPipeVoicing::TestCenterHandlesKeepsPipes() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  voicing.SetVoicedNodes({tree.o_rank1.get(), tree.o_rank2.get()});
+  set_gains(tree);
+  voicing.SelectSetting(GOPipeVoicing::SETTING_GAIN);
+  voicing.SetMasterHandle(5.0f);
+  voicing.SetOctaveHandles(3, 1.0f, 3.0f);
+
+  const std::vector<float> gainsBefore = take_gains(tree);
+
+  voicing.CenterHandles();
+
+  float left = -1.0f;
+  float right = -1.0f;
+
+  voicing.GetOctaveHandles(3, left, right);
+  this->GOAssert(
+    take_gains(tree) == gainsBefore, "Centering should not change the pipes");
+  this->GOAssert(
+    voicing.GetMasterHandle() == 0.0f && left == 0.0f && right == 0.0f,
+    "Centering should return the handles to 0");
+
+  voicing.SetMasterHandle(2.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetGain() == gainsBefore[0] + 2.0f,
+    "The next move should start from the centered values");
+
+  voicing.SetMasterHandle(0.0f);
+
+  this->GOAssert(
+    take_gains(tree) == gainsBefore,
+    "The handle at 0 should return to the centered values, not to the "
+    "opening ones");
+}
+
+void GOTestPipeVoicing::TestPipesChangedOutsideAreAdopted() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  voicing.SetVoicedNodes({tree.o_rank1.get(), tree.o_rank2.get()});
+  set_gains(tree);
+  voicing.SelectSetting(GOPipeVoicing::SETTING_GAIN);
+  voicing.SetMasterHandle(2.0f);
+
+  // Like Apply in the Pipes tab: one pipe gets the value 9 at the offset 2
+  tree.mp_pipes[2]->GetPipeConfig().SetGain(9.0f);
+  voicing.AdoptPipeValuesOfMidiNotes({36});
+  voicing.SetMasterHandle(0.0f);
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({1.0f, 2.0f, 7.0f, 5.0f}),
+    "A pipe changed outside should keep its new value minus the offset, the "
+    "others should keep their origins");
+
+  // A clamped pipe is not changed outside, so its origin survives adopting
+  voicing.SetMasterHandle(100.0f);
+  voicing.AdoptAllPipeValues();
+  voicing.SetMasterHandle(0.0f);
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({1.0f, 2.0f, 7.0f, 5.0f}),
+    "Adopting unchanged pipes should keep their origins");
+
+  // Like Default: all pipes get the same value at the offset 4
+  voicing.SetMasterHandle(4.0f);
+  for (GOPipeConfigNode *pPipe : tree.mp_pipes)
+    pPipe->GetPipeConfig().SetGain(0.0f);
+  voicing.AdoptAllPipeValues();
+  voicing.SetMasterHandle(0.0f);
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({-4.0f, -4.0f, -4.0f, -4.0f}),
+    "All pipes changed outside should be adopted");
+}
+
+void GOTestPipeVoicing::TestRevertAndSelectSettingZeroHandles() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  set_gains(tree);
+  voicing.SetVoicedNodes({tree.o_rank1.get(), tree.o_rank2.get()});
+  voicing.SelectSetting(GOPipeVoicing::SETTING_GAIN);
+  voicing.SetMasterHandle(3.0f);
+  voicing.ApplySettingValueToMidiNote(36, GOPipeVoicing::SETTING_GAIN, 9.0f);
+  voicing.RevertVoicedPipeSettings();
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({1.0f, 2.0f, 3.0f, 5.0f}),
+    "Revert should restore the pipes");
+  this->GOAssert(
+    voicing.GetMasterHandle() == 0.0f, "Revert should return the handles to 0");
+
+  voicing.SetMasterHandle(1.0f);
+
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({2.0f, 3.0f, 4.0f, 6.0f}),
+    "The handle should move the pipes from the reverted values");
+
+  voicing.SelectSetting(GOPipeVoicing::SETTING_MANUAL_TUNING);
+
+  this->GOAssert(
+    voicing.GetMasterHandle() == 0.0f
+      && voicing.GetSelectedSetting() == GOPipeVoicing::SETTING_MANUAL_TUNING,
+    "Selecting a setting should return the handles to 0");
+  this->GOAssert(
+    take_gains(tree) == std::vector<float>({2.0f, 3.0f, 4.0f, 6.0f}),
+    "Selecting a setting should not change the pipes");
+
+  voicing.SetMasterHandle(7.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetManualTuning() == 7.0f
+      && tree.mp_pipes[0]->GetPipeConfig().GetGain() == 2.0f,
+    "The handle should move the selected setting only");
+}
+
+void GOTestPipeVoicing::TestToneBalanceHandleKeepsInherited() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  voicing.SetVoicedNodes({tree.o_rank1.get()});
+  voicing.SelectSetting(GOPipeVoicing::SETTING_TONE_BALANCE);
+  voicing.SetMasterHandle(2.4f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetToneBalanceValue() == 2,
+    "The tone balance should be rounded");
+
+  voicing.SetMasterHandle(0.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetToneBalanceValue() == 0,
+    "A tone balance back at 0 should inherit again");
+
+  voicing.SetMasterHandle(1000.0f);
+
+  this->GOAssert(
+    tree.mp_pipes[0]->GetPipeConfig().GetToneBalanceValue()
+      == GOPipeConfig::MAX_TONE_BALANCE,
+    "The tone balance should stop at the maximum");
+}
+
 void GOTestPipeVoicing::TestValuesAreClamped() {
   TestTree tree(*this->controller);
   GOPipeVoicing voicing;
@@ -463,6 +797,38 @@ void GOTestPipeVoicing::TestVoicingWorksOnTopOfUpperLevels() {
         < 1e-5f * levelBefore
       && tree.mp_pipes[1]->GetEffectiveToneBalanceValue() == 20,
     "Revert should bring back the values inherited from the upper levels");
+}
+
+void GOTestPipeVoicing::TestEffectiveToneBalanceFromMidiNote() {
+  TestTree tree(*this->controller);
+  GOPipeVoicing voicing;
+
+  tree.o_rank1->GetPipeConfig().SetToneBalanceValue(20);
+  tree.o_rank2->GetPipeConfig().SetToneBalanceValue(20);
+  voicing.SetVoicedNodes({tree.o_rank1.get(), tree.o_rank2.get()});
+
+  this->GOAssert(
+    voicing.TakeSettingValueFromMidiNote(
+      36, GOPipeVoicing::SETTING_TONE_BALANCE)
+        == 0.0f
+      && voicing.TakeEffectiveToneBalanceFromMidiNote(36) == 20,
+    "A pipe that inherits the tone balance should have the inherited effective "
+    "one");
+
+  voicing.ApplySettingValueToMidiNote(
+    36, GOPipeVoicing::SETTING_TONE_BALANCE, -5.0f);
+
+  this->GOAssert(
+    voicing.TakeEffectiveToneBalanceFromMidiNote(36) == -5
+      && voicing.TakeEffectiveToneBalanceFromMidiNote(37) == 20,
+    "The own tone balance of the pipes should replace the inherited one");
+
+  tree.o_rank2->GetPipeConfig().SetToneBalanceValue(10);
+
+  this->GOAssert(
+    !voicing.TakeEffectiveToneBalanceFromMidiNote(37).has_value(),
+    "The effective tone balance should be empty if the pipes of the note "
+    "inherit different values");
 }
 
 void GOTestPipeVoicing::TestPipeIsVoicedOnce() {
