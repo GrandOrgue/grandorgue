@@ -103,7 +103,7 @@ GOOrganController::GOOrganController(GOConfig &config)
   // GOMetronome (created by LoadOrganCoreData()) all assume GetTimer() is
   // non-null.
   m_timer = new GOTimer();
-  GOOrganModel::SetModelModificationListener(this);
+  GOOrganModel::AddModelModificationListener(this);
   m_setter = new GOSetter(this);
   // Register m_setter for ownership immediately: m_elementcreators.clear()
   // in the destructor is what frees it, and Load() (which used to be the
@@ -139,7 +139,7 @@ GOOrganController::~GOOrganController() {
   // Free what the constructor created (ClearOrganCoreData() keeps it). The
   // creators (the setter) must be freed before m_timer is deleted below:
   // their destructors use GetTimer()
-  GOOrganModel::SetModelModificationListener(nullptr);
+  GOOrganModel::RemoveModelModificationListener(this);
   m_elementcreators.clear();
   m_setter = nullptr;
   m_FileStore.CloseArchives();

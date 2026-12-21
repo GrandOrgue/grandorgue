@@ -32,6 +32,9 @@ public:
 
 protected:
   void NotifyButtonStatesChanged();
+  /** @return the dialog that contains this tab */
+  GOOrganSettingsDialogBase &GetDialog() const { return *p_dlg; }
+
   bool IsModified() const { return m_IsModified; }
   void SetModified(bool newValue) { m_IsModified = newValue; }
   void NotifyModified(bool newValue = true);

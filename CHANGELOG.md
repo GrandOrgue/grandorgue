@@ -1,3 +1,4 @@
+- Added a live per-pipe voicing window for gain, tuning and tone balance: changes are heard on held notes while a slider moves, with Revert, and Save in the Organ settings dialog https://github.com/GrandOrgue/grandorgue/issues/2389
 - Added volume -/+ buttons to the Master Controls panel
 - Fixed Windows builds after MSYS2 replaced wxWidgets 3.3 with 3.4 by selecting the latest available wxWidgets MSYS2 package automatically
 - Dropped support of x86_64 CPUs without AVX2 and armhf CPUs without NEON or VFPv4 in the ready-made builds; such CPUs can still be supported by building GrandOrgue from the sources, see "Building for old processors" in BUILD.md https://github.com/GrandOrgue/grandorgue/discussions/2745

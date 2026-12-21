@@ -31,12 +31,41 @@ private:
   /* ApplySettingValueToAllPipes and ApplySettingRampToMidiNotes */
   void TestAllAndRamp();
 
+  /* The "All pipes" handle moves every pipe from its origin: the differences
+   * stay and moving back to 0 restores the pipes exactly */
+  void TestMasterHandleKeepsDifferences();
+
+  /* The octave handles tilt the notes of the octave */
+  void TestOctaveHandlesTilt();
+
+  /* A note set directly keeps its value and moves from it with the handles */
+  void TestSettingNoteDirectlyMovesOrigin();
+
+  /* A pipe clamped by a handle returns to its value when the handle returns */
+  void TestClampedPipeReturnsFromOrigin();
+
+  /* Centering returns the handles to 0 without changing the pipes */
+  void TestCenterHandlesKeepsPipes();
+
+  /* The pipes changed outside the voicing are adopted with the handles */
+  void TestPipesChangedOutsideAreAdopted();
+
+  /* Revert and selecting another setting return the handles to 0 */
+  void TestRevertAndSelectSettingZeroHandles();
+
+  /* The tone balance handle rounds, clamps and returns to inherited */
+  void TestToneBalanceHandleKeepsInherited();
+
   /* Values out of the range are clamped */
   void TestValuesAreClamped();
 
   /* A pipe value is added to the values set on the upper levels, which stay
    * untouched */
   void TestVoicingWorksOnTopOfUpperLevels();
+
+  /* The effective tone balance of a note includes the inherited one and is
+   * empty if the pipes of the note differ */
+  void TestEffectiveToneBalanceFromMidiNote();
 
   /* A pipe reachable from several voiced subtrees is voiced once */
   void TestPipeIsVoicedOnce();
