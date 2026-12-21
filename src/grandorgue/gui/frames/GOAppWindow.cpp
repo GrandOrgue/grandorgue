@@ -679,6 +679,7 @@ void GOAppWindow::LoadOrgan(const GOOrgan &organ, const wxString &cmb) {
 
     p_OrganController = mp_organ->LoadOrgan(organ, cmb, m_IsGuiOnly, dlg);
     OnIsModifiedChanged(false);
+    UpdatePanelMenu();
 
     if (p_OrganController)
       p_OrganController->SetModificationListener(this);
@@ -707,7 +708,6 @@ void GOAppWindow::OnPanel(wxCommandEvent &event) {
 void GOAppWindow::OnIsModifiedChanged(bool modified) {
   if (p_OrganController)
     UpdateReleaseLength(p_OrganController->GetReleaseTail());
-  UpdatePanelMenu();
 }
 
 void GOAppWindow::UpdatePanelMenu() {
