@@ -408,6 +408,10 @@ Key CMake options (see `CMakeLists.txt` for full list):
   (e.g., `ChangedSettingSelector::GAIN`)
 - **File-scope static functions**: `snake_case` (e.g., `assert_item_equal`, `fill_with_sine_wave`)
 - **Static class member functions**: `camelCase` (e.g., `fillWithSequential`, `computeOffset`)
+- **Functions and methods** start with a verb (`DoForEachTab`, `CollectSelectedNodes`,
+  `IsWorking`); the wxWidgets convention of `DoXxx` as the virtual implementation of `Xxx`
+  does not apply
+  - ❌ `ForEachTab`, `SelectedNodes`
 
 ### Naming: Idempotent Methods
 
