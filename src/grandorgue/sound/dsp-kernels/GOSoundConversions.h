@@ -27,8 +27,15 @@ public:
   /** The highest gain, in dB */
   static constexpr float MAX_GAIN_DB = 40.0f;
 
+  /** The number of notes in an octave, one per pitch class */
+  static constexpr unsigned N_NOTES_PER_OCTAVE = 12;
+
+  /** The number of cents in a note (a semitone) */
+  static constexpr double CENTS_PER_NOTE = 100.0;
+
   /** The number of cents in an octave */
-  static constexpr double CENTS_PER_OCTAVE = 1200.0;
+  static constexpr double CENTS_PER_OCTAVE
+    = CENTS_PER_NOTE * N_NOTES_PER_OCTAVE;
 
 private:
   /* The addends of the integer rounding of x / 1000 */
