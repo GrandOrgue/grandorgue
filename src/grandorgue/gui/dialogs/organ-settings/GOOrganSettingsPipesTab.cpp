@@ -7,9 +7,12 @@
 
 #include "GOOrganSettingsPipesTab.h"
 
+#include <algorithm>
+#include <cassert>
 #include <cmath>
-#include <set>
+#include <ranges>
 
+#include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/choicdlg.h>
 #include <wx/choice.h>
@@ -27,7 +30,9 @@
 #include "sound/dsp-kernels/GOSoundConversions.h"
 
 #include "GOEvent.h"
+#include "GOOrganSettingsDialogBase.h"
 #include "GOSampleStatistic.h"
+#include "GOVoicingDialog.h"
 
 static constexpr unsigned RELEASE_LENGTH_MAX = 3000;
 static constexpr unsigned RELEASE_LENGTH_STEP = 50;
@@ -69,7 +74,8 @@ enum {
   ID_EVENT_CHANNELS,
   ID_EVENT_LOOP_LOAD,
   ID_EVENT_ATTACK_LOAD,
-  ID_EVENT_RELEASE_LOAD
+  ID_EVENT_RELEASE_LOAD,
+  ID_EVENT_VOICING
 };
 
 DEFINE_LOCAL_EVENT_TYPE(wxEVT_TREE_UPDATED)
@@ -79,6 +85,7 @@ EVT_TREE_SEL_CHANGING(ID_EVENT_TREE, GOOrganSettingsPipesTab::OnTreeChanging)
 EVT_TREE_SEL_CHANGED(ID_EVENT_TREE, GOOrganSettingsPipesTab::OnTreeChanged)
 EVT_COMMAND(
   ID_EVENT_TREE, wxEVT_TREE_UPDATED, GOOrganSettingsPipesTab::OnTreeUpdated)
+EVT_BUTTON(ID_EVENT_VOICING, GOOrganSettingsPipesTab::OnVoicingClicked)
 EVT_TEXT(ID_EVENT_AMPLITUDE, GOOrganSettingsPipesTab::OnAmplitudeChanged)
 EVT_SPIN(
   ID_EVENT_AMPLITUDE_SPIN, GOOrganSettingsPipesTab::OnAmplitudeSpinChanged)
@@ -132,8 +139,16 @@ GOOrganSettingsPipesTab::GOOrganSettingsPipesTab(
     wxDefaultPosition,
     wxDefaultSize,
     wxTR_HAS_BUTTONS | wxTR_MULTIPLE);
+  // The button is under the tree because it acts on the tree selection.
+  // The column absorbs its height, so the dialog is not made taller by it
+  wxBoxSizer *const pLeftSizer = new wxBoxSizer(wxVERTICAL);
+
+  p_VoicingButton
+    = new wxButton(this, ID_EVENT_VOICING, _("Voicing for selected..."));
+  pLeftSizer->Add(m_Tree, 1, wxEXPAND);
+  pLeftSizer->Add(p_VoicingButton, 0, wxEXPAND | wxTOP, 5);
   mainSizer->Add(
-    m_Tree,
+    pLeftSizer,
     wxGBPosition(0, 0),
     wxGBSpan(4, 1),
     wxEXPAND | wxTOP | wxLEFT | wxBOTTOM,
@@ -513,6 +528,7 @@ void GOOrganSettingsPipesTab::Load(bool isForce) {
       i--;
     }
   }
+  p_VoicingButton->Enable(!selectedItemIds.empty());
 
   GOSampleStatistic stat;
 
@@ -781,6 +797,86 @@ void GOOrganSettingsPipesTab::CollectAudioGroupAssignments(
   }
 }
 
+std::set<GOPipeConfigNode *> GOOrganSettingsPipesTab::
+  CollectSelectedPipeConfigNodes() const {
+  wxArrayTreeItemIds selectedItemIds;
+  std::set<GOPipeConfigNode *> mpNodes;
+
+  m_Tree->GetSelections(selectedItemIds);
+  for (const wxTreeItemId &itemId : selectedItemIds) {
+    const TreeItemData *pData
+      = static_cast<const TreeItemData *>(m_Tree->GetItemData(itemId));
+
+    if (pData)
+      mpNodes.insert(&pData->r_node);
+  }
+  return mpNodes;
+}
+
+void GOOrganSettingsPipesTab::EnsureVoicingWindowShown(
+  const std::set<GOPipeConfigNode *> &mpSelectedNodes) {
+  std::set<GOPipeConfigNode *> mpVoicedNodes;
+
+  assert(!mpSelectedNodes.empty());
+
+  // A node below another selected node is voiced together with it
+  for (GOPipeConfigNode *pNode : mpSelectedNodes) {
+    bool isCovered = false;
+
+    for (GOPipeConfigNode *pAncestor = pNode->GetParent();
+         pAncestor && !isCovered;
+         pAncestor = pAncestor->GetParent())
+      isCovered = mpSelectedNodes.contains(pAncestor);
+    if (!isCovered)
+      mpVoicedNodes.insert(pNode);
+  }
+
+  const auto foundIt = mp_VoicingWindowsByNodeSet.find(mpVoicedNodes);
+
+  if (foundIt != mp_VoicingWindowsByNodeSet.end()) {
+    GOVoicingDialog *const pWindow = foundIt->second;
+
+    // Show() would reset the window to the size that it had when opened
+    pWindow->Iconize(false);
+    pWindow->Raise();
+  } else {
+    GOVoicingDialog *const pWindow = new GOVoicingDialog(
+      &GetDialog(),
+      r_config.m_DialogSizes,
+      mpVoicedNodes,
+      [this](GOVoicingDialog &window) { OnVoicingWindowHidden(window); },
+      [this](GOVoicingDialog &source, const std::vector<unsigned> &midiNotes) {
+        OnVoicingWindowPipesChanged(source, midiNotes);
+      });
+
+    mp_VoicingWindowsByNodeSet[mpVoicedNodes] = pWindow;
+    pWindow->ShowAdvanced();
+  }
+}
+
+void GOOrganSettingsPipesTab::OnVoicingWindowPipesChanged(
+  const GOVoicingDialog &source, const std::vector<unsigned> &midiNotes) {
+  for (const auto &[mpNodes, pWindow] : mp_VoicingWindowsByNodeSet)
+    if (pWindow != &source)
+      pWindow->RefreshMidiNotes(midiNotes);
+}
+
+void GOOrganSettingsPipesTab::RefreshVoicingWindows() {
+  for (const auto &[mpNodes, pWindow] : mp_VoicingWindowsByNodeSet)
+    pWindow->RefreshAll();
+}
+
+void GOOrganSettingsPipesTab::OnDialogHidden() {
+  // Closing a window erases its entry (OnVoicingWindowHidden), so the windows
+  // are taken from a copy
+  const auto mpOpenWindows = std::views::values(mp_VoicingWindowsByNodeSet);
+  const std::vector<GOVoicingDialog *> mpWindows(
+    mpOpenWindows.begin(), mpOpenWindows.end());
+
+  for (GOVoicingDialog *pWindow : mpWindows)
+    pWindow->Close();
+}
+
 void GOOrganSettingsPipesTab::OnTreeChanging(wxTreeEvent &e) {
   if (CheckForUnapplied())
     e.Veto();
@@ -819,6 +915,14 @@ void GOOrganSettingsPipesTab::OnTreeChanged(wxTreeEvent &e) {
 
   wxCommandEvent event(wxEVT_TREE_UPDATED, ID_EVENT_TREE);
   GetEventHandler()->AddPendingEvent(event);
+}
+
+void GOOrganSettingsPipesTab::OnVoicingClicked(wxCommandEvent &e) {
+  const std::set<GOPipeConfigNode *> mpSelectedNodes
+    = CollectSelectedPipeConfigNodes();
+
+  if (!mpSelectedNodes.empty())
+    EnsureVoicingWindowShown(mpSelectedNodes);
 }
 
 void GOOrganSettingsPipesTab::OnAmplitudeChanged(wxCommandEvent &e) {
@@ -1018,23 +1122,11 @@ void GOOrganSettingsPipesTab::DistributeAudio() {
 }
 
 void GOOrganSettingsPipesTab::ResetToDefault() {
-  wxArrayTreeItemIds entries;
-  m_Tree->GetSelections(entries);
-
-  std::unordered_set<TreeItemData *> oiSet;
-  bool hasChildren = false;
-
-  // Fill idSet with entries
-  for (const wxTreeItemId id : entries) {
-    TreeItemData *p = (TreeItemData *)m_Tree->GetItemData(id);
-    wxTreeItemIdValue cookie;
-
-    if (p)
-      oiSet.insert(p);
-    if (!hasChildren && m_Tree->GetFirstChild(id, cookie).IsOk())
-      hasChildren = true;
-  }
-
+  std::set<GOPipeConfigNode *> mpNodes = CollectSelectedPipeConfigNodes();
+  const bool hasChildren
+    = std::ranges::any_of(mpNodes, [](const GOPipeConfigNode *pNode) {
+        return pNode->GetChildCount() > 0;
+      });
   int wxForChildren = hasChildren
     ? wxMessageBox(
       _("Some selected objects have subobjects.\n"
@@ -1047,45 +1139,47 @@ void GOOrganSettingsPipesTab::ResetToDefault() {
     : wxNO;
 
   if (wxForChildren != wxCANCEL) {
-    // add the children
     if (wxForChildren == wxYES) {
-      // entries.size() it may not be precalculated because it is increased
-      for (unsigned i = 0; i < entries.size(); i++) {
-        const wxTreeItemId id = entries[i];
-        wxTreeItemIdValue cookie;
+      // The nodes whose children are not added yet
+      std::vector<GOPipeConfigNode *> mpNodesToExpand(
+        mpNodes.begin(), mpNodes.end());
 
-        for (wxTreeItemId c = m_Tree->GetFirstChild(id, cookie); c.IsOk();
-             c = m_Tree->GetNextChild(id, cookie)) {
-          TreeItemData *p = (TreeItemData *)m_Tree->GetItemData(c);
+      while (!mpNodesToExpand.empty()) {
+        const GOPipeConfigNode *const pNode = mpNodesToExpand.back();
 
-          if (p && oiSet.find(p) == oiSet.end()) {
-            oiSet.insert(p);
-            entries.push_back(c);
-            // c's children will be scanned later in the loop
-          }
+        mpNodesToExpand.pop_back();
+        for (unsigned nChildren = pNode->GetChildCount(), childI = 0;
+             childI < nChildren;
+             childI++) {
+          GOPipeConfigNode *const pChild = pNode->GetChild(childI);
+
+          if (mpNodes.insert(pChild).second)
+            mpNodesToExpand.push_back(pChild);
         }
       }
     }
+    for (GOPipeConfigNode *pNode : mpNodes) {
+      GOPipeConfig &pipeConfig = pNode->GetPipeConfig();
 
-    for (TreeItemData *e : oiSet) {
-      e->r_config.SetAmplitude(e->r_config.GetDefaultAmplitude());
-      e->r_config.SetGain(e->r_config.GetDefaultGain());
-      e->r_config.SetManualTuning(0);
-      e->r_config.SetAutoTuningCorrection(0);
-      e->r_config.SetDelay(e->r_config.GetDefaultDelay());
-      e->r_config.SetReleaseTail(0);
-      e->r_config.SetToneBalanceValue(0);
-      e->r_config.SetBitsPerSample(-1);
-      e->r_config.SetChannels(-1);
-      e->r_config.SetLoopLoad(-1);
-      e->r_config.SetCompress(BOOL3_DEFAULT);
-      e->r_config.SetAttackLoad(BOOL3_DEFAULT);
-      e->r_config.SetReleaseLoad(BOOL3_DEFAULT);
-      e->r_config.SetIgnorePitch(BOOL3_DEFAULT);
+      pipeConfig.SetAmplitude(pipeConfig.GetDefaultAmplitude());
+      pipeConfig.SetGain(pipeConfig.GetDefaultGain());
+      pipeConfig.SetManualTuning(0);
+      pipeConfig.SetAutoTuningCorrection(0);
+      pipeConfig.SetDelay(pipeConfig.GetDefaultDelay());
+      pipeConfig.SetReleaseTail(0);
+      pipeConfig.SetToneBalanceValue(0);
+      pipeConfig.SetBitsPerSample(-1);
+      pipeConfig.SetChannels(-1);
+      pipeConfig.SetLoopLoad(-1);
+      pipeConfig.SetCompress(BOOL3_DEFAULT);
+      pipeConfig.SetAttackLoad(BOOL3_DEFAULT);
+      pipeConfig.SetReleaseLoad(BOOL3_DEFAULT);
+      pipeConfig.SetIgnorePitch(BOOL3_DEFAULT);
     }
 
     p_LastTreeItemData = NULL;
     Load(true);
+    RefreshVoicingWindows();
   }
 }
 
@@ -1300,4 +1394,5 @@ void GOOrganSettingsPipesTab::ApplyChanges() {
   m_LastAttackLoad = m_AttackLoad->GetSelection();
   m_LastReleaseLoad = m_ReleaseLoad->GetSelection();
   NotifyModified(false);
+  RefreshVoicingWindows();
 }
