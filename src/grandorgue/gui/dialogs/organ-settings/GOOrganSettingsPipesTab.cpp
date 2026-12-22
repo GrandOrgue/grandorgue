@@ -11,7 +11,6 @@
 #include <cassert>
 #include <cmath>
 #include <ranges>
-#include <set>
 
 #include <wx/button.h>
 #include <wx/checkbox.h>
@@ -853,13 +852,6 @@ void GOOrganSettingsPipesTab::EnsureVoicingWindowShown(
     mp_VoicingWindowsByNodeSet[mpVoicedNodes] = pWindow;
     pWindow->ShowAdvanced();
   }
-}
-
-void GOOrganSettingsPipesTab::OnVoicingWindowHidden(
-  const GOVoicingDialog &window) {
-  std::erase_if(mp_VoicingWindowsByNodeSet, [&window](const auto &entry) {
-    return entry.second == &window;
-  });
 }
 
 void GOOrganSettingsPipesTab::OnVoicingWindowPipesChanged(

@@ -48,21 +48,25 @@ class GOPipeConfigNode;
  * gets an own tone balance.
  *
  * The "All pipes" slider and the two quick sliders of every octave are
- * handles. A pipe sounds at its origin plus the offset of its note, clamped to
- * the allowed range (see GOPipeVoicing). The origin is the value that the pipe
- * has with all handles at 0. The offset of a note is the "All pipes" handle
- * plus the quick handles of its octave: the left one weighs the first note the
- * most and the last one not at all, the right one the other way round, so they
- * tilt the octave around the opposite end. A handle returned to 0 restores the
- * pipes exactly, even if they were clamped meanwhile. A note set directly with
- * its slider or spin control keeps the set value and moves from it with the
- * handles. Handles ticked with the check boxes under them are moved together
- * with the neighbouring ticked handles, so that an octave or a whole register
- * can be moved at once. The handles never follow the notes. "Center handles"
- * returns them to 0 without changing the pipes.
+ * handles. A pipe sounds at its base plus the offset of its note, clamped to
+ * the allowed range (see GOPipeVoicing). The offset of a note is the "All
+ * pipes" handle plus the quick handles of its octave: the left one weighs the
+ * first note the most and the last one not at all, the right one the other way
+ * round, so they tilt the octave around the opposite end. A handle returned to
+ * 0 restores the pipes exactly, even if they were clamped meanwhile. A note set
+ * directly with its slider or spin control keeps the set value and moves from
+ * it with the handles. Handles ticked with the check boxes under them are moved
+ * together with the neighbouring ticked handles, so that an octave or a whole
+ * register can be moved at once. The handles never follow the notes.
  *
- * This window only maps the slider steps to the values and keeps the layout and
- * the links: the handles, the origins and the pipes are kept by GOPipeVoicing.
+ * Every setting has its own handles: choosing another setting shows its
+ * handles and loses the handles of the previous one. "Center handles" merges
+ * the handles of the shown setting into the pipes' bases and returns them to 0
+ * without changing the pipes.
+ *
+ * This window only maps the slider steps to the values and keeps the shown
+ * setting, the layout and the links: the handles, the bases and the pipes are
+ * kept by GOPipeVoicing.
  *
  * The octaves are stacked vertically or placed side by side. The right-click
  * menu of the note area switches them, and the choice is kept together with
@@ -113,6 +117,8 @@ private:
   };
 
   GOPipeVoicing m_Voicing;
+  /** The setting that the window shows and changes */
+  GOPipeVoicing::ChangedSettingSelector m_Setting;
   /** Called when the window is closed, before it is destroyed */
   std::function<void(GOVoicingDialog &)> f_OnHidden;
   /**
@@ -193,12 +199,12 @@ private:
   void RefreshNote(unsigned noteControlI, const wxWindow *pSource = nullptr);
   /**
    * Shows the notes of all controls as the pipes have them now. The pipes are
-   * not taken as new origins, unlike RefreshAll()
+   * not taken as new bases, unlike RefreshAll()
    */
   void ShowAllNotes();
   /**
    * Shows the notes as the pipes have them now. The pipes are not taken as new
-   * origins, unlike RefreshMidiNotes()
+   * bases, unlike RefreshMidiNotes()
    * @param midiNotes the notes to show. The notes that are not voiced here are
    *   ignored
    */
@@ -215,7 +221,8 @@ private:
 
   /** Another setting is chosen: changes the ranges and shows its values */
   void OnSettingChanged();
-  /** Returns the handles to 0 without changing the pipes */
+  /** Returns the handles of the shown setting to 0 without changing the pipes
+   */
   void OnCenterHandles();
   /** Moves the master handle */
   void OnMasterChanged(double value);
@@ -234,8 +241,10 @@ private:
    * @param isRight the right handle has been moved
    */
   void OnQuickChanged(unsigned octaveI, bool isRight);
-  /** Restores the values of the pipes from the opening of the window and
-   * returns the handles to 0 */
+  /**
+   * Restores the values of the pipes from the opening of the window and returns
+   * the handles of all settings to 0
+   */
   void OnRevert();
 
 protected:
@@ -263,7 +272,7 @@ public:
 
   /**
    * Shows all the notes after the pipes have been changed elsewhere: the
-   * pipes that are not where the handles put them become new origins
+   * pipes that are not where the handles put them get new bases
    */
   void RefreshAll();
 

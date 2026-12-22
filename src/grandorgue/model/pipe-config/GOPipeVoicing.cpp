@@ -135,7 +135,7 @@ void GOPipeVoicing::SetVoicedNodes(
 
   m_VoicedPipeRefs.clear();
   m_VoicedPipeRefIndicesByMidiNote.clear();
-  m_OctaveHandlesByOctave.clear();
+  m_OctaveNotesByOctave.clear();
 
   // Collect the pipe nodes of all subtrees, possibly with duplicates
   for (GOPipeConfigNode *pSubtreeRoot : mpSubtreeRoots) {
@@ -156,7 +156,7 @@ void GOPipeVoicing::SetVoicedNodes(
     m_VoicedPipeRefIndicesByMidiNote[midiNote].push_back(
       m_VoicedPipeRefs.size());
     m_VoicedPipeRefs.push_back(
-      {*pPipeNode, takePipeSettings(pPipeNode->GetPipeConfig()), 0.0f});
+      {*pPipeNode, takePipeSettings(pPipeNode->GetPipeConfig()), {}});
   }
 
   // The notes are in ascending order, so the last note of an octave is the
@@ -164,49 +164,58 @@ void GOPipeVoicing::SetVoicedNodes(
   for (const unsigned midiNote :
        std::views::keys(m_VoicedPipeRefIndicesByMidiNote)) {
     const unsigned octave = midiNote / NOTES_PER_OCTAVE;
-    const auto it = m_OctaveHandlesByOctave.find(octave);
+    const auto it = m_OctaveNotesByOctave.find(octave);
 
-    if (it == m_OctaveHandlesByOctave.end())
-      m_OctaveHandlesByOctave[octave] = {midiNote, midiNote, 0.0f, 0.0f};
+    if (it == m_OctaveNotesByOctave.end())
+      m_OctaveNotesByOctave[octave] = {midiNote, midiNote};
     else
       it->second.lastMidiNote = midiNote;
   }
-  resetHandlesAndOrigins();
+  resetOffsetsAndBases();
 }
 
-void GOPipeVoicing::resetHandlesAndOrigins() {
-  m_MasterHandle = 0.0f;
-  for (auto &[octave, octaveHandles] : m_OctaveHandlesByOctave) {
-    octaveHandles.left = 0.0f;
-    octaveHandles.right = 0.0f;
-  }
+void GOPipeVoicing::resetOffsetsAndBases() {
+  for (SettingOffsets &settingOffsets : m_OffsetsBySetting)
+    settingOffsets = SettingOffsets();
   for (VoicedPipeRef &voicedPipeRef : m_VoicedPipeRefs)
-    voicedPipeRef.origin
-      = takeSettingValue(voicedPipeRef.pipeNode.GetPipeConfig(), m_Setting);
+    for (unsigned settingI = 0; settingI < N_SETTINGS; settingI++)
+      voicedPipeRef.basesBySetting[settingI] = takeSettingValue(
+        voicedPipeRef.pipeNode.GetPipeConfig(),
+        (ChangedSettingSelector)settingI);
 }
 
-float GOPipeVoicing::calculateNoteOffset(unsigned midiNote) const {
-  const auto it = m_OctaveHandlesByOctave.find(midiNote / NOTES_PER_OCTAVE);
-  float noteOffset = m_MasterHandle;
+float GOPipeVoicing::calculateNoteOffset(
+  ChangedSettingSelector selector, unsigned midiNote) const {
+  const SettingOffsets &settingOffsets = m_OffsetsBySetting[selector];
+  const unsigned octave = midiNote / NOTES_PER_OCTAVE;
+  const auto octaveNotesIt = m_OctaveNotesByOctave.find(octave);
+  const auto octaveRampIt = settingOffsets.octaveRampsByOctave.find(octave);
+  float noteOffset = settingOffsets.allPipesOffset;
 
-  if (it != m_OctaveHandlesByOctave.end()) {
-    const OctaveHandles &octaveHandles = it->second;
+  if (
+    octaveNotesIt != m_OctaveNotesByOctave.end()
+    && octaveRampIt != settingOffsets.octaveRampsByOctave.end()) {
+    const OctaveNotes &octaveNotes = octaveNotesIt->second;
+    const OctaveRamp &octaveRamp = octaveRampIt->second;
     const unsigned noteSpan
-      = octaveHandles.lastMidiNote - octaveHandles.firstMidiNote;
-    const float rightWeight = noteSpan > 0
-      ? (float)(midiNote - octaveHandles.firstMidiNote) / (float)noteSpan
+      = octaveNotes.lastMidiNote - octaveNotes.firstMidiNote;
+    const float lastWeight = noteSpan > 0
+      ? (float)(midiNote - octaveNotes.firstMidiNote) / (float)noteSpan
       : 0.0f;
 
     // The only note of an octave takes both handles in full
-    noteOffset += noteSpan > 0 ? octaveHandles.left * (1.0f - rightWeight)
-        + octaveHandles.right * rightWeight
-                               : octaveHandles.left + octaveHandles.right;
+    noteOffset += noteSpan > 0
+      ? octaveRamp.firstNoteOffset * (1.0f - lastWeight)
+        + octaveRamp.lastNoteOffset * lastWeight
+      : octaveRamp.firstNoteOffset + octaveRamp.lastNoteOffset;
   }
   return noteOffset;
 }
 
-std::vector<unsigned> GOPipeVoicing::applyOriginsToMidiNotes(
-  unsigned firstMidiNote, unsigned lastMidiNote) {
+std::vector<unsigned> GOPipeVoicing::applyOffsetsToMidiNotes(
+  ChangedSettingSelector selector,
+  unsigned firstMidiNote,
+  unsigned lastMidiNote) {
   const auto pipeRefIndicesByMidiNoteSubmap = std::ranges::subrange(
     m_VoicedPipeRefIndicesByMidiNote.lower_bound(firstMidiNote),
     m_VoicedPipeRefIndicesByMidiNote.upper_bound(lastMidiNote));
@@ -214,17 +223,17 @@ std::vector<unsigned> GOPipeVoicing::applyOriginsToMidiNotes(
 
   for (const auto &[midiNote, pipeRefIndices] :
        pipeRefIndicesByMidiNoteSubmap) {
-    const float noteOffset = calculateNoteOffset(midiNote);
+    const float noteOffset = calculateNoteOffset(selector, midiNote);
     bool isNoteChanged = false;
 
     for (unsigned pipeRefI : pipeRefIndices) {
       const VoicedPipeRef &voicedPipeRef = m_VoicedPipeRefs[pipeRefI];
       GOPipeConfig &pipeConfig = voicedPipeRef.pipeNode.GetPipeConfig();
-      const float newValue
-        = calculateStoredValue(m_Setting, voicedPipeRef.origin + noteOffset);
+      const float newValue = calculateStoredValue(
+        selector, voicedPipeRef.basesBySetting[selector] + noteOffset);
 
-      if (newValue != takeSettingValue(pipeConfig, m_Setting)) {
-        applySettingValue(m_Setting, newValue, pipeConfig);
+      if (newValue != takeSettingValue(pipeConfig, selector)) {
+        applySettingValue(selector, newValue, pipeConfig);
         isNoteChanged = true;
       }
     }
@@ -235,65 +244,78 @@ std::vector<unsigned> GOPipeVoicing::applyOriginsToMidiNotes(
 }
 
 void GOPipeVoicing::adoptPipeValues(
-  unsigned firstMidiNote, unsigned lastMidiNote, bool isOnlyChanged) {
+  ChangedSettingSelector selector,
+  unsigned firstMidiNote,
+  unsigned lastMidiNote,
+  bool isOnlyChanged) {
   const auto pipeRefIndicesByMidiNoteSubmap = std::ranges::subrange(
     m_VoicedPipeRefIndicesByMidiNote.lower_bound(firstMidiNote),
     m_VoicedPipeRefIndicesByMidiNote.upper_bound(lastMidiNote));
 
   for (const auto &[midiNote, pipeRefIndices] :
        pipeRefIndicesByMidiNoteSubmap) {
-    const float noteOffset = calculateNoteOffset(midiNote);
+    const float noteOffset = calculateNoteOffset(selector, midiNote);
 
     for (unsigned pipeRefI : pipeRefIndices) {
       VoicedPipeRef &voicedPipeRef = m_VoicedPipeRefs[pipeRefI];
+      float &base = voicedPipeRef.basesBySetting[selector];
       const float pipeValue
-        = takeSettingValue(voicedPipeRef.pipeNode.GetPipeConfig(), m_Setting);
+        = takeSettingValue(voicedPipeRef.pipeNode.GetPipeConfig(), selector);
 
       if (
         !isOnlyChanged
-        || calculateStoredValue(m_Setting, voicedPipeRef.origin + noteOffset)
-          != pipeValue)
-        voicedPipeRef.origin = pipeValue - noteOffset;
+        || calculateStoredValue(selector, base + noteOffset) != pipeValue)
+        base = pipeValue - noteOffset;
     }
   }
 }
 
-void GOPipeVoicing::SelectSetting(ChangedSettingSelector selector) {
-  m_Setting = selector;
-  resetHandlesAndOrigins();
-}
+void GOPipeVoicing::CenterHandles(ChangedSettingSelector selector) {
+  for (const auto &[midiNote, pipeRefIndices] :
+       m_VoicedPipeRefIndicesByMidiNote) {
+    const float noteOffset = calculateNoteOffset(selector, midiNote);
 
-void GOPipeVoicing::CenterHandles() { resetHandlesAndOrigins(); }
+    for (unsigned pipeRefI : pipeRefIndices)
+      m_VoicedPipeRefs[pipeRefI].basesBySetting[selector] += noteOffset;
+  }
+  m_OffsetsBySetting[selector] = SettingOffsets();
+}
 
 void GOPipeVoicing::GetOctaveHandles(
-  unsigned octave, float &outLeft, float &outRight) const {
-  const auto it = m_OctaveHandlesByOctave.find(octave);
+  ChangedSettingSelector selector,
+  unsigned octave,
+  float &outLeft,
+  float &outRight) const {
+  const auto &octaveRampsByOctave
+    = m_OffsetsBySetting[selector].octaveRampsByOctave;
+  const auto it = octaveRampsByOctave.find(octave);
 
   // The octave must be one of the voiced ones (see the cdoc)
-  assert(it != m_OctaveHandlesByOctave.end());
-  outLeft = it != m_OctaveHandlesByOctave.end() ? it->second.left : 0.0f;
-  outRight = it != m_OctaveHandlesByOctave.end() ? it->second.right : 0.0f;
+  assert(m_OctaveNotesByOctave.contains(octave));
+  outLeft = it != octaveRampsByOctave.end() ? it->second.firstNoteOffset : 0.0f;
+  outRight = it != octaveRampsByOctave.end() ? it->second.lastNoteOffset : 0.0f;
 }
 
-std::vector<unsigned> GOPipeVoicing::SetMasterHandle(float value) {
-  m_MasterHandle = value;
-  return applyOriginsToMidiNotes(0, std::numeric_limits<unsigned>::max());
+std::vector<unsigned> GOPipeVoicing::SetMasterHandle(
+  ChangedSettingSelector selector, float value) {
+  m_OffsetsBySetting[selector].allPipesOffset = value;
+  return applyOffsetsToMidiNotes(
+    selector, 0, std::numeric_limits<unsigned>::max());
 }
 
 std::vector<unsigned> GOPipeVoicing::SetOctaveHandles(
-  unsigned octave, float left, float right) {
-  const auto it = m_OctaveHandlesByOctave.find(octave);
+  ChangedSettingSelector selector, unsigned octave, float left, float right) {
+  const auto it = m_OctaveNotesByOctave.find(octave);
   std::vector<unsigned> changedMidiNotes;
 
   // The octave must be one of the voiced ones (see the cdoc)
-  assert(it != m_OctaveHandlesByOctave.end());
-  if (it != m_OctaveHandlesByOctave.end()) {
-    OctaveHandles &octaveHandles = it->second;
+  assert(it != m_OctaveNotesByOctave.end());
+  if (it != m_OctaveNotesByOctave.end()) {
+    const OctaveNotes &octaveNotes = it->second;
 
-    octaveHandles.left = left;
-    octaveHandles.right = right;
-    changedMidiNotes = applyOriginsToMidiNotes(
-      octaveHandles.firstMidiNote, octaveHandles.lastMidiNote);
+    m_OffsetsBySetting[selector].octaveRampsByOctave[octave] = {left, right};
+    changedMidiNotes = applyOffsetsToMidiNotes(
+      selector, octaveNotes.firstMidiNote, octaveNotes.lastMidiNote);
   }
   return changedMidiNotes;
 }
@@ -301,11 +323,18 @@ std::vector<unsigned> GOPipeVoicing::SetOctaveHandles(
 void GOPipeVoicing::AdoptPipeValuesOfMidiNotes(
   const std::vector<unsigned> &midiNotes) {
   for (unsigned midiNote : midiNotes)
-    adoptPipeValues(midiNote, midiNote, true);
+    for (unsigned settingI = 0; settingI < N_SETTINGS; settingI++)
+      adoptPipeValues(
+        (ChangedSettingSelector)settingI, midiNote, midiNote, true);
 }
 
 void GOPipeVoicing::AdoptAllPipeValues() {
-  adoptPipeValues(0, std::numeric_limits<unsigned>::max(), true);
+  for (unsigned settingI = 0; settingI < N_SETTINGS; settingI++)
+    adoptPipeValues(
+      (ChangedSettingSelector)settingI,
+      0,
+      std::numeric_limits<unsigned>::max(),
+      true);
 }
 
 bool GOPipeVoicing::IsAnyVoicedPipeModified() const {
@@ -379,8 +408,7 @@ void GOPipeVoicing::ApplySettingValueToMidiNote(
     for (unsigned pipeRefI : it->second)
       applySettingValue(
         selector, value, m_VoicedPipeRefs[pipeRefI].pipeNode.GetPipeConfig());
-    if (selector == m_Setting)
-      adoptPipeValues(midiNote, midiNote, false);
+    adoptPipeValues(selector, midiNote, midiNote, false);
   }
 }
 
@@ -388,8 +416,7 @@ void GOPipeVoicing::ApplySettingValueToAllPipes(
   ChangedSettingSelector selector, float value) {
   for (const VoicedPipeRef &voicedPipeRef : m_VoicedPipeRefs)
     applySettingValue(selector, value, voicedPipeRef.pipeNode.GetPipeConfig());
-  if (selector == m_Setting)
-    adoptPipeValues(0, std::numeric_limits<unsigned>::max(), false);
+  adoptPipeValues(selector, 0, std::numeric_limits<unsigned>::max(), false);
 }
 
 void GOPipeVoicing::ApplySettingRampToMidiNotes(
@@ -428,5 +455,5 @@ void GOPipeVoicing::RevertVoicedPipeSettings() {
   for (const VoicedPipeRef &voicedPipeRef : m_VoicedPipeRefs)
     applyPipeSettings(
       voicedPipeRef.savedSettings, voicedPipeRef.pipeNode.GetPipeConfig());
-  resetHandlesAndOrigins();
+  resetOffsetsAndBases();
 }

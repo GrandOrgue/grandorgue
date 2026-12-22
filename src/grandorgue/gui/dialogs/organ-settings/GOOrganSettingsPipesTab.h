@@ -53,8 +53,10 @@ private:
   wxTreeCtrl *m_Tree;
   wxStaticText *m_MemoryDisplay;
   wxStaticText *m_BitDisplay;
+
   /** Opens a voicing window. Enabled only while some node is selected */
   wxButton *p_VoicingButton;
+
   wxTextCtrl *m_Amplitude;
   wxSpinButton *m_AmplitudeSpin;
   wxTextCtrl *m_Gain;
@@ -136,7 +138,11 @@ private:
    * it destroys itself
    * @param window the hidden window
    */
-  void OnVoicingWindowHidden(const GOVoicingDialog &window);
+  void OnVoicingWindowHidden(const GOVoicingDialog &window) {
+    std::erase_if(mp_VoicingWindowsByNodeSet, [&window](const auto &entry) {
+      return entry.second == &window;
+    });
+  }
 
   /**
    * Shows in the other voicing windows the pipes changed in one of them
