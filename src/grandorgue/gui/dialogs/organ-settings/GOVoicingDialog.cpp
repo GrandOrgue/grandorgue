@@ -198,6 +198,7 @@ GOVoicingDialog::GOVoicingDialog(
     wxCLOSE | wxHELP),
     f_OnHidden(fOnHidden),
     f_OnPipesChanged(fOnPipesChanged),
+    m_Setting(GOPipeVoicing::SETTING_GAIN),
     m_IsRefreshing(false),
     p_SettingChoice(nullptr),
     p_MasterSlider(nullptr),
@@ -232,8 +233,9 @@ GOVoicingDialog::GOVoicingDialog(
 
   p_RevertButton = new wxButton(this, wxID_ANY, _("Revert"));
   pCenterButton->SetToolTip(
-    _("Returns the All pipes handle and the octave handles to 0 without "
-      "changing any pipe. The next move of a handle starts from 0"));
+    _("Returns the All pipes handle and the octave handles of the shown "
+      "setting to 0 without changing any pipe. The next move of a handle "
+      "starts from 0"));
   p_RevertButton->SetToolTip(
     _("Restores the values that the pipes had when this window was opened"));
   if (pButtonSizer) {
@@ -273,7 +275,7 @@ wxSizer *GOVoicingDialog::CreateTopRow() {
   p_SettingChoice->Append(_("Manual tuning (cent)"));
   p_SettingChoice->Append(_("Auto-tuning correction (cent)"));
   p_SettingChoice->Append(_("Tone balance"));
-  p_SettingChoice->SetSelection(m_Voicing.GetSelectedSetting());
+  p_SettingChoice->SetSelection(m_Setting);
   p_SettingChoice->Bind(
     wxEVT_CHOICE, [this](wxCommandEvent &) { OnSettingChanged(); });
   pRow->Add(
@@ -300,9 +302,8 @@ wxSizer *GOVoicingDialog::CreateTopRow() {
   p_MasterSlider->SetToolTip(masterToolTip);
   p_MasterSpin->SetToolTip(masterToolTip);
   bind_slider_drag(p_MasterSlider, [this]() {
-    OnMasterChanged(slider_to_value(
-      p_MasterSlider->GetValue(),
-      SETTING_LIMITS[m_Voicing.GetSelectedSetting()]));
+    OnMasterChanged(
+      slider_to_value(p_MasterSlider->GetValue(), SETTING_LIMITS[m_Setting]));
   });
   p_MasterSpin->Bind(wxEVT_SPINCTRLDOUBLE, [this](wxSpinDoubleEvent &) {
     OnMasterChanged(p_MasterSpin->GetValue());
@@ -390,7 +391,7 @@ void GOVoicingDialog::CreateNoteControls(wxWindow *pParent) {
           noteControlI,
           slider_to_value(
             m_NoteControls[noteControlI].pSlider->GetValue(),
-            SETTING_LIMITS[m_Voicing.GetSelectedSetting()]),
+            SETTING_LIMITS[m_Setting]),
           m_NoteControls[noteControlI].pSlider);
       });
       noteControls.pSpin->Bind(
@@ -502,7 +503,7 @@ void GOVoicingDialog::SetHorizontalLayout(bool isHorizontal) {
     }
     m_IsRefreshing = false;
     // The handles are kept by the voicing. The notes are shown without taking
-    // the values of the pipes as new origins, because the pipes have not
+    // the values of the pipes as new bases, because the pipes have not
     // changed
     ShowHandles();
     ShowAllNotes();
@@ -549,14 +550,12 @@ void GOVoicingDialog::CaptureAdditionalSizes(
 
 GOVoicingDialog::NoteDisplay GOVoicingDialog::TakeNoteDisplay(
   unsigned midiNote) const {
-  const std::optional<float> ownValue = m_Voicing.TakeSettingValueFromMidiNote(
-    midiNote, m_Voicing.GetSelectedSetting());
+  const std::optional<float> ownValue
+    = m_Voicing.TakeSettingValueFromMidiNote(midiNote, m_Setting);
   NoteDisplay display = {!ownValue.has_value(), false, ownValue.value_or(0.0f)};
 
   // A tone balance of 0 is inherited, so show the effective one
-  if (
-    m_Voicing.GetSelectedSetting() == GOPipeVoicing::SETTING_TONE_BALANCE
-    && ownValue == 0.0f) {
+  if (m_Setting == GOPipeVoicing::SETTING_TONE_BALANCE && ownValue == 0.0f) {
     const std::optional<int> effectiveValue
       = m_Voicing.TakeEffectiveToneBalanceFromMidiNote(midiNote);
 
@@ -572,7 +571,7 @@ GOVoicingDialog::NoteDisplay GOVoicingDialog::TakeNoteDisplay(
 }
 
 void GOVoicingDialog::ApplySettingLimits() {
-  const SettingLimits &limits = SETTING_LIMITS[m_Voicing.GetSelectedSetting()];
+  const SettingLimits &limits = SETTING_LIMITS[m_Setting];
   const int sliderMin = (int)(limits.sliderMin * limits.sliderScale);
   const int sliderMax = (int)(limits.sliderMax * limits.sliderScale);
   const bool wasRefreshing = m_IsRefreshing;
@@ -605,8 +604,8 @@ void GOVoicingDialog::ShowNoteDisplay(
   // written, and never the one the user is moving
   if (
     !noteControls.isShownDisplayValid || display != noteControls.shownDisplay) {
-    const int sliderValue = value_to_slider(
-      display.value, SETTING_LIMITS[m_Voicing.GetSelectedSetting()]);
+    const int sliderValue
+      = value_to_slider(display.value, SETTING_LIMITS[m_Setting]);
 
     noteControls.shownDisplay = display;
     noteControls.isShownDisplayValid = true;
@@ -639,8 +638,8 @@ void GOVoicingDialog::RefreshNote(
 }
 
 void GOVoicingDialog::ShowHandles() {
-  const SettingLimits &limits = SETTING_LIMITS[m_Voicing.GetSelectedSetting()];
-  const float masterHandle = m_Voicing.GetMasterHandle();
+  const SettingLimits &limits = SETTING_LIMITS[m_Setting];
+  const float masterHandle = m_Voicing.GetMasterHandle(m_Setting);
   const bool wasRefreshing = m_IsRefreshing;
 
   m_IsRefreshing = true;
@@ -650,7 +649,8 @@ void GOVoicingDialog::ShowHandles() {
     float leftHandle = 0.0f;
     float rightHandle = 0.0f;
 
-    m_Voicing.GetOctaveHandles(octaveControls.octave, leftHandle, rightHandle);
+    m_Voicing.GetOctaveHandles(
+      m_Setting, octaveControls.octave, leftHandle, rightHandle);
     octaveControls.pLeftQuick->SetValue(value_to_slider(leftHandle, limits));
     octaveControls.pRightQuick->SetValue(value_to_slider(rightHandle, limits));
   }
@@ -709,22 +709,23 @@ void GOVoicingDialog::OnSettingChanged() {
   const int selection = p_SettingChoice->GetSelection();
   const int nSettings = sizeof SETTING_LIMITS / sizeof SETTING_LIMITS[0];
 
+  // The handles of every setting are kept by the voicing, so nothing is lost
   if (selection >= 0 && selection < nSettings)
-    m_Voicing.SelectSetting((GOPipeVoicing::ChangedSettingSelector)selection);
+    m_Setting = (GOPipeVoicing::ChangedSettingSelector)selection;
   ApplySettingLimits();
   ShowHandles();
   ShowAllNotes();
 }
 
 void GOVoicingDialog::OnCenterHandles() {
-  m_Voicing.CenterHandles();
+  m_Voicing.CenterHandles(m_Setting);
   ShowHandles();
 }
 
 void GOVoicingDialog::OnMasterChanged(double value) {
   if (!m_IsRefreshing) {
     const std::vector<unsigned> changedMidiNotes
-      = m_Voicing.SetMasterHandle((float)value);
+      = m_Voicing.SetMasterHandle(m_Setting, (float)value);
 
     // The slider and the spin control show the same value
     ShowHandles();
@@ -738,9 +739,7 @@ void GOVoicingDialog::OnNoteChanged(
   unsigned noteControlI, double value, const wxWindow *pSource) {
   if (!m_IsRefreshing) {
     m_Voicing.ApplySettingValueToMidiNote(
-      m_NoteControls[noteControlI].midiNoteNumber,
-      m_Voicing.GetSelectedSetting(),
-      (float)value);
+      m_NoteControls[noteControlI].midiNoteNumber, m_Setting, (float)value);
     m_IsRefreshing = true;
     RefreshNote(noteControlI, pSource);
     // Setting a value back to the old one changes nothing
@@ -754,8 +753,7 @@ void GOVoicingDialog::OnQuickChanged(unsigned octaveI, bool isRight) {
   if (!m_IsRefreshing) {
     // The handles are numbered as 2 * octaveI for the left one and
     // 2 * octaveI + 1 for the right one
-    const SettingLimits &limits
-      = SETTING_LIMITS[m_Voicing.GetSelectedSetting()];
+    const SettingLimits &limits = SETTING_LIMITS[m_Setting];
     const unsigned nOctaves = m_OctaveControls.size();
     const unsigned nHandles = nOctaves * 2;
     const unsigned draggedHandleI = octaveI * 2 + (isRight ? 1 : 0);
@@ -771,7 +769,10 @@ void GOVoicingDialog::OnQuickChanged(unsigned octaveI, bool isRight) {
       float rightHandle = 0.0f;
 
       m_Voicing.GetOctaveHandles(
-        m_OctaveControls[handleI / 2].octave, leftHandle, rightHandle);
+        m_Setting,
+        m_OctaveControls[handleI / 2].octave,
+        leftHandle,
+        rightHandle);
       return handleI % 2 ? rightHandle : leftHandle;
     };
     const auto fGetSlider = [this](unsigned handleI) {
@@ -846,7 +847,10 @@ void GOVoicingDialog::OnQuickChanged(unsigned octaveI, bool isRight) {
       if (isOctaveMoved) {
         const std::vector<unsigned> changedOctaveNotes
           = m_Voicing.SetOctaveHandles(
-            m_OctaveControls[octaveJ].octave, handleValues[0], handleValues[1]);
+            m_Setting,
+            m_OctaveControls[octaveJ].octave,
+            handleValues[0],
+            handleValues[1]);
 
         changedMidiNotes.insert(
           changedMidiNotes.end(),

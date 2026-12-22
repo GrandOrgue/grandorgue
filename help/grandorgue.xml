@@ -6218,11 +6218,15 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	  follow the values of the notes: they show how far they have been moved.
 	</para>
 	<para>
-	  Every pipe remembers the value that it has with all handles at 0. It
-	  sounds at this value plus the offset that the handles give to its note,
-	  limited to the allowed range. So moving a handle and back restores the
-	  pipes exactly, even if some of them were stopped at the limit
-	  meanwhile.
+	  Every pipe remembers a base value of every setting. It sounds at the
+	  base plus the offset that the handles give to its note, limited to the
+	  allowed range. So moving a handle and back restores the pipes exactly,
+	  even if some of them were stopped at the limit meanwhile.
+	</para>
+	<para>
+	  Every setting has its own handles. Choosing another setting shows its
+	  handles and does not move any of them, so coming back to the previous
+	  setting shows its handles where they were left.
 	</para>
 	<para>
 	  If a note is set with its own slider or spin control, it takes this
@@ -6249,12 +6253,12 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	</itemizedlist>
 	<para>
 	  <emphasis role="bold">Center handles</emphasis> returns the All pipes
-	  handle and all octave handles to 0 without changing any note. Every pipe
-	  takes its current value as the new starting point, so the next move
-	  starts from 0. It does not restore the pipes: use
+	  handle and all octave handles of the shown setting to 0 without changing
+	  any note. Every pipe takes its current value as the new starting point,
+	  so the next move starts from 0. The handles of the other settings are
+	  not changed. It does not restore the pipes: use
 	  <emphasis role="bold">Revert</emphasis> for it. The button is at the
 	  left of the button bar, next to <emphasis role="bold">Help</emphasis>.
-	  Choosing another setting also returns the handles to 0.
 	</para>
       </sect2>
       <sect2>
@@ -6296,8 +6300,8 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	<title>Revert and Close</title>
 	<para>
 	  <emphasis role="bold">Revert</emphasis> restores the values that the pipes
-	  had when this window was opened and returns the handles to 0. It is
-	  grayed out while no pipe differs from them.
+	  had when this window was opened and returns the handles of all settings
+	  to 0. It is grayed out while no pipe differs from them.
 	</para>
 	<para>
 	  <emphasis role="bold">Close</emphasis> closes the window and keeps the
