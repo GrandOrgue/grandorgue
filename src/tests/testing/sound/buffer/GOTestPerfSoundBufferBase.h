@@ -14,27 +14,14 @@
 
 #include "GOTest.h"
 
-/** One baseline expectation: minimum throughput for a given buffer size. */
+/**
+ * One baseline expectation: the minimum throughput, in millions of items per
+ * second, for a given buffer size in frames.
+ */
 struct GOTestPerfSoundBufferBaseline {
   unsigned m_BufferSize;
-  double m_MFramesPerSecond;
+  double m_MItemsPerSecond;
 };
-
-/**
- * Passes bufferSize through an out-of-line, externally-defined function -
- * one the caller's translation unit cannot see the body of - so the
- * optimizer can no longer prove it a compile-time constant. Without this,
- * the compiler fully unrolls the operation under test (e.g. AddFrom()) into
- * straight-line scalar code instead of the packed vector loop real
- * (runtime-sized) buffers get, making the test measure a code path
- * production traffic never actually takes.
- *
- * This relies on nothing but ordinary extern linkage across translation
- * units built without link-time optimization (the project does not enable
- * LTO), unlike a GCC/Clang inline-asm register barrier, so it works with
- * any compiler.
- */
-unsigned GOTestPerfOpaqueSize(unsigned bufferSize);
 
 /**
  * Shared performance-test infrastructure for sound buffer classes.
@@ -55,6 +42,24 @@ protected:
   static constexpr double MIN_MEASUREMENT_SECONDS = 0.3;
 
   /**
+   * Passes bufferSize through an out-of-line function defined in
+   * GOTestPerfSoundBufferBase.cpp - one the caller's translation unit cannot
+   * see the body of - so the optimizer can no longer prove it a compile-time
+   * constant. Without this, the compiler fully unrolls the operation under
+   * test (e.g. AddFrom()) into straight-line scalar code instead of the
+   * packed vector loop real (runtime-sized) buffers get, making the test
+   * measure a code path production traffic never actually takes.
+   *
+   * This relies on nothing but ordinary linkage across translation units
+   * built without link-time optimization (the project does not enable LTO),
+   * unlike a GCC/Clang inline-asm register barrier, so it works with any
+   * compiler.
+   * @param bufferSize the buffer size in frames to pass through
+   * @return bufferSize, opaque to the optimizer at the call site
+   */
+  static unsigned getOpaqueSize(unsigned bufferSize);
+
+  /**
    * Number of frames processed by one measurement of a performance test. The
    * number of iterations is this divided by the buffer size (see
    * GetNIterations()), so every measurement lasts about the same time
@@ -71,45 +76,47 @@ protected:
 
   /**
    * Returns the number of iterations of one measurement with a buffer of
-   * bufferSize frames: the number of frames divided by bufferSize, at least
-   * 1. The number of frames is GetNFrames(), but at least the number of frames
-   * that the code running at mFramesPerSecond processes in
-   * MIN_MEASUREMENT_SECONDS, so a fast operation is not left with a window too
-   * short to measure reliably.
+   * bufferSize frames and nItemsPerFrame items per frame: the number of frames
+   * divided by bufferSize, at least 1. The number of frames is GetNFrames(),
+   * but at least the number of frames that the code running at
+   * mItemsPerSecond processes in MIN_MEASUREMENT_SECONDS, so a fast operation
+   * is not left with a window too short to measure reliably.
    * @param bufferSize the buffer size in frames
-   * @param mFramesPerSecond the expected throughput, millions of frames per
+   * @param nItemsPerFrame the number of items processed per frame
+   * @param mItemsPerSecond the expected throughput, millions of items per
    *   second
    */
-  unsigned GetNIterations(unsigned bufferSize, double mFramesPerSecond) const;
+  unsigned GetNIterations(
+    unsigned bufferSize, unsigned nItemsPerFrame, double mItemsPerSecond) const;
 
   /**
    * Measures performance of operation.
-   * @return Throughput in millions of units (see nUnitsPerFrame in
-   *   RunAndEvaluateTest()) per second
+   * @param nItemsPerIteration the number of items processed by one call of
+   *   operation
+   * @param nIterations how many times operation is called
+   * @param operation the operation to measure
+   * @return Throughput in millions of items per second
    */
-  static double measure_performance(
-    unsigned bufferSize,
-    unsigned numIterations,
+  static double measurePerformance(
+    unsigned nItemsPerIteration,
+    unsigned nIterations,
     std::function<void()> operation);
 
   /**
    * Runs operation GetNIterations() times for the baseline's buffer size and
    * throughput, compares the measured throughput against baseline, prints a
-   * PASS/FAIL line, and records failures into m_failedTests.
-   * @param nUnitsPerFrame scales baseline.m_BufferSize (a frame count) for
-   *   the throughput calculation - 1 (the default) means the measured
-   *   throughput is already in frames.
-   * @param isItemsPerSecond selects the printed unit label: false (the
-   *   default) prints Mframes/sec, unchanged from today for every existing
-   *   caller; a subclass passing true (with nUnitsPerFrame set to its own
-   *   nOutChannels) prints Mitems/sec instead.
+   * PASS/FAIL line in MItems/s, and records failures into m_failedTests.
+   * @param functionName the name of the measured operation for the report
+   * @param baseline the minimum throughput and the buffer size of the case
+   * @param nItemsPerFrame the number of items in one frame: channels,
+   *   multiplied by the number of passes (e.g. two Process() calls)
+   * @param operation the operation to measure
    */
   void RunAndEvaluateTest(
     const std::string &functionName,
     const GOTestPerfSoundBufferBaseline &baseline,
-    std::function<void()> operation,
-    unsigned nUnitsPerFrame = 1,
-    bool isItemsPerSecond = false);
+    unsigned nItemsPerFrame,
+    std::function<void()> operation);
 
   /**
    * Fails the GOTest (via GOAssert) listing every case recorded by

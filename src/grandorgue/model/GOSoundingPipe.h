@@ -113,11 +113,14 @@ public:
     GOOrganModel *pOrganModel,
     GORank *rank,
     unsigned windchestN,
-    unsigned midi_key_number,
+    uint_fast8_t midiKeyNumber,
     unsigned harmonic_number,
     float min_volume,
     float max_volume,
     bool retune);
+
+  /** Unregisters the cache object registered by the constructor. */
+  ~GOSoundingPipe();
 
   void Init(
     GOConfigReader &cfg,

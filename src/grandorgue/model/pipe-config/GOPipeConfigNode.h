@@ -1,12 +1,14 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2025 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
 #ifndef GOPIPECONFIGNODE_H
 #define GOPIPECONFIGNODE_H
+
+#include <optional>
 
 #include <config/GOConfig.h>
 
@@ -21,6 +23,10 @@ class GOPipeConfigNode : private GOSaveableObject {
 private:
   GOOrganModel &r_OrganModel;
   const GOConfig &m_config;
+  // The midi note number of the pipe that owns this node. Empty if the node
+  // does not belong to a pipe (a rank, a windchest or the organ root),
+  // non-empty if it is the config node of a pipe
+  const std::optional<unsigned> m_MidiNoteNumber;
   GOPipeConfigNode *m_parent;
   GOPipeConfig m_PipeConfig;
   GOStatisticCallback *m_StatisticCallback;
@@ -56,12 +62,34 @@ private:
   }
 
 public:
+  /**
+   * Creates the node and adds it to the children of its parent
+   * @param parent the parent node, nullptr for the organ root
+   * @param organModel the organ model to register the node in
+   * @param callback the callback notified about the changes of the config
+   * @param statistic the callback providing the sample statistic, or nullptr
+   * @param midiNoteNumber the midi note number of the pipe that owns the node,
+   *   empty if the node does not belong to a pipe
+   */
   GOPipeConfigNode(
     GOPipeConfigNode *parent,
     GOOrganModel &organModel,
     GOPipeUpdateCallback *callback,
-    GOStatisticCallback *statistic);
+    GOStatisticCallback *statistic,
+    std::optional<unsigned> midiNoteNumber = std::nullopt);
 
+  /**
+   * Unregisters the saveable object registered by the constructor and removes
+   * the node from the children of its parent
+   */
+  virtual ~GOPipeConfigNode();
+
+  /**
+   * @return the midi note number of the pipe that owns this node, empty if
+   *   the node does not belong to a pipe (a rank, a windchest or the organ
+   *   root)
+   */
+  std::optional<unsigned> GetMidiNoteNumber() const { return m_MidiNoteNumber; }
   GOPipeConfigNode *GetParent() const { return m_parent; }
   void SetParent(GOPipeConfigNode *parent);
   void Init(GOConfigReader &cfg, const wxString &group, const wxString &prefix);
@@ -178,6 +206,12 @@ public:
   }
 
   virtual void AddChild(GOPipeConfigNode *node) {}
+
+  /**
+   * Removes the node from the children. Called by the destructor of the child
+   * while the parent is alive; does nothing for the nodes without children
+   */
+  virtual void RemoveChild(GOPipeConfigNode *node) {}
   virtual unsigned GetChildCount() const { return 0; }
   virtual GOPipeConfigNode *GetChild(unsigned index) const { return nullptr; }
   virtual GOSampleStatistic GetStatistic() const;

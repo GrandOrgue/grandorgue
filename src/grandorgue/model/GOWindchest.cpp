@@ -7,6 +7,8 @@
 
 #include "GOWindchest.h"
 
+#include <cassert>
+
 #include <wx/intl.h>
 
 #include "config/GOConfigReader.h"
@@ -27,6 +29,8 @@ GOWindchest::GOWindchest(GOOrganModel &organModel)
     m_PipeConfig(&organModel.GetRootPipeConfigNode(), &organModel, NULL) {
   organModel.RegisterLifecycleListener(this);
 }
+
+GOWindchest::~GOWindchest() { r_OrganModel.UnRegisterLifecycleListener(this); }
 
 void GOWindchest::Init(GOConfigReader &cfg, wxString group, wxString name) {
   m_enclosure.resize(0);
@@ -87,29 +91,21 @@ void GOWindchest::UpdateVolume() {
   m_amplitude = f;
 }
 
-unsigned GOWindchest::GetTremulantCount() { return m_tremulant.size(); }
+void GOWindchest::RemoveTremulant(unsigned id) {
+  const bool isLast = !m_tremulant.empty() && m_tremulant.back() == id;
 
-unsigned GOWindchest::GetTremulantId(unsigned no) { return m_tremulant[no]; }
-
-unsigned GOWindchest::GetRankCount() { return m_ranks.size(); }
-
-GORank *GOWindchest::GetRank(unsigned index) {
-  return index < m_ranks.size() ? m_ranks[index] : nullptr;
+  assert(isLast);
+  if (isLast)
+    m_tremulant.pop_back();
 }
 
-void GOWindchest::AddRank(GORank *rank) { m_ranks.push_back(rank); }
+void GOWindchest::RemoveEnclosure(GOEnclosure *pEnclosure) {
+  const bool isLast = !m_enclosure.empty() && m_enclosure.back() == pEnclosure;
 
-void GOWindchest::AddPipe(GOPipeWindchestCallback *pipe) {
-  m_pipes.push_back(pipe);
+  assert(isLast);
+  if (isLast)
+    m_enclosure.pop_back();
 }
-
-void GOWindchest::AddEnclosure(GOEnclosure *enclosure) {
-  m_enclosure.push_back(enclosure);
-}
-
-const wxString &GOWindchest::GetName() { return m_Name; }
-
-GOPipeConfigNode &GOWindchest::GetPipeConfig() { return m_PipeConfig; }
 
 void GOWindchest::UpdateTremulant(GOTremulant *tremulant) {
   for (unsigned i = 0; i < m_tremulant.size(); i++)

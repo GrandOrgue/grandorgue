@@ -7,27 +7,137 @@
 
 #include "GOTestSoundOrganEngine.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <format>
 #include <iterator>
 #include <mutex>
+#include <numbers>
+#include <numeric>
 #include <thread>
+#include <vector>
 
 #include "model/GOEnclosure.h"
+#include "model/GOTremulant.h"
 #include "model/GOWindchest.h"
 #include "sound/GOSoundOrganEngine.h"
 #include "sound/buffer/GOSoundBufferPlanarMutable.h"
 #include "sound/effects/GOSoundShelfFilterProcessor.h"
+#include "sound/playing/GOSoundAudioSection.h"
 #include "sound/processing/GOSoundProcessingChain.h"
-#include "sound/providers/GOSoundProviderSynthedTrem.h"
+#include "sound/providers/GOSoundProvider.h"
+#include "sound/tasks/GOSoundTremulantTask.h"
+#include "sound/tasks/GOSoundTremulantWaveForm.h"
 
+#include "GOBuffer.h"
+#include "GOMemoryPool.h"
 #include "GOOrganController.h"
 
+#include "../model/GOTestTremulantFixture.h"
 #include "GOTestScope.h"
 
 const std::string GOTestSoundOrganEngine::TEST_NAME = "GOTestSoundOrganEngine";
+
+namespace {
+/**
+ * A sound provider for tests that start a sampler and do not care what it
+ * plays: a looped mono sine and a short fade-out release. It replaces the
+ * synthesized tremulant provider the engine tests used as a sample source.
+ */
+class GOSoundSineProviderTestImpl : public GOSoundProvider {
+public:
+  GOSoundSineProviderTestImpl();
+
+  /**
+   * Builds the attack (one period of a sine, looped) and the release.
+   *
+   * @param pool the pool for the audio sections
+   * @param amplitudePercent the sine amplitude in percent of the full scale;
+   *   0 makes a silent provider that still plays, loops and releases
+   */
+  void Create(GOMemoryPool &pool, unsigned amplitudePercent);
+};
+
+constexpr unsigned SAMPLE_RATE = 44100;
+// 100 ms
+constexpr unsigned N_PERIOD_FRAMES = 4410;
+// 10 ms
+constexpr unsigned N_RELEASE_FRAMES = 441;
+constexpr double FULL_SCALE = 0x7FF0;
+
+GOSoundSineProviderTestImpl::GOSoundSineProviderTestImpl() { m_Gain = 1.0f; }
+
+void GOSoundSineProviderTestImpl::Create(
+  GOMemoryPool &pool, unsigned amplitudePercent) {
+  ClearData();
+
+  const double amplitude = FULL_SCALE * amplitudePercent / 100.0;
+  const double radsPerFrame = 2.0 * std::numbers::pi / N_PERIOD_FRAMES;
+  GOBuffer<int16_t> data(N_PERIOD_FRAMES + N_RELEASE_FRAMES);
+  int16_t *pData = data.get();
+
+  // The attack: one period, looped
+  for (unsigned frameI = 0; frameI < N_PERIOD_FRAMES; ++frameI, ++pData)
+    *pData = (int16_t)(amplitude * std::sin(radsPerFrame * frameI));
+
+  // The release: the sine continues and fades out linearly
+  for (unsigned frameI = 0; frameI < N_RELEASE_FRAMES; ++frameI, ++pData)
+    *pData
+      = (int16_t)(amplitude * std::sin(radsPerFrame * frameI) * (1.0 - (double)frameI / N_RELEASE_FRAMES));
+
+  GOWaveLoop loop;
+
+  loop.m_StartPosition = 0;
+  loop.m_EndPosition = N_PERIOD_FRAMES - 1;
+
+  std::vector<GOWaveLoop> loops{loop};
+  AttackSelector attackInfo;
+
+  attackInfo.m_WaveTremulantStateFor = BOOL3_DEFAULT;
+  attackInfo.min_attack_velocity = 0;
+  attackInfo.max_released_time = -1;
+  m_AttackInfo.push_back(attackInfo);
+  m_Attack.push_back(new GOSoundAudioSection(pool));
+  m_Attack[0]->Setup(
+    nullptr,
+    nullptr,
+    data.get(),
+    GOWave::SF_SIGNEDSHORT_16,
+    1,
+    SAMPLE_RATE,
+    loop.m_EndPosition,
+    &loops,
+    BOOL3_DEFAULT,
+    false,
+    0,
+    0);
+
+  ReleaseSelector releaseInfo;
+
+  releaseInfo.m_WaveTremulantStateFor = BOOL3_DEFAULT;
+  releaseInfo.max_playback_time = -1;
+  m_ReleaseInfo.push_back(releaseInfo);
+  m_Release.push_back(new GOSoundAudioSection(pool));
+  m_Release[0]->Setup(
+    nullptr,
+    nullptr,
+    data.get() + N_PERIOD_FRAMES,
+    GOWave::SF_SIGNEDSHORT_16,
+    1,
+    SAMPLE_RATE,
+    N_RELEASE_FRAMES,
+    nullptr,
+    BOOL3_DEFAULT,
+    false,
+    0,
+    0);
+
+  ComputeReleaseAlignmentInfo();
+}
+} // namespace
 
 struct EngineConfig {
   unsigned nAudioGroups;
@@ -382,7 +492,7 @@ void GOTestSoundOrganEngine::TestReconnectAfterMidPeriodDisconnect() {
 }
 
 void GOTestSoundOrganEngine::TestStopStartResumePreservesSamplers() {
-  controller->AddWindchest(new GOWindchest(*controller));
+  controller->AddWindchest(std::make_unique<GOWindchest>(*controller));
 
   GOSoundOrganEngine &engine = BuildAndStartEngine(1, 0, 1);
 
@@ -395,9 +505,9 @@ void GOTestSoundOrganEngine::TestStopStartResumePreservesSamplers() {
   engine.CommitSoundRoutingFor(std::move(routingChange));
   engine.StartEngine();
 
-  GOSoundProviderSynthedTrem provider;
+  GOSoundSineProviderTestImpl provider;
 
-  provider.Create(controller->GetMemoryPool(), 100, 100, 100, 0);
+  provider.Create(controller->GetMemoryPool(), 0);
 
   GOSoundSampler *pSampler
     = engine.GetSamplerPlayer().StartPipeSample(&provider, 1, 0, 80, 0, 0);
@@ -427,7 +537,7 @@ void GOTestSoundOrganEngine::TestStopStartResumePreservesSamplers() {
 void GOTestSoundOrganEngine::TestDestroyRebuildReclaimsAndResizesPool() {
   static constexpr unsigned FIRST_LIMIT = 4;
 
-  controller->AddWindchest(new GOWindchest(*controller));
+  controller->AddWindchest(std::make_unique<GOWindchest>(*controller));
 
   GOSoundOrganEngine &engine = BuildAndStartEngine(1, 0, 1);
 
@@ -442,9 +552,9 @@ void GOTestSoundOrganEngine::TestDestroyRebuildReclaimsAndResizesPool() {
   engine.CommitSoundRoutingFor(std::move(routingChange));
   engine.StartEngine();
 
-  GOSoundProviderSynthedTrem provider;
+  GOSoundSineProviderTestImpl provider;
 
-  provider.Create(controller->GetMemoryPool(), 100, 100, 100, 0);
+  provider.Create(controller->GetMemoryPool(), 0);
   for (unsigned i = 0; i < FIRST_LIMIT; i++)
     GOAssert(
       engine.GetSamplerPlayer().StartPipeSample(&provider, 1, 0, 80, 0, 0),
@@ -477,7 +587,7 @@ void GOTestSoundOrganEngine::TestAudioGroupRoutingChangeIsEmpty() {
     defaultChange.IsEmpty(),
     "A default-constructed AudioGroupRoutingChange should be empty");
 
-  controller->AddWindchest(new GOWindchest(*controller));
+  controller->AddWindchest(std::make_unique<GOWindchest>(*controller));
 
   GOSoundOrganEngine &engine = BuildAndStartEngine(2, 0, 1);
   GOSoundOrganEngine::AudioGroupRoutingChange realChange
@@ -496,7 +606,7 @@ void GOTestSoundOrganEngine::TestAudioGroupRoutingChangeIsEmpty() {
 }
 
 void GOTestSoundOrganEngine::TestHasSoundRoutingFor() {
-  controller->AddWindchest(new GOWindchest(*controller));
+  controller->AddWindchest(std::make_unique<GOWindchest>(*controller));
 
   GOSoundOrganEngine &engine = BuildAndStartEngine(2, 0, 1);
 
@@ -525,7 +635,7 @@ void GOTestSoundOrganEngine::TestHasSoundRoutingFor() {
 }
 
 void GOTestSoundOrganEngine::TestPrepareAndCommitSoundRoutingFor() {
-  controller->AddWindchest(new GOWindchest(*controller));
+  controller->AddWindchest(std::make_unique<GOWindchest>(*controller));
 
   GOSoundOrganEngine &engine = BuildAndStartEngine(2, 0, 1);
 
@@ -551,9 +661,9 @@ void GOTestSoundOrganEngine::TestPrepareAndCommitSoundRoutingFor() {
   engine.CommitSoundRoutingFor(std::move(change));
   engine.StartEngine();
 
-  GOSoundProviderSynthedTrem provider;
+  GOSoundSineProviderTestImpl provider;
 
-  provider.Create(controller->GetMemoryPool(), 100, 100, 100, 0);
+  provider.Create(controller->GetMemoryPool(), 0);
 
   GOSoundSampler *pSampler
     = engine.GetSamplerPlayer().StartPipeSample(&provider, 1, 1, 80, 0, 0);
@@ -566,8 +676,155 @@ void GOTestSoundOrganEngine::TestPrepareAndCommitSoundRoutingFor() {
   StopAndDestroyEngine();
 }
 
+void GOTestSoundOrganEngine::TestPrepareAndCommitTremulantWaveForms() {
+  controller->AddTremulant(load_tremulant(*controller, "Synth", 100, 4, 4, 20));
+  controller->AddTremulant(load_tremulant(*controller, "Wave", 100, 4, 4, 20));
+
+  GOSoundOrganEngine &engine = BuildAndStartEngine(1, 0, 1);
+
+  GOAssert(engine.mo_TremulantTasks.size() == 2, "wrong number of tasks");
+
+  GOSoundTremulantTask &synthTask = *engine.mo_TremulantTasks[0];
+  GOSoundTremulantTask &waveTask = *engine.mo_TremulantTasks[1];
+
+  // 100 ms at SAMPLE_RATE
+  GOAssert(
+    synthTask.o_WaveForm && synthTask.o_WaveForm->GetNLoopFrames() == 9600,
+    "BuildEngine() must install the wave form of a Synth tremulant");
+  GOAssert(
+    !waveTask.o_WaveForm,
+    "BuildEngine() must not give a wave form to a Wave tremulant");
+
+  // The new form differs from the installed one
+  controller->GetTremulant(0)->ApplySynthParamChanges({.periodMs = 50});
+
+  GOSoundOrganEngine::TremulantWaveFormChange change
+    = engine.PrepareTremulantWaveForms({0, 1});
+
+  GOAssert(!change.IsEmpty(), "two items were expected");
+  GOAssert(change.items.size() == 2, "two items were expected");
+  GOAssert(change.items[0].tremulantIndex == 0, "wrong tremulant index");
+  GOAssert(
+    change.items[0].oWaveForm
+      && change.items[0].oWaveForm->GetNLoopFrames() == 4800,
+    "Prepare must build the new form from the current parameters");
+  GOAssert(change.items[1].tremulantIndex == 1, "wrong tremulant index");
+  GOAssert(!change.items[1].oWaveForm, "a Wave tremulant has no wave form");
+  GOAssert(
+    synthTask.o_WaveForm->GetNLoopFrames() == 9600,
+    "Prepare must not touch the installed form");
+
+  engine.StopEngine();
+  engine.CommitTremulantWaveForms(change);
+  engine.StartEngine();
+
+  GOAssert(
+    synthTask.o_WaveForm->GetNLoopFrames() == 4800,
+    "Commit must install the new form");
+  GOAssert(
+    change.items[0].oWaveForm
+      && change.items[0].oWaveForm->GetNLoopFrames() == 9600,
+    "Commit must leave the replaced form in the change");
+  GOAssert(!change.items[1].oWaveForm, "a Wave tremulant has still no form");
+
+  // The replaced forms are freed after the resume
+  change = {};
+
+  GOSoundOrganEngine::TremulantWaveFormChange emptyChange
+    = engine.PrepareTremulantWaveForms({});
+
+  GOAssert(emptyChange.IsEmpty(), "nothing was requested");
+  engine.StopEngine();
+  engine.CommitTremulantWaveForms(emptyChange);
+  engine.StartEngine();
+  GOAssert(
+    synthTask.o_WaveForm->GetNLoopFrames() == 4800,
+    "an empty commit must change nothing");
+
+  StopAndDestroyEngine();
+}
+
+void GOTestSoundOrganEngine::TestTremulantKeepsPhaseAcrossCommit() {
+  // 100 ms (9600 frames at SAMPLE_RATE), the ramps 10 ms (960 frames)
+  // The controller is shared with the other tests, which may have added
+  // tremulants before
+  const unsigned tremulantI = controller->AddTremulant(
+    load_tremulant(*controller, "Synth", 100, 100, 100, 20));
+
+  GOSoundOrganEngine &engine = BuildAndStartEngine(1, 0, 1);
+  GOSoundTremulantTask &task = *engine.mo_TremulantTasks[tremulantI];
+  GOTremulant &tremulant = *controller->GetTremulant(tremulantI);
+
+  tremulant.SetButtonState(true);
+  GOAssert(tremulant.IsEngaged(), "the tremulant must be engaged");
+
+  // Run until the start ramp is over and then some more, to be inside the loop
+  const unsigned nRoundsToRunBefore = 2
+      * task.o_WaveForm->GetRamp(true).GetNRampFrames()
+      / task.m_NFramesPerBuffer
+    + 3;
+
+  for (unsigned roundI = 0; roundI < nRoundsToRunBefore; ++roundI) {
+    task.NewRound();
+    task.EnsureDone();
+  }
+  GOAssert(
+    task.o_WaveForm->GetRamp(true).IsOverAt(task.m_RampFrameI),
+    "the start ramp must be over");
+
+  const unsigned nOldLoopFrames = task.o_WaveForm->GetNLoopFrames();
+  const double fractionBefore
+    = (double)task.m_position.GetIndex() / nOldLoopFrames;
+
+  GOAssert(fractionBefore > 0.0, "the cursor must have moved");
+
+  // Another period, so the loop length changes
+  tremulant.ApplySynthParamChanges({.periodMs = 50});
+
+  GOSoundOrganEngine::TremulantWaveFormChange change
+    = engine.PrepareTremulantWaveForms({tremulantI});
+
+  engine.StopEngine();
+  engine.CommitTremulantWaveForms(change);
+  engine.StartEngine();
+  change = {};
+
+  const unsigned nNewLoopFrames = task.o_WaveForm->GetNLoopFrames();
+
+  GOAssert(
+    nNewLoopFrames == nOldLoopFrames / 2,
+    std::format(
+      "the loop must be shorter: {} -> {}", nOldLoopFrames, nNewLoopFrames));
+  GOAssert(
+    std::abs(
+      (double)task.m_position.GetIndex() / nNewLoopFrames - fractionBefore)
+      <= 1.0 / nNewLoopFrames,
+    "the tremulant must keep the fraction of the loop it was at");
+
+  // Still modulated over a whole period after the commit
+  float minAmplitude = 1.0f;
+  float maxAmplitude = 1.0f;
+
+  for (unsigned roundI = 0,
+                nRounds = nNewLoopFrames / task.m_NFramesPerBuffer + 1;
+       roundI < nRounds;
+       ++roundI) {
+    task.NewRound();
+    task.EnsureDone();
+
+    const float amplitude = task.GetAmplitude();
+
+    minAmplitude = std::min(minAmplitude, amplitude);
+    maxAmplitude = std::max(maxAmplitude, amplitude);
+  }
+  GOAssert(
+    maxAmplitude > 1.1f && minAmplitude < 0.9f,
+    "the tremulant must still modulate the amplitude after the commit");
+  StopAndDestroyEngine();
+}
+
 void GOTestSoundOrganEngine::TestSamplerAudioReachesPlanarOutput() {
-  controller->AddWindchest(new GOWindchest(*controller));
+  controller->AddWindchest(std::make_unique<GOWindchest>(*controller));
 
   GOSoundOrganEngine &engine = BuildAndStartEngine(
     /* nAudioGroups */ 1, /* nAuxThreads */ 0, /* nOutputs */ 1);
@@ -579,12 +836,12 @@ void GOTestSoundOrganEngine::TestSamplerAudioReachesPlanarOutput() {
   engine.CommitSoundRoutingFor(std::move(routingChange));
   engine.StartEngine();
 
-  GOSoundProviderSynthedTrem provider;
+  GOSoundSineProviderTestImpl provider;
 
-  // amp_mod_depth=50 (unlike the other tests in this suite, which pass 0 for
+  // amplitude 50% (unlike the other tests in this suite, which pass 0 for
   // a deliberately silent fixture since they only check pool bookkeeping):
   // this test needs actual non-zero waveform data to reach the output.
-  provider.Create(controller->GetMemoryPool(), 100, 100, 100, 50);
+  provider.Create(controller->GetMemoryPool(), 50);
 
   GOSoundSampler *pSampler
     = engine.GetSamplerPlayer().StartPipeSample(&provider, 1, 0, 80, 0, 0);
@@ -636,16 +893,20 @@ void GOTestSoundOrganEngine::TestChainReflectsWindchestEnclosures() {
   // tests' own AddWindchest() calls may have already added windchests -
   // AddWindchest()'s own return value, not an assumed 1/2, is the only
   // reliable way to know which index each of these two actually landed at.
-  GOWindchest *pEmptyWindchest = new GOWindchest(*controller);
-  GOWindchest *pWindchestWithEnclosures = new GOWindchest(*controller);
-  const unsigned emptyWindchestN = controller->AddWindchest(pEmptyWindchest);
+  std::unique_ptr<GOWindchest> oWindchestWithEnclosures
+    = std::make_unique<GOWindchest>(*controller);
+  GOWindchest *const pWindchestWithEnclosures = oWindchestWithEnclosures.get();
+  const unsigned emptyWindchestN
+    = controller->AddWindchest(std::make_unique<GOWindchest>(*controller));
   const unsigned windchestWithEnclosuresN
-    = controller->AddWindchest(pWindchestWithEnclosures);
+    = controller->AddWindchest(std::move(oWindchestWithEnclosures));
 
   for (unsigned enclosureI = 0; enclosureI < 2; enclosureI++) {
-    GOEnclosure *pEnclosure = new GOEnclosure(*controller);
+    std::unique_ptr<GOEnclosure> oEnclosure
+      = std::make_unique<GOEnclosure>(*controller);
+    GOEnclosure *const pEnclosure = oEnclosure.get();
 
-    controller->AddEnclosure(pEnclosure);
+    controller->AddEnclosure(std::move(oEnclosure));
     pWindchestWithEnclosures->AddEnclosure(pEnclosure);
   }
 
@@ -676,7 +937,166 @@ void GOTestSoundOrganEngine::TestChainReflectsWindchestEnclosures() {
   StopAndDestroyEngine();
 }
 
+/** A provider whose gain can be changed from a test, like the voicing
+ * controls change it during playback */
+class GOTestLiveChangeProvider : public GOSoundSineProviderTestImpl {
+public:
+  void SetGainForTest(float gain) { m_Gain = gain; }
+};
+
+std::vector<float> GOTestSoundOrganEngine::RunLiveChangeScenario(
+  unsigned changePeriodI, float newGain, float newTuningCent) {
+  static constexpr unsigned N_PERIODS = 200;
+
+  GOSoundOrganEngine &engine = BuildAndStartEngine(
+    /* nAudioGroups */ 1, /* nAuxThreads */ 0, /* nOutputs */ 1);
+
+  // The random detune of the start of a pipe would make runs differ
+  engine.SetRandomizeSpeaking(false);
+
+  // No pipe exists on windchest 1, so BuildAndStartEngine() did not build a
+  // grid cell for it - route it explicitly before starting a sample there.
+  // Without it GetWindchestGroupTask() hits assert(pTask).
+  GOSoundOrganEngine::AudioGroupRoutingChange routingChange
+    = engine.PrepareSoundRoutingFor({{1, 0}});
+
+  engine.StopEngine();
+  engine.CommitSoundRoutingFor(std::move(routingChange));
+  engine.StartEngine();
+
+  GOTestLiveChangeProvider provider;
+
+  provider.Create(controller->GetMemoryPool(), 50);
+
+  GOSoundSampler *pSampler
+    = engine.GetSamplerPlayer().StartPipeSample(&provider, 1, 0, 80, 0, 0);
+
+  GOAssert(pSampler, "Sample should have started");
+
+  engine.SetUsed(true);
+  engine.SetStreaming(true);
+
+  std::vector<float> periodEnergies;
+
+  for (unsigned periodI = 0; periodI < N_PERIODS; ++periodI) {
+    if (periodI == changePeriodI) {
+      provider.SetGainForTest(newGain);
+      provider.SetTuning(newTuningCent);
+    }
+
+    GO_DECLARE_LOCAL_SOUND_BUFFER_PLANAR(
+      buf, N_OUTPUT_CHANNELS, N_SAMPLES_PER_BUFFER);
+
+    engine.ProcessAudioCallback(0, buf);
+
+    const float *pData = buf.GetChannelBuffer(0).GetData();
+
+    periodEnergies.push_back(std::accumulate(
+      pData, pData + N_SAMPLES_PER_BUFFER, 0.0f, [](float energy, float item) {
+        return energy + item * item;
+      }));
+  }
+
+  engine.SetStreaming(false);
+  engine.SetUsed(false);
+  StopAndDestroyEngine();
+  return periodEnergies;
+}
+
+void GOTestSoundOrganEngine::TestPlayingSamplerFollowsProviderChanges() {
+  static constexpr unsigned CHANGE_PERIOD_I = 50;
+  // The fader changes the volume smoothly in 1024 frames
+  static constexpr unsigned RAMP_PERIODS = 1024 / N_SAMPLES_PER_BUFFER + 2;
+  static constexpr unsigned FIRST_SETTLED_PERIOD_I
+    = CHANGE_PERIOD_I + RAMP_PERIODS;
+
+  controller->AddWindchest(std::make_unique<GOWindchest>(*controller));
+
+  // A period index that is never reached: the provider is never touched
+  static constexpr unsigned NEVER_I = 100000;
+
+  // the original gain of GOSoundSineProviderTestImpl is 1.0 and the original
+  // tuning is 0 cents
+  const std::vector<float> untouched
+    = RunLiveChangeScenario(NEVER_I, 1.0f, 0.0f);
+  const std::vector<float> unchanged
+    = RunLiveChangeScenario(CHANGE_PERIOD_I, 1.0f, 0.0f);
+  const std::vector<float> halfGain
+    = RunLiveChangeScenario(CHANGE_PERIOD_I, 0.5f, 0.0f);
+  const std::vector<float> centsUp
+    = RunLiveChangeScenario(CHANGE_PERIOD_I, 1.0f, 100.0f);
+
+  GOAssert(
+    untouched.size() == unchanged.size() && untouched.size() == halfGain.size()
+      && untouched.size() == centsUp.size(),
+    "all scenarios must produce the same number of periods");
+
+  // setting the same values must not alter the sound at all
+  for (unsigned n = untouched.size(), periodI = 0; periodI < n; ++periodI)
+    GOAssert(
+      untouched[periodI] == unchanged[periodI],
+      std::format(
+        "setting the same gain and tuning during playback must not alter the "
+        "output: period {} differs ({} vs {})",
+        periodI,
+        untouched[periodI],
+        unchanged[periodI]));
+
+  // before the change all scenarios must be identical
+  for (unsigned periodI = 0; periodI < CHANGE_PERIOD_I; ++periodI) {
+    GOAssert(
+      unchanged[periodI] == halfGain[periodI]
+        && unchanged[periodI] == centsUp[periodI],
+      "the output before the change must not depend on the later change");
+  }
+
+  // the gain: after the ramp the energy is the squared ratio of the gains
+  unsigned nCheckedPeriods = 0;
+
+  for (unsigned n = unchanged.size(), periodI = FIRST_SETTLED_PERIOD_I;
+       periodI < n;
+       ++periodI) {
+    if (unchanged[periodI] > 1e-12f) {
+      const float ratio = halfGain[periodI] / unchanged[periodI];
+
+      GOAssert(
+        std::fabs(ratio - 0.25f) < 1e-3f,
+        std::format(
+          "period {}: halving the gain of a playing sample must scale the "
+          "energy to 0.25, got {}",
+          periodI,
+          ratio));
+      nCheckedPeriods++;
+    }
+  }
+  GOAssert(nCheckedPeriods > 20, "the sample must be audible after the change");
+
+  // the gain must change gradually: in the period of the change the same
+  // samples are scaled by a factor between 1.0 and 0.5, so the energy is
+  // between 0.25 and 1.0 of the unchanged one
+  GOAssert(
+    halfGain[CHANGE_PERIOD_I] <= unchanged[CHANGE_PERIOD_I] * 1.0001f
+      && halfGain[CHANGE_PERIOD_I] >= unchanged[CHANGE_PERIOD_I] * 0.2499f,
+    "the energy in the period of the change must be between the old and the "
+    "new level");
+
+  // the tuning: the pitch change must alter the output after the change
+  float maxRelativeDifference = 0.0f;
+
+  for (unsigned n = unchanged.size(), periodI = FIRST_SETTLED_PERIOD_I;
+       periodI < n;
+       ++periodI)
+    if (unchanged[periodI] > 1e-12f)
+      maxRelativeDifference = std::max(
+        maxRelativeDifference,
+        std::fabs(centsUp[periodI] - unchanged[periodI]) / unchanged[periodI]);
+  GOAssert(
+    maxRelativeDifference > 1e-3f,
+    "raising the tuning of a playing sample must alter its output");
+}
+
 void GOTestSoundOrganEngine::run() {
+  GO_RUN_TEST(TestPlayingSamplerFollowsProviderChanges())
   GO_RUN_TEST(TestSingleOutputLifecycle())
   GO_RUN_TEST(TestTwoOutputsLifecycle())
   GO_RUN_TEST(TestTwoGroupsTwoOutputsLifecycle())
@@ -690,6 +1110,8 @@ void GOTestSoundOrganEngine::run() {
   GO_RUN_TEST(TestAudioGroupRoutingChangeIsEmpty())
   GO_RUN_TEST(TestHasSoundRoutingFor())
   GO_RUN_TEST(TestPrepareAndCommitSoundRoutingFor())
+  GO_RUN_TEST(TestPrepareAndCommitTremulantWaveForms())
+  GO_RUN_TEST(TestTremulantKeepsPhaseAcrossCommit())
   GO_RUN_TEST(TestSamplerAudioReachesPlanarOutput())
   GO_RUN_TEST(TestChainReflectsWindchestEnclosures())
 }

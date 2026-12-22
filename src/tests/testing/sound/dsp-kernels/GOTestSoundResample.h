@@ -25,6 +25,12 @@ class GOTestSoundResample : public GOTest {
 private:
   static const std::string TEST_NAME;
 
+  /** Checks interpolation images at +50 cents and foldback at 2:1. */
+  void TestBandlimitedInterpolation();
+
+  /** Compares variable-rate planar sinc playback with interleaved playback. */
+  void TestBandlimitedVariableRatePlanar();
+
   /** ResampleBlockVariableRatePlanar() fed a constant-increment array must
    * match ResampleBlock()'s own output (within a small relative tolerance -
    * see the test's own comment) and final ResamplingPosition state
@@ -92,9 +98,27 @@ private:
    * be on the right side of the bound. */
   void TestComputeNUnitsToReach();
 
-  /** ResamplingPosition::IsSameRate() is true only for the exact unity
-   * increment, survives the copy via Init(pOld), and is unaffected by
-   * Inc(explicit) and SetIndex(). */
+  /** ChunkedIncrements never moves the position above the exact straight line
+   * from the start to the end, and ends short of the exact end by less than
+   * the last chunk, for several rates and chunk lengths, including a
+   * one-frame last chunk and a rate near MIN_RATE. */
+  void TestChunkedIncrementsError();
+
+  /** ChunkedIncrements gives the same increment to every chunk when the rate
+   * is exact (whole ratios and MIN_RATE), and GetDoneTargetFrames() follows
+   * the chunks. */
+  void TestChunkedIncrementsExactRates();
+
+  /** Near MAX_RATE the rounding of the earlier chunks cannot push the last
+   * increment above MAX_FRACTION_INCREMENT. */
+  void TestChunkedIncrementsNearMaxRate();
+
+  /** ChunkedIncrements::IsSupported() is exact at both bounds of the average
+   * increment, and false for no frames. */
+  void TestChunkedIncrementsIsSupported();
+
+  /** GOSoundResample::isSameRate() is true only for the exact unity
+   * increment, also after scaling it by the ratio 1.0. */
   void TestIsSameRate();
 
   /** RingPlanarFrameVector::GetChannelVector() reads the same items as Seek()
@@ -106,6 +130,13 @@ private:
    * mono, stereo and 3 channels, the ring seam, rates 0.5, 1.0, 1.5, both
    * resamplers. */
   void TestConstantRatePlanar();
+
+  /** GOSoundResample::scaleResamplerPosIncrement() scales the base increment,
+   * does not accumulate rounding errors over many calls because the result
+   * depends on the base and the ratio only, is limited to
+   * MIN_FRACTION_INCREMENT..MAX_FRACTION_INCREMENT,
+   * and keeps a zero increment. */
+  void TestScaleResamplerPosIncrement();
 
 public:
   std::string GetName() override { return TEST_NAME; }

@@ -95,8 +95,8 @@ private:
   /**
    * The master volume enclosure that is applied to every windchest. Not an
    * ODF object: it is created by InitInternalEnclosures() and saved to the
-   * .cmb group SetterMasterVolume. Non-owning - the organ model owns it, so
-   * it is reset in ClearOrganCoreData() before the model is cleaned up.
+   * .cmb group SetterMasterVolume. Non-owning - the organ model owns it; it
+   * is removed from the windchests and the model by ClearInternalEnclosures().
    * nullptr while the organ core data is not loaded.
    */
   GOEnclosure *p_MasterEnclosure = nullptr;
@@ -107,8 +107,20 @@ private:
    * organ model owns them. Empty while the organ core data is not loaded.
    */
   std::vector<GOEnclosure *> mp_InternalEnclosures;
+  /**
+   * The windchest of the metronome added by LoadOrganCoreData(). Non-owning -
+   * the organ model owns it; removed by ClearOrganCoreData() with
+   * RemoveWindchest(). nullptr while it is not added.
+   */
+  GOWindchest *p_MetronomeWindchest = nullptr;
 
   ptr_vector<GOElementCreator> m_elementcreators;
+  /**
+   * The number of the element creators made by the constructor (only the
+   * setter). ClearOrganCoreData() keeps them and deletes the creators that
+   * LoadOrganCoreData() added after them
+   */
+  unsigned m_NConstructorCreators = 0;
 
   GOMidiSystem *m_midi;
   std::vector<bool> m_MidiSamplesetMatch;
@@ -131,8 +143,9 @@ private:
   // if modified then sets m_IsOrganModified
   void OnIsModifiedChanged(bool modified);
 
-  /** Reads the non-GUI ODF/CMB data (church info, model, element creators,
-   * combinations) into this controller. Sets m_IsOrganCoreDataLoaded. */
+  /** Reads the non-GUI ODF/CMB data (church info, model, element creators)
+   * into this controller. Sets m_IsOrganCoreDataLoaded. The combinations are
+   * not read here: Load() reads them after OnLoad(). */
   void LoadOrganCoreData(GOConfigReader &cfg);
   /**
    * Creates the internal (not ODF) enclosures: the master volume and one per
@@ -147,6 +160,14 @@ private:
    * @param cfg the config reader of the organ being loaded
    */
   void InitInternalEnclosures(GOConfigReader &cfg);
+  /**
+   * The mirror of InitInternalEnclosures(): removes the internal enclosures
+   * from the windchests and from the model in the reverse order of adding and
+   * resets p_MasterEnclosure and mp_InternalEnclosures. Idempotent. Must be
+   * called after the objects that refer to the enclosures are deleted and
+   * before the windchests are removed.
+   */
+  void ClearInternalEnclosures();
   /** Loads pipe/sample data from the cache or, failing that, from the
    * sample files in parallel worker threads. Sets m_IsObjectsLoaded. */
   void LoadObjects(GOProgressMonitor &monitor);
@@ -155,8 +176,23 @@ private:
   void SaveOrganCoreData(GOConfigWriter &cfg);
   /** Undoes LoadObjects if it ran. Idempotent. */
   void ClearObjects();
-  /** Undoes LoadOrganCoreData if it ran. Idempotent. */
+  /**
+   * The counterpart of LoadOrganCoreData(): clears only what it loaded, in the
+   * strictly reverse order. Only the objects created by the constructor
+   * survive (the setter, the On indicator button and the modification
+   * listener), so LoadOrganCoreData() may be called again afterwards.
+   * Idempotent. The registries must not be frozen: the owned objects
+   * unregister themselves in their destructors.
+   */
   void ClearOrganCoreData();
+  /**
+   * Sends the MIDI events of the On indicator button at the end of starting or
+   * after stopping the organ, so that they go last (see issue #1762).
+   * Temporarily enables the lifecycle sending of the button.
+   * @param isOn true: PreparePlayback+StartPlayback+PrepareRecording,
+   *   false: AbortPlayback
+   */
+  void SendOnStateMidi(bool isOn);
   GOHashType GenerateCacheHash();
   void SetTemperament(const GOTemperament &temperament);
   void PreconfigRecorder();
@@ -192,6 +228,13 @@ private:
    * OnLoad().
    */
   virtual void OnClear() {}
+
+  /**
+   * Called by SetGain() after the master gain has changed. GUI-aware
+   * subclasses override it to sync the toolbar volume spin.
+   * @param gain the new gain in dB
+   */
+  virtual void OnGainChanged(int gain) {}
 
 public:
   GOOrganController(GOConfig &config);
@@ -239,10 +282,7 @@ public:
    * from within ~GOOrganController() would only ever reach
    * GOOrganController::OnClear(), never a subclass override, since C++
    * virtual dispatch during base-class destruction is restricted to the
-   * base class. The destructor only asserts that ClearObjects()/OnClear()
-   * already ran; it still re-runs the non-virtual ClearOrganCoreData() on
-   * its own as a safety net regardless of whether the caller called
-   * Clear(). */
+   * base class. The destructor only asserts that Clear() already ran. */
   void Clear();
   /**
    * Exports organ combinations in the yaml file
@@ -263,6 +303,10 @@ public:
    * @return true if the file was written successfully
    */
   bool Save(const wxString &path = wxEmptyString);
+
+  /** @see GOOrganModel::SaveOrganSettings() */
+  bool SaveOrganSettings() override { return Save(); }
+
   bool CachePresent() const {
     return wxFileExists(m_LoadedOrganInfo.cacheFilePath);
   }
@@ -349,9 +393,22 @@ public:
     const wxString &filename,
     const GOConfig::MidiChannelMappingChooser &chooseMapping);
 
+  /** The lowest master gain in dB accepted by SetGain() */
+  static constexpr int MIN_GAIN_DB = -120;
+  /** The highest master gain in dB accepted by SetGain() */
+  static constexpr int MAX_GAIN_DB = 20;
+
+  /** @return the current master gain in dB */
   int GetGain() const { return m_SoundEngine.GetGain(); }
-  /** Sets the master gain and forwards it to the sound engine. */
-  void SetGain(int gain) { m_SoundEngine.SetGain(gain); }
+  /**
+   * Sets the master gain clamped to MIN_GAIN_DB..MAX_GAIN_DB, forwards it to
+   * the sound engine, refreshes the setter's volume label and calls
+   * OnGainChanged(). Does nothing if the gain is not changed, so the GUI
+   * notifications, including the clip-indicator reset, follow real changes
+   * only.
+   * @param gain the requested gain in dB, may be out of the range
+   */
+  void SetGain(int gain);
 
   /** Returns true if the sound engine is running. */
   bool IsStarted() const { return m_SoundEngine.IsWorking(); }

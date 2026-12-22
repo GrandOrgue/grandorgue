@@ -8,59 +8,70 @@
 #include "GOTestPerfSoundBufferBase.h"
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <format>
 #include <iostream>
 
-// Deliberately not inline and not static, so it stays a real cross-TU call
-// (see GOTestPerfOpaqueSize() in the header) instead of being folded back
-// into a compile-time constant by the optimizer.
-unsigned GOTestPerfOpaqueSize(unsigned bufferSize) { return bufferSize; }
+// Deliberately out of line, so it stays a real cross-TU call (see
+// getOpaqueSize() in the header) instead of being folded back into a
+// compile-time constant by the optimizer.
+unsigned GOTestPerfSoundBufferBase::getOpaqueSize(unsigned bufferSize) {
+  return bufferSize;
+}
 
 unsigned GOTestPerfSoundBufferBase::GetNIterations(
-  unsigned bufferSize, double mFramesPerSecond) const {
+  unsigned bufferSize, unsigned nItemsPerFrame, double mItemsPerSecond) const {
+  assert(bufferSize > 0);
+  assert(nItemsPerFrame > 0);
+
   // double: the frames of a fast operation may exceed the unsigned range
-  const double nMinFrames = mFramesPerSecond * 1e6 * MIN_MEASUREMENT_SECONDS;
+  const double nFramesPerSecond
+    = mItemsPerSecond / static_cast<double>(nItemsPerFrame);
+  const double nMinFrames = nFramesPerSecond * 1e6 * MIN_MEASUREMENT_SECONDS;
   const double nFrames = std::max<double>(GetNFrames(), nMinFrames);
   const double nIterations = nFrames / bufferSize;
 
   return nIterations >= 1 ? static_cast<unsigned>(nIterations) : 1;
 }
 
-double GOTestPerfSoundBufferBase::measure_performance(
-  unsigned bufferSize,
-  unsigned numIterations,
+double GOTestPerfSoundBufferBase::measurePerformance(
+  unsigned nItemsPerIteration,
+  unsigned nIterations,
   std::function<void()> operation) {
+  assert(nItemsPerIteration > 0);
+  assert(nIterations > 0);
+
   auto start = std::chrono::high_resolution_clock::now();
 
-  for (unsigned i = 0; i < numIterations; ++i) {
+  for (unsigned iterationI = 0; iterationI < nIterations; ++iterationI) {
     operation();
   }
 
   auto end = std::chrono::high_resolution_clock::now();
   std::chrono::duration<double> elapsed = end - start;
 
-  // Calculate millions of units per second (bufferSize already carries
-  // whatever unit the caller wants - see RunAndEvaluateTest()'s
-  // nUnitsPerFrame)
-  double totalUnits = static_cast<double>(bufferSize) * numIterations;
-  return (totalUnits / elapsed.count()) / 1e6;
+  // Calculate millions of items per second
+  const double nTotalItems
+    = static_cast<double>(nItemsPerIteration) * nIterations;
+  return (nTotalItems / elapsed.count()) / 1e6;
 }
 
 void GOTestPerfSoundBufferBase::RunAndEvaluateTest(
   const std::string &functionName,
   const GOTestPerfSoundBufferBaseline &baseline,
-  std::function<void()> operation,
-  unsigned nUnitsPerFrame,
-  bool isItemsPerSecond) {
-  double mUnitsPerSecond = measure_performance(
-    baseline.m_BufferSize * nUnitsPerFrame,
+  unsigned nItemsPerFrame,
+  std::function<void()> operation) {
+  assert(nItemsPerFrame > 0);
+
+  const unsigned nItemsPerIteration = baseline.m_BufferSize * nItemsPerFrame;
+  const double nItemsPerSecond = measurePerformance(
+    nItemsPerIteration,
     GetNIterations(
-      baseline.m_BufferSize, baseline.m_MFramesPerSecond / nUnitsPerFrame),
+      baseline.m_BufferSize, nItemsPerFrame, baseline.m_MItemsPerSecond),
     operation);
-  bool passed = mUnitsPerSecond >= baseline.m_MFramesPerSecond;
-  double ratio = mUnitsPerSecond / baseline.m_MFramesPerSecond;
-  const char *unitLabel = isItemsPerSecond ? "Mitems/sec" : "Mframes/sec";
+  const bool hasPassed = nItemsPerSecond >= baseline.m_MItemsPerSecond;
+  const double ratio = nItemsPerSecond / baseline.m_MItemsPerSecond;
 
 #ifdef NDEBUG
   const char *buildMode = "Release";
@@ -69,20 +80,19 @@ void GOTestPerfSoundBufferBase::RunAndEvaluateTest(
 #endif
 
   std::string message = std::format(
-    "{:<7} {:<21} (size={:4}): {:8.1f} {} (baseline: {:8.1f}, "
+    "{:<7} {:<21} (size={:4}): {:8.1f} MItems/s (baseline: {:8.1f}, "
     "ratio: {:5.2f}x)",
     buildMode,
     functionName,
     baseline.m_BufferSize,
-    mUnitsPerSecond,
-    unitLabel,
-    baseline.m_MFramesPerSecond,
+    nItemsPerSecond,
+    baseline.m_MItemsPerSecond,
     ratio);
 
-  const char *status = passed ? "PASS" : "FAIL";
+  const char *status = hasPassed ? "PASS" : "FAIL";
   std::cout << std::format("  [{}] {}\n", status, message);
 
-  if (!passed) {
+  if (!hasPassed) {
     m_failedTests.push_back(message);
   }
 }

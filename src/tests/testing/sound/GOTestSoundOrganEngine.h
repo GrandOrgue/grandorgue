@@ -8,6 +8,8 @@
 #ifndef GOTESTSOUNDORGANENGINE_H
 #define GOTESTSOUNDORGANENGINE_H
 
+#include <vector>
+
 #include "GOTestSoundOrganEngineBase.h"
 
 /*
@@ -110,7 +112,23 @@ private:
   void TestPrepareAndCommitSoundRoutingFor();
 
   /*
-   * Starts a real GOSoundProviderSynthedTrem sample and checks that
+   * BuildEngine() gives every Synth tremulant task its wave form and no form
+   * to a Wave one. PrepareTremulantWaveForms() builds the new forms from the
+   * current parameters without touching the installed ones;
+   * CommitTremulantWaveForms() under a suspend/resume installs them and leaves
+   * the replaced forms in the change. An empty change changes nothing.
+   */
+  void TestPrepareAndCommitTremulantWaveForms();
+
+  /*
+   * An engaged tremulant whose start ramp is over is committed a wave form of
+   * another period under a suspend/resume: it keeps the fraction of the loop
+   * it was at (the same phase) and goes on modulating the amplitude.
+   */
+  void TestTremulantKeepsPhaseAcrossCommit();
+
+  /*
+   * Starts a real sine sample (GOSoundSineProviderTestImpl) and checks that
    * non-silent audio reaches the final planar output buffer after a few
    * periods - a content-level canary for the windchest-group merge
    * (DeinterleaveFrom()/AddDeinterleavedFrom(), Stage 3's planar rewrite):
@@ -132,6 +150,29 @@ private:
    * configured attenuation or position (issue #717).
    */
   void TestChainReflectsWindchestEnclosures();
+
+  /*
+   * Starts a sample, runs N periods and, at the given period, changes the
+   * gain and the tuning of the sample's provider while the sample is playing.
+   * Builds, runs and destroys its own engine. The windchest must already be
+   * added to the controller.
+   * @param changePeriodI  the period before which the provider is changed
+   * @param newGain  the new provider gain
+   * @param newTuningCent  the new provider tuning in cents
+   * @return the energy (the sum of squares) of the first output channel of
+   *   every period
+   */
+  std::vector<float> RunLiveChangeScenario(
+    unsigned changePeriodI, float newGain, float newTuningCent);
+
+  /*
+   * A change of the gain or the tuning of the provider of a playing sample is
+   * heard without restriking the key: the output is identical to an unchanged
+   * run before the change, a no-op change does not alter the output at all, a
+   * gain change scales the energy by the squared ratio after the smoothing
+   * ramp, and a tuning change alters the output.
+   */
+  void TestPlayingSamplerFollowsProviderChanges();
 
 public:
   std::string GetName() override { return TEST_NAME; }

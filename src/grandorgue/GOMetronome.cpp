@@ -96,9 +96,22 @@ GOMetronome::GOMetronome(
     m_StopID(0) {
   CreateButtons(*m_OrganController, BUTTON_DEFS);
   m_OrganController->RegisterLifecycleListener(this);
+  m_OrganController->RegisterSaveableObject(this);
 }
 
-GOMetronome::~GOMetronome() { StopTimer(); }
+GOMetronome::~GOMetronome() {
+  StopTimer();
+  // in the reverse order of the constructor
+  m_OrganController->UnregisterSaveableObject(this);
+  m_OrganController->UnRegisterLifecycleListener(this);
+}
+
+void GOMetronome::ClearLoaded() {
+  if (m_rank) {
+    m_OrganController->RemoveRank(m_rank);
+    m_rank = nullptr;
+  }
+}
 
 static const wxString WX_EMPTY_STRING;
 static const wxString WX_BELL_BEAT_PATH = wxT("sounds\\metronome\\beat.wv");
@@ -158,12 +171,18 @@ void GOMetronome::Load(GOConfigReader &cfg) {
   m_BPMDisplay.Init(cfg, wxT("MetronomeBPM"), _("Metronome BPM"));
   m_MeasureDisplay.Init(cfg, wxT("MetronomeMeasure"), _("Metronom measure"));
 
-  m_OrganController->RegisterSaveableObject(this);
+  std::unique_ptr<GORank> oRank = std::make_unique<GORank>(*m_OrganController);
 
-  m_rank = new GORank(*m_OrganController);
-  m_rank->Init(cfg, wxT("MetronomSounds"), _("Metronome"), 36, m_WindchestN);
-  m_StopID = m_rank->RegisterStop(NULL);
-  m_OrganController->AddRank(m_rank);
+  oRank->Init(cfg, wxT("MetronomSounds"), _("Metronome"), 36, m_WindchestN);
+  m_StopID = oRank->RegisterStop(NULL);
+
+  GORank *const pRank = oRank.get();
+
+  m_OrganController->AddRank(std::move(oRank));
+  // assigned only after AddRank() succeeded, so that ClearLoaded() removes
+  // only the rank that is really added. Non-owning, valid until the model is
+  // cleared
+  m_rank = pRank;
 
   GOSoundingPipe *pipe;
 

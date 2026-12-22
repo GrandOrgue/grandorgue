@@ -8,6 +8,7 @@
 #include "GOSoundAudioSection.h"
 
 #include <algorithm>
+#include <limits>
 
 #include <wx/intl.h>
 #include <wx/log.h>
@@ -17,7 +18,6 @@
 
 #include "loader/GOLoaderFilename.h"
 #include "model/GOCacheObject.h"
-#include "sound/dsp-kernels/GOSoundResample.h"
 
 #include "GOAlloc.h"
 #include "GOMemoryPool.h"
@@ -29,9 +29,8 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-// maximal readahead is necessary for polyphase resampling
-static constexpr unsigned MAX_READAHEAD = GOSoundResample::POLYPHASE_POINTS;
-static constexpr unsigned DEFAULT_END_SEG_LENGTH = MAX_READAHEAD * 2;
+static constexpr unsigned DEFAULT_END_SEG_LENGTH
+  = GOSoundAudioSection::MAX_READAHEAD * 2;
 
 const unsigned GOSoundAudioSection::getMaxReadAhead() { return MAX_READAHEAD; }
 
@@ -51,6 +50,7 @@ void GOSoundAudioSection::ClearData() {
   m_BytesPerSample = 0;
   m_WaveTremulantStateFor = BOOL3_DEFAULT;
   m_IsCompressed = false;
+  m_IsFloat = false;
   m_channels = 0;
   if (m_data) {
     m_Pool.Free(m_data);
@@ -84,6 +84,8 @@ bool GOSoundAudioSection::LoadCache(GOCache &cache) {
   if (!cache.Read(&m_WaveTremulantStateFor, sizeof(m_WaveTremulantStateFor)))
     return false;
   if (!cache.Read(&m_IsCompressed, sizeof(m_IsCompressed)))
+    return false;
+  if (!cache.Read(&m_IsFloat, sizeof(m_IsFloat)))
     return false;
   if (!cache.Read(&m_channels, sizeof(m_channels)))
     return false;
@@ -154,6 +156,8 @@ bool GOSoundAudioSection::SaveCache(GOCacheWriter &cache) const {
     return false;
   if (!cache.Write(&m_IsCompressed, sizeof(m_IsCompressed)))
     return false;
+  if (!cache.Write(&m_IsFloat, sizeof(m_IsFloat)))
+    return false;
   if (!cache.Write(&m_channels, sizeof(m_channels)))
     return false;
   if (!cache.Write(&m_SampleFracBits, sizeof(m_SampleFracBits)))
@@ -206,13 +210,17 @@ bool GOSoundAudioSection::SaveCache(GOCacheWriter &cache) const {
 
 unsigned GOSoundAudioSection::PickEndSegment(
   unsigned start_segment_index) const {
+  const unsigned startOffset
+    = m_StartSegments[start_segment_index].start_offset;
   const unsigned x = abs(rand());
   for (unsigned i = 0; i < m_EndSegments.size(); i++) {
     const unsigned idx = (i + x) % m_EndSegments.size();
     const EndSegment *end = &m_EndSegments[idx];
+
+    // A short loop's own end segment can start before the loop starts.
     if (
-      end->transition_offset
-      >= m_StartSegments[start_segment_index].start_offset)
+      end->transition_offset >= startOffset
+      || end->next_start_segment_index == (int)start_segment_index)
       return idx;
   }
   assert(0 && "should always find suitable end segment");
@@ -256,20 +264,14 @@ static inline void loop_memcpy(
   memcpy(dest, source, count);
 }
 
-void GOSoundAudioSection::GetMaxAmplitudeAndDerivative() {
-  GOSoundCompressionCache cache;
-
-  cache.Init();
-  m_MaxAmplitude = 0;
-  m_MaxAbsAmplitude = 0;
-  m_MaxAbsDerivative = 0;
-
+template <typename FGetItem>
+void GOSoundAudioSection::scanFrames(FGetItem &&fGetItem) {
   int f_p = 0; /* to avoid compiler warning */
-  for (unsigned int i = 0; i < m_SampleCount; i++) {
+  for (unsigned int i = PROLOGUE_LENGTH; i < m_SampleCount; i++) {
     /* Get sum of amplitudes in channels */
     int f = 0;
     for (unsigned int j = 0; j < m_channels; j++) {
-      int val = GetSample(i, j, &cache);
+      int val = fGetItem(i, j);
       f += val;
       if (abs(val) > m_MaxAmplitude)
         m_MaxAmplitude = abs(val);
@@ -278,7 +280,7 @@ void GOSoundAudioSection::GetMaxAmplitudeAndDerivative() {
     m_MaxAbsAmplitude
       = std::max(m_MaxAbsAmplitude, static_cast<unsigned>(std::abs(f)));
 
-    if (i != 0) {
+    if (i != PROLOGUE_LENGTH) {
       /* Get v */
       int v = f - f_p;
       m_MaxAbsDerivative
@@ -286,6 +288,26 @@ void GOSoundAudioSection::GetMaxAmplitudeAndDerivative() {
     }
     f_p = f;
   }
+}
+
+void GOSoundAudioSection::GetMaxAmplitudeAndDerivative() {
+  m_MaxAmplitude = 0;
+  m_MaxAbsAmplitude = 0;
+  m_MaxAbsDerivative = 0;
+  if (m_IsCompressed) {
+    GOSoundCompressionCache cache;
+
+    cache.Init();
+    scanFrames([&](unsigned frameI, unsigned channelI) {
+      return GetSample(frameI, channelI, &cache);
+    });
+  } else
+    CreateItemAccessor().DispatchItemType([&]<typename ItemT>() {
+      scanFrames([&](unsigned frameI, unsigned channelI) {
+        return GOSoundItemAccessor::getIntItem<ItemT>(
+          m_data, frameI, m_channels, channelI);
+      });
+    });
 }
 
 void GOSoundAudioSection::DoCrossfade(
@@ -296,18 +318,55 @@ void GOSoundAudioSection::DoCrossfade(
   unsigned fade_length,
   unsigned loop_length,
   unsigned length) {
-  for (; dest_offset < length; dest_offset += loop_length)
-    for (unsigned pos = 0; pos < fade_length; pos++) {
+  const GOSoundItemAccessor accessor = CreateItemAccessor();
+
+  for (; dest_offset < length; dest_offset += loop_length) {
+    const unsigned nFrames = std::min(fade_length, length - dest_offset);
+
+    for (unsigned pos = 0; pos < nFrames; pos++) {
       float factor = (cos(M_PI * (pos + 0.5) / fade_length) + 1.0) * 0.5;
 
       for (uint8_t j = 0; j < m_channels; j++) {
-        float val1 = GetSampleData(dest, pos + dest_offset, j);
-        float val2 = GetSampleData(src, pos + src_offset, j);
-        float result = val1 * factor + val2 * (1 - factor);
+        const float val1 = accessor.GetFloatItem(dest, pos + dest_offset, j);
+        const float val2 = accessor.GetFloatItem(src, pos + src_offset, j);
+        const float result = val1 * factor + val2 * (1 - factor);
 
-        SetSampleData(dest, pos + dest_offset, j, (int)result);
+        accessor.SetFloatItem(dest, pos + dest_offset, j, result);
       }
     }
+  }
+}
+
+void GOSoundAudioSection::CopyPaddedFrames(
+  const unsigned char *pPcm,
+  unsigned startFrame,
+  unsigned nFrames,
+  unsigned char *outPData) const {
+  const unsigned nZeroFrames
+    = std::min(nFrames, limitedDiff(PROLOGUE_LENGTH, startFrame));
+  const unsigned nZeroBytes = nZeroFrames * m_BytesPerSample;
+  const unsigned firstPcmFrame = limitedDiff(startFrame, PROLOGUE_LENGTH);
+
+  memset(outPData, 0, nZeroBytes);
+  memcpy(
+    outPData + nZeroBytes,
+    pPcm + size_t(firstPcmFrame) * m_BytesPerSample,
+    size_t(nFrames - nZeroFrames) * m_BytesPerSample);
+}
+
+void GOSoundAudioSection::ConvertEndSegmentsToRawUnits() {
+  assert(m_IsFloat && m_IsCompressed);
+  for (EndSegment &rEndSegment : m_EndSegments) {
+    // An int32 item replaces the float of the same position in place. The
+    // pool does not align its allocations, as for the 16-bit and 24-bit items
+    const GOFloat32 *pFloats = (const GOFloat32 *)rEndSegment.end_data;
+
+    std::transform(
+      pFloats,
+      pFloats + rEndSegment.end_size / sizeof(GOFloat32),
+      (GOInt32 *)rEndSegment.end_data,
+      GOWave::floatToIntQ23);
+  }
 }
 
 void GOSoundAudioSection::Setup(
@@ -328,6 +387,12 @@ void GOSoundAudioSection::Setup(
 
   m_channels = pcm_data_channels;
   m_BitsPerSample = wave_bits_per_sample(pcm_data_format);
+  m_IsFloat = pcm_data_format == GOWave::SF_IEEE_FLOAT;
+  // Set before the segments are built: DoCrossfade() decodes through
+  // IsFloatData() while the end segments are created
+  m_IsCompressed = false;
+  // An uncompressed float section is stored as it is, so its norm gain is 1.0
+  m_SampleFracBits = m_BitsPerSample <= 24 ? m_BitsPerSample - 1 : 0;
   compress = (compress) && (m_BitsPerSample > 8);
 
   unsigned fade_len = loopCrossfadeLength * pcm_data_sample_rate / 1000;
@@ -339,7 +404,13 @@ void GOSoundAudioSection::Setup(
 
   m_BytesPerSample = bytes_per_sample * pcm_data_channels;
 
-  unsigned total_alloc_samples = pcm_data_nb_samples;
+  const auto *pPcm = static_cast<const unsigned char *>(pcm_data);
+  const unsigned nFrames = PROLOGUE_LENGTH + pcm_data_nb_samples;
+  unsigned total_alloc_samples = nFrames;
+
+  if (nFrames < pcm_data_nb_samples)
+    throw GOOutOfMemory();
+
   /* Create a start segment */
   {
     StartSegment start_seg;
@@ -357,16 +428,16 @@ void GOSoundAudioSection::Setup(
       EndSegment end_seg;
       const GOWaveLoop &loop = (*loop_points)[i];
 
-      start_seg.start_offset = loop.m_StartPosition;
+      start_seg.start_offset = PROLOGUE_LENGTH + loop.m_StartPosition;
       /* According to
        * https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/RIFFNEW.pdf
        * dwEnd is the position of the last sample of the loop, but we need the
        * first position after this sample
        */
-      end_seg.end_pos = loop.m_EndPosition + 1;
+      end_seg.end_pos = PROLOGUE_LENGTH + loop.m_EndPosition + 1;
       if (end_seg.end_pos > min_reqd_samples)
         min_reqd_samples = end_seg.end_pos;
-      end_seg.next_start_segment_index = i + 1;
+      end_seg.next_start_segment_index = m_StartSegments.size();
 
       const unsigned loop_length = end_seg.end_pos - start_seg.start_offset;
       wxString loopError;
@@ -374,31 +445,23 @@ void GOSoundAudioSection::Setup(
       if (fade_len > loop_length - 1)
         loopError = wxString::Format(
           _("The loop %u is ignored: it is too short for crossfade"), i + 1);
-      else if (start_seg.start_offset < fade_len)
+      else if (loop.m_StartPosition < fade_len)
         loopError = wxString::Format(
           _("The loop %u is ignored: not enough samples for crossfade before "
             "it's start"),
           i + 1);
 
       if (loopError.IsEmpty()) {
-        unsigned end_length;
+        // Switch to the end segment before a window can reach the loop fade
+        // or seam. For short loops keep the entire loop in the end segment.
+        const unsigned nFramesBeforeLoopEnd = std::min(
+          end_seg.end_pos,
+          std::max(
+            MAX_READAHEAD + fade_len,
+            loop_length < SHORT_LOOP_LENGTH ? loop_length : 0u));
+        const unsigned end_length = nFramesBeforeLoopEnd + MAX_READAHEAD;
 
-        // calculate the fade segment size and offsets
-        if (loop_length >= SHORT_LOOP_LENGTH) {
-          end_seg.transition_offset
-            = end_seg.end_pos - MAX_READAHEAD - fade_len;
-          end_length = DEFAULT_END_SEG_LENGTH + fade_len;
-        } else {
-          end_seg.transition_offset = start_seg.start_offset;
-          end_length = SHORT_LOOP_LENGTH + MAX_READAHEAD;
-          if (
-            end_length < MAX_READAHEAD
-              + (SHORT_LOOP_LENGTH / loop_length) * SHORT_LOOP_LENGTH
-              + fade_len)
-            end_length = MAX_READAHEAD
-              + (SHORT_LOOP_LENGTH / loop_length) * SHORT_LOOP_LENGTH
-              + fade_len;
-        }
+        end_seg.transition_offset = end_seg.end_pos - nFramesBeforeLoopEnd;
         end_seg.end_size = end_length * m_BytesPerSample;
 
         // Allocate the fade segment
@@ -412,19 +475,17 @@ void GOSoundAudioSection::Setup(
         end_seg.end_ptr
           = end_seg.end_data - m_BytesPerSample * end_seg.transition_offset;
 
-        const unsigned nBytesToCopy
-          = (end_seg.end_pos - end_seg.transition_offset) * m_BytesPerSample;
+        const unsigned nFramesToCopy
+          = end_seg.end_pos - end_seg.transition_offset;
+        const unsigned nBytesToCopy = nFramesToCopy * m_BytesPerSample;
 
-        // Fill the fade seg with transition data, then with the loop start data
-        memcpy(
-          end_seg.end_data,
-          ((const unsigned char *)pcm_data)
-            + end_seg.transition_offset * m_BytesPerSample,
-          nBytesToCopy);
+        // Fill the fade segment from the source, including any leading zeros,
+        // then from the loop start.
+        CopyPaddedFrames(
+          pPcm, end_seg.transition_offset, nFramesToCopy, end_seg.end_data);
         loop_memcpy(
-          ((unsigned char *)end_seg.end_data) + nBytesToCopy,
-          ((const unsigned char *)pcm_data)
-            + loop.m_StartPosition * m_BytesPerSample,
+          end_seg.end_data + nBytesToCopy,
+          pPcm + loop.m_StartPosition * m_BytesPerSample,
           loop_length * m_BytesPerSample,
           end_seg.end_size - nBytesToCopy);
         if (fade_len > 0)
@@ -432,9 +493,9 @@ void GOSoundAudioSection::Setup(
           // would be easy readable without additional comments
           DoCrossfade(
             end_seg.end_data,
-            MAX_READAHEAD,
-            (const unsigned char *)pcm_data,
-            start_seg.start_offset - fade_len,
+            nFramesBeforeLoopEnd - fade_len,
+            pPcm,
+            loop.m_StartPosition - fade_len,
             fade_len,
             loop_length,
             end_length);
@@ -457,7 +518,7 @@ void GOSoundAudioSection::Setup(
     /* Create a default end segment */
     EndSegment end_seg;
 
-    end_seg.end_pos = pcm_data_nb_samples;
+    end_seg.end_pos = nFrames;
     end_seg.next_start_segment_index = -1;
     end_seg.end_size = m_BytesPerSample * DEFAULT_END_SEG_LENGTH;
     end_seg.end_data = (unsigned char *)m_Pool.Alloc(end_seg.end_size, true);
@@ -469,39 +530,41 @@ void GOSoundAudioSection::Setup(
     end_seg.end_ptr
       = end_seg.end_data - m_BytesPerSample * end_seg.transition_offset;
 
-    const unsigned nBytesToCopy
-      = (end_seg.end_pos - end_seg.transition_offset) * m_BytesPerSample;
+    const unsigned nFramesToCopy = end_seg.end_pos - end_seg.transition_offset;
+    const unsigned nBytesToCopy = nFramesToCopy * m_BytesPerSample;
 
-    memcpy(
-      end_seg.end_data,
-      ((const unsigned char *)pcm_data)
-        + m_BytesPerSample * end_seg.transition_offset,
-      nBytesToCopy);
-    memset(
-      ((unsigned char *)end_seg.end_data) + nBytesToCopy,
-      0,
-      end_seg.end_size - nBytesToCopy);
+    CopyPaddedFrames(
+      pPcm, end_seg.transition_offset, nFramesToCopy, end_seg.end_data);
+    memset(end_seg.end_data + nBytesToCopy, 0, end_seg.end_size - nBytesToCopy);
 
     m_EndSegments.push_back(end_seg);
   }
 
+  if (
+    total_alloc_samples
+    > std::numeric_limits<unsigned>::max() / m_BytesPerSample)
+    throw GOOutOfMemory();
   m_AllocSize = total_alloc_samples * m_BytesPerSample;
   m_data = (unsigned char *)m_Pool.Alloc(m_AllocSize, !compress);
   if (m_data == NULL)
     throw GOOutOfMemory();
   m_SampleRate = pcm_data_sample_rate;
   m_SampleCount = total_alloc_samples;
-  m_SampleFracBits = m_BitsPerSample - 1;
-  m_IsCompressed = false;
   m_WaveTremulantStateFor = waveTremulantStateFor;
 
-  /* Store the main data blob. */
-  memcpy(m_data, pcm_data, m_AllocSize);
+  CopyPaddedFrames(pPcm, 0, total_alloc_samples, m_data);
 
   GetMaxAmplitudeAndDerivative();
 
-  if (compress)
+  if (compress) {
     Compress(m_BitsPerSample > 16);
+    // Compress() may abort early and keep the float data
+    if (m_IsFloat && m_IsCompressed) {
+      ConvertEndSegmentsToRawUnits();
+      // The main block and the end segments are int32 raw units at 2^-23 FS now
+      m_SampleFracBits = 23;
+    }
+  }
 }
 
 void GOSoundAudioSection::Compress(bool format16) {
@@ -591,7 +654,8 @@ void GOSoundAudioSection::SetupStreamAlignment(
       max_amplitude,
       max_derivative,
       m_SampleRate,
-      m_StartSegments[m_ReleaseStartSegment].start_offset);
+      std::max(
+        m_StartSegments[m_ReleaseStartSegment].start_offset, PROLOGUE_LENGTH));
   }
 }
 
@@ -603,7 +667,7 @@ GOSampleStatistic GOSoundAudioSection::GetStatistic() {
     size += m_EndSegments[i].end_size;
   stat.SetEndSegmentSize(size);
   stat.SetMemorySize(size + m_AllocSize);
-  stat.SetBitsPerSample(m_BitsPerSample, m_SampleCount, m_MaxAmplitude);
+  stat.SetBitsPerSample(m_BitsPerSample, GetLength(), m_MaxAmplitude);
 
   return stat;
 }

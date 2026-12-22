@@ -42,7 +42,7 @@ bool GOMidiRtInPort::Open(unsigned id, int channel_shift) {
   Close(false);
   if (!m_port)
     try {
-      m_port = new RtMidiIn(m_api, (const char *)GetClientName().fn_str());
+      m_port = new RtMidiIn(m_api, GetClientName().ToStdString());
       m_port->ignoreTypes(false);
       m_port->setCallback(&MIDICallback, this);
     } catch (RtMidiError &e) {
@@ -54,7 +54,7 @@ bool GOMidiRtInPort::Open(unsigned id, int channel_shift) {
   try {
     for (unsigned i = 0; i < m_port->getPortCount(); i++) {
       if (m_DeviceName == wxString::FromAscii(m_port->getPortName(i).c_str())) {
-        m_port->openPort(i, (const char *)GetMyNativePortName().fn_str());
+        m_port->openPort(i, GetMyNativePortName().ToStdString());
         m_IsActive = true;
         break;
       }

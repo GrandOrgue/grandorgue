@@ -11,7 +11,6 @@
 #include <iostream>
 
 #include "sound/buffer/GOSoundBufferMutable.h"
-#include "sound/buffer/GOSoundBufferMutableMono.h"
 
 #include "GOTestScope.h"
 
@@ -22,7 +21,12 @@ const std::string GOTestPerfSoundBufferMutable::TEST_NAME
 static constexpr unsigned NUM_CHANNELS = 2;
 
 // Baseline values for each function and buffer size
-// Format: {buffer_size, min_MFrames_per_second}
+// Format: {buffer_size, min_MItems_per_second}
+// The 2026-12-12 conversion from Mframes/s multiplied each full-buffer
+// operation's values and observed figures below by its two channels, and
+// MonoCopyThenAdd+coeff's by two (it copies a channel and adds a mono block
+// per frame). Single-channel operations already process one item per frame;
+// their values were not changed.
 // Baseline values updated based on actual performance measurements
 // from Intel i7-8700K (bare-metal) and AMD EPYC 7763 (Azure VM).
 // Baselines are set ~10% below the minimum observed value across all CI runs.
@@ -36,127 +40,128 @@ static constexpr unsigned NUM_CHANNELS = 2;
 // 341191074 changed the iteration count) recalculated every entry as -10% of
 // the worst throughput observed in that window, rounded down to 2
 // significant figures; entries above that value were left unchanged.
+// A recalibration pass (2026-11-26..12-10) lowered the entries that fell
+// below their baselines on the shared runners: -10% of the worst throughput
+// observed in that window, rounded down to 2 significant figures.
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_FILL_WITH_SILENCE[] = {
 #ifdef NDEBUG
-  {32, 2370},  // 2370 Mframes/sec (lowered: min observed 2635.2, -10% margin)
-  {128, 5400}, // 5400 Mframes/sec (lowered: min observed 5120.3, -10% margin)
-  {512, 4840}, // 4840 Mframes/sec (lowered: min observed 5382.5, -10% margin)
-  {2048, 8600} // 8600 Mframes/sec (lowered: min observed 9653.4, -10% margin)
+  {32, 4740},   // 4740 MItems/s (lowered: min observed 5270.4, -10% margin)
+  {128, 10800}, // 10800 MItems/s (lowered: min observed 10240.6, -10% margin)
+  {512, 9680},  // 9680 MItems/s (lowered: min observed 10765.0, -10% margin)
+  {2048, 17200} // 17200 MItems/s (lowered: min observed 19306.8, -10% margin)
 #else
-  {32, 1470}, // 1470 Mframes/sec (debug, rebaselined 2026-09-01: min
-              // observed 1843.0 under contention, -20% margin)
+  {32, 2940}, // 2940 MItems/s (debug, rebaselined 2026-09-01: min
+              // observed 3686.0 under contention, -20% margin)
   {128,
-   4050}, // 4050 Mframes/sec (debug, lowered: min observed 4507.3, -10% margin)
-  {512, 3780}, // 3780 Mframes/sec (debug, rebaselined 2026-09-21: min observed
-               // 4725.7 under contention, -20% margin)
+   8100}, // 8100 MItems/s (debug, lowered: min observed 9014.6, -10% margin)
+  {512, 7560}, // 7560 MItems/s (debug, rebaselined 2026-09-21: min observed
+               // 9451.4 under contention, -20% margin)
   {2048,
-   8080} // 8080 Mframes/sec (debug, lowered: min observed 8979.2, -10% margin)
+   16160} // 16160 MItems/s (debug, lowered: min observed 17958.4, -10% margin)
 #endif
 };
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_COPY_FROM[] = {
 #ifdef NDEBUG
-  {32, 1740},  // 1740 Mframes/sec (lowered: min observed 1934.7, -10% margin)
-  {128, 4480}, // 4480 Mframes/sec (lowered: min observed 4982.2, -10% margin)
-  {512, 5670}, // 5670 Mframes/sec (lowered: min observed 6310.9, -10% margin)
-  {2048, 8530} // 8530 Mframes/sec (lowered: min observed 9483.2, -10% margin)
+  {32, 3480},   // 3480 MItems/s (lowered: min observed 3869.4, -10% margin)
+  {128, 8960},  // 8960 MItems/s (lowered: min observed 9964.4, -10% margin)
+  {512, 11340}, // 11340 MItems/s (lowered: min observed 12621.8, -10% margin)
+  {2048, 17060} // 17060 MItems/s (lowered: min observed 18966.4, -10% margin)
 #else
   {32,
-   1550}, // 1550 Mframes/sec (debug, lowered: min observed 1727.1, -10% margin)
-  {128, 3620}, // 3620 Mframes/sec (debug, rebaselined 2026-09-17: min observed
-               // 4033.0, -10% margin)
+   3100}, // 3100 MItems/s (debug, lowered: min observed 3454.2, -10% margin)
+  {128, 7240}, // 7240 MItems/s (debug, rebaselined 2026-09-17: min observed
+               // 8066.0, -10% margin)
   {512,
-   5410}, // 5410 Mframes/sec (debug, lowered: min observed 6018.0, -10% margin)
+   10820}, // 10820 MItems/s (debug, lowered: min observed 12036.0, -10% margin)
   {2048,
-   7400} // 7400 Mframes/sec (debug, lowered: min observed 8231.6, -10% margin)
+   14800} // 14800 MItems/s (debug, lowered: min observed 16463.2, -10% margin)
 #endif
 };
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_FROM[] = {
 #ifdef NDEBUG
-  {32, 2100},  // 2100 Mframes/sec (rebaselined 2026-10-16: min observed
-               // 2407.1 on CI, -10% margin, rounded down to 2 significant
+  {32, 4200},  // 4200 MItems/s (rebaselined 2026-10-16: min observed
+               // 4814.2 on CI, -10% margin, rounded down to 2 significant
                // figures)
-  {128, 4000}, // 4000 Mframes/sec (lowered: min observed 4485.6, -10% margin)
-  {512, 4240}, // 4240 Mframes/sec (lowered: min observed 4720.2, -10% margin)
-  {2048, 4010} // 4010 Mframes/sec (rebaselined 2026-09-04: min observed 5020.9,
+  {128, 8000}, // 8000 MItems/s (lowered: min observed 8971.2, -10% margin)
+  {512, 8480}, // 8480 MItems/s (lowered: min observed 9440.4, -10% margin)
+  {2048, 8020} // 8020 MItems/s (rebaselined 2026-09-04: min observed 10041.8,
                // -20% margin)
 #else
-  {32,
-   480}, // 480 Mframes/sec (debug, lowered: min observed 533.6, -10% margin)
+  {32, 960}, // 960 MItems/s (debug, lowered: min observed 1067.2, -10% margin)
   {128,
-   580}, // 580 Mframes/sec (debug, lowered: min observed 650.5, -10% margin)
+   1160}, // 1160 MItems/s (debug, lowered: min observed 1301.0, -10% margin)
   {512,
-   620}, // 620 Mframes/sec (debug, rebaselined 2026-10-31: min observed 695.0
-         // on CI, -10% margin, rounded down to 2 significant figures)
+   1240}, // 1240 MItems/s (debug, rebaselined 2026-10-31: min observed 1390.0
+          // on CI, -10% margin, rounded down to 2 significant figures)
   {2048,
-   620} // 620 Mframes/sec (debug, lowered: min observed 691.8, -10% margin)
+   1240}     // 1240 MItems/s (debug, lowered: min observed 1383.6, -10% margin)
 #endif
 };
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_FROM_COEFF[] = {
 #ifdef NDEBUG
-  {32, 2000},  // 2000 Mframes/sec (rebaselined 2026-10-31: min observed 2297.5
+  {32, 3200},  // 3200 MItems/s (rebaselined 2026-12-10: min observed 3570.4
                // on CI, -10% margin, rounded down to 2 significant figures)
-  {128, 3900}, // 3900 Mframes/sec (rebaselined 2026-10-31: min observed 4412.4
+  {128, 7800}, // 7800 MItems/s (rebaselined 2026-10-31: min observed 8824.8
                // on CI, -10% margin, rounded down to 2 significant figures)
-  {512, 4220}, // 4220 Mframes/sec (lowered: min observed 4689.3, -10% margin)
-  {2048, 4300} // 4300 Mframes/sec (lowered: min observed 4781.1, -10% margin)
+  {512, 8440}, // 8440 MItems/s (lowered: min observed 9378.6, -10% margin)
+  {2048, 8600} // 8600 MItems/s (lowered: min observed 9562.2, -10% margin)
 #else
-  {32, 430},  // 430 Mframes/sec (debug, rebaselined 2026-09-25 after adding a
-              // size barrier to defeat constant-folding: min observed 487.1,
-              // -10% margin)
-  {128, 450}, // 450 Mframes/sec (debug, rebaselined 2026-09-25: min observed
-              // 510.5, -10% margin)
-  {512, 480}, // 480 Mframes/sec (debug, rebaselined 2026-09-25: min observed
-              // 534.6, -10% margin)
-  {2048, 470} // 470 Mframes/sec (debug, rebaselined 2026-09-25: min observed
-              // 533.2, -10% margin)
+  {32, 860}, // 860 MItems/s (debug, rebaselined 2026-09-25 after adding a
+             // size barrier to defeat constant-folding: min observed 974.2,
+             // -10% margin)
+  {128, 900}, // 900 MItems/s (debug, rebaselined 2026-09-25: min observed
+              // 1021.0, -10% margin)
+  {512, 960}, // 960 MItems/s (debug, rebaselined 2026-09-25: min observed
+              // 1069.2, -10% margin)
+  {2048, 940} // 940 MItems/s (debug, rebaselined 2026-09-25: min observed
+              // 1066.4, -10% margin)
 #endif
 };
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_COPY_CHANNEL_FROM[] = {
 #ifdef NDEBUG
-  {32, 2000},  // 2000 Mframes/sec (rebaselined 2026-10-31: min observed 2324.3
+  {32, 2000},  // 2000 MItems/s (rebaselined 2026-10-31: min observed 2324.3
                // on CI, -10% margin, rounded down to 2 significant figures)
-  {128, 2060}, // 2060 Mframes/sec (lowered: min observed 2293.9, -10% margin)
-  {512, 2400}, // 2400 Mframes/sec (rebaselined 2026-10-31: min observed 2755.6
+  {128, 2060}, // 2060 MItems/s (lowered: min observed 2293.9, -10% margin)
+  {512, 2400}, // 2400 MItems/s (rebaselined 2026-10-31: min observed 2755.6
                // on CI, -10% margin, rounded down to 2 significant figures)
-  {2048, 2500} // 2500 Mframes/sec (rebaselined 2026-10-31: min observed 2813.7
+  {2048, 2500} // 2500 MItems/s (rebaselined 2026-10-31: min observed 2813.7
                // on CI, -10% margin, rounded down to 2 significant figures)
 #else
-  {32,
-   710}, // 710 Mframes/sec (debug, lowered: min observed 790.2, -10% margin)
+  {32, 710},  // 710 MItems/s (debug, lowered: min observed 790.2, -10% margin)
   {128,
-   1080}, // 1080 Mframes/sec (debug, lowered: min observed 1197.9, -10% margin)
+   1080}, // 1080 MItems/s (debug, lowered: min observed 1197.9, -10% margin)
   {512,
-   1100}, // 1100 Mframes/sec (debug, rebaselined 2026-10-31: min observed
+   1100}, // 1100 MItems/s (debug, rebaselined 2026-10-31: min observed
           // 1300.1 on CI, -10% margin, rounded down to 2 significant figures)
   {2048,
-   1100} // 1100 Mframes/sec (debug, rebaselined 2026-10-31: min observed
+   1100} // 1100 MItems/s (debug, rebaselined 2026-10-31: min observed
          // 1256.8 on CI, -10% margin, rounded down to 2 significant figures)
 #endif
 };
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_CHANNEL_FROM[] = {
 #ifdef NDEBUG
-  {32, 1550},  // 1550 Mframes/sec (lowered: min observed 1724.9, -10% margin)
-  {128, 2100}, // 2100 Mframes/sec (rebaselined 2026-10-31: min observed 2442.7
+  {32, 1550},  // 1550 MItems/s (lowered: min observed 1724.9, -10% margin)
+  {128, 2100}, // 2100 MItems/s (rebaselined 2026-10-31: min observed 2442.7
                // on CI, -10% margin, rounded down to 2 significant figures)
-  {512, 2200}, // 2200 Mframes/sec (rebaselined 2026-10-31: min observed 2493.3
+  {512, 1700}, // 1700 MItems/s (rebaselined 2026-12-10: min observed 1902.9
                // on CI, -10% margin, rounded down to 2 significant figures)
-  {2048, 2200} // 2200 Mframes/sec (rebaselined 2026-10-31: min observed 2484.3
+  {2048, 1400} // 1400 MItems/s (rebaselined 2026-12-10: min observed 1601.5
                // on CI, -10% margin, rounded down to 2 significant figures)
 #else
-  {32, 810}, // 810 Mframes/sec (debug, rebaselined 2026-10-31: min observed
+  {32, 810}, // 810 MItems/s (debug, rebaselined 2026-10-31: min observed
              // 910.0 on CI, -10% margin, rounded down to 2 significant figures)
   {128,
-   1020}, // 1020 Mframes/sec (debug, lowered: min observed 1132.4, -10% margin)
+   1020}, // 1020 MItems/s (debug, lowered: min observed 1132.4, -10% margin)
   {512,
-   1100}, // 1100 Mframes/sec (debug, rebaselined 2026-10-31: min observed
+   1100}, // 1100 MItems/s (debug, rebaselined 2026-10-31: min observed
           // 1296.1 on CI, -10% margin, rounded down to 2 significant figures)
   {2048,
-   1200} // 1200 Mframes/sec (debug, rebaselined 2026-10-31: min observed
+   1200} // 1200 MItems/s (debug, rebaselined 2026-10-31: min observed
          // 1366.9 on CI, -10% margin, rounded down to 2 significant figures)
 #endif
 };
@@ -164,27 +169,29 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_CHANNEL_FROM[] = {
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_CHANNEL_FROM_COEFF[]
   = {
 #ifdef NDEBUG
-    {32, 1800},  // 1800 Mframes/sec (measured: 2016.6, with 10% margin)
-    {128, 1900}, // 1900 Mframes/sec (rebaselined 2026-09-28: min observed
+    {32, 1500},  // 1500 MItems/s (rebaselined 2026-12-10: min observed
+                 // 1693.2 on CI, -10% margin, rounded down to 2 significant
+                 // figures)
+    {128, 1900}, // 1900 MItems/s (rebaselined 2026-09-28: min observed
                  // 2181.2 under CI contention, -10% margin, rounded down to 2
                  // significant figures)
-    {512, 1900}, // 1900 Mframes/sec (rebaselined 2026-10-31: min observed
+    {512, 1900}, // 1900 MItems/s (rebaselined 2026-10-31: min observed
                  // 2215.6 on CI, -10% margin, rounded down to 2 significant
                  // figures)
-    {2048, 1500} // 1500 Mframes/sec (rebaselined 2026-10-31: min observed
+    {2048, 1500} // 1500 MItems/s (rebaselined 2026-10-31: min observed
                  // 1730.0 on CI, -10% margin, rounded down to 2 significant
                  // figures)
 #else
-    {32, 850},   // 850 Mframes/sec (debug, rebaselined 2026-10-31: min
+    {32, 850},   // 850 MItems/s (debug, rebaselined 2026-10-31: min
                  // observed 945.1 on CI, -10% margin, rounded down to 2
                  // significant figures)
-    {128, 930},  // 930 Mframes/sec (debug, rebaselined 2026-10-31: min
+    {128, 930},  // 930 MItems/s (debug, rebaselined 2026-10-31: min
                  // observed 1034.0 on CI, -10% margin, rounded down to 2
                  // significant figures)
-    {512, 1200}, // 1200 Mframes/sec (debug, rebaselined 2026-09-28: min
+    {512, 1200}, // 1200 MItems/s (debug, rebaselined 2026-09-28: min
                  // observed 1386.7 under CI contention, -10% margin, rounded
                  // down to 2 significant figures)
-    {2048, 1200} // 1200 Mframes/sec (debug, rebaselined 2026-09-28: min
+    {2048, 1200} // 1200 MItems/s (debug, rebaselined 2026-09-28: min
                  // observed 1409.0 under CI contention, -10% margin, rounded
                  // down to 2 significant figures)
 #endif
@@ -197,48 +204,50 @@ static constexpr GOTestPerfSoundBufferBaseline
   BASELINE_MONO_COPY_ADD_FROM_COEFF[]
   = {
 #ifdef NDEBUG
-    {32, 1040},  // 1040 Mframes/sec (rebaselined 2026-09-04: min observed
-                 // 1301.2, -20% margin)
-    {128, 1700}, // 1700 Mframes/sec (rebaselined 2026-10-31: min observed
-                 // 1989.9 on CI, -10% margin, rounded down to 2 significant
+    {32, 2080},  // 2080 MItems/s (rebaselined 2026-09-04: min observed
+                 // 2602.4, -20% margin)
+    {128, 3400}, // 3400 MItems/s (rebaselined 2026-10-31: min observed
+                 // 3979.8 on CI, -10% margin, rounded down to 2 significant
                  // figures)
-    {512, 1640}, // 1640 Mframes/sec (rebaselined 2026-09-04: min observed
-                 // 2050.4, -20% margin)
-    {2048, 1690} // 1690 Mframes/sec (rebaselined 2026-09-04: min observed
-                 // 2121.4, -20% margin)
+    {512, 3280}, // 3280 MItems/s (rebaselined 2026-09-04: min observed
+                 // 4100.8, -20% margin)
+    {2048, 3380} // 3380 MItems/s (rebaselined 2026-09-04: min observed
+                 // 4242.8, -20% margin)
 #else
     {32,
-     450}, // 450 Mframes/sec (debug, lowered: min observed 502.5, -10% margin)
-    {128, 500}, // 500 Mframes/sec (debug, widened to -20% margin: CI runner
-                // variance exceeds 10%, observed as low as 547.8 on
-                // 2026-08-26/28)
+     900}, // 900 MItems/s (debug, lowered: min observed 1005.0, -10% margin)
+    {128, 1000}, // 1000 MItems/s (debug, widened to -20% margin: CI runner
+                 // variance exceeds 10%, observed as low as 1095.6 on
+                 // 2026-08-26/28)
     {512,
-     640}, // 640 Mframes/sec (debug, raised: min observed 724.3, -10% margin)
+     1060}, // 1060 MItems/s (debug, rebaselined 2026-12-10: min observed
+            // 1197.6 on CI, -10% margin, rounded down to 2 significant figures)
     {2048,
-     660} // 660 Mframes/sec (debug, raised: min observed 744.4, -10% margin)
+     1080} // 1080 MItems/s (debug, rebaselined 2026-12-10: min observed
+           // 1214.4 on CI, -10% margin, rounded down to 2 significant figures)
 #endif
 };
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_ADD_CHANNEL_FROM_MONO[]
   = {
 #ifdef NDEBUG
-    {32, 1100},  // 1100 Mframes/sec (rebaselined 2026-09-04: min observed
+    {32, 1100},  // 1100 MItems/s (rebaselined 2026-09-04: min observed
                  // 1382.9, -20% margin)
-    {128, 2050}, // 2050 Mframes/sec (widened to -20% margin: CI runs
+    {128, 2050}, // 2050 MItems/s (widened to -20% margin: CI runs
                  // 33182952642/33186258064 observed 2763.5/2568.0)
-    {512, 2110}, // 2110 Mframes/sec (widened to -20% margin: CI runs
+    {512, 2110}, // 2110 MItems/s (widened to -20% margin: CI runs
                  // 33182952642/33186258064 observed 2937.9/2648.2)
-    {2048, 2150} // 2150 Mframes/sec (widened to -20% margin: CI runs
+    {2048, 2150} // 2150 MItems/s (widened to -20% margin: CI runs
                  // 33182952642/33186258064 observed 3028.5/2696.7)
 #else
-    {32, 800},   // 800 Mframes/sec (debug, widened to -20% margin: CI run
-                 // 33184580207 observed 1008.5, below the previous 1030
-                 // baseline)
-    {128, 940},  // 940 Mframes/sec (debug, rebaselined 2026-09-01: min
+    {32, 640},   // 640 MItems/s (debug, rebaselined 2026-12-10: min
+                 // observed 719.2 on CI, -10% margin, rounded down to 2
+                 // significant figures)
+    {128, 940},  // 940 MItems/s (debug, rebaselined 2026-09-01: min
                  // observed 1176.2 under contention, -20% margin)
-    {512, 1080}, // 1080 Mframes/sec (debug, rebaselined 2026-09-04: min
+    {512, 1080}, // 1080 MItems/s (debug, rebaselined 2026-09-04: min
                  // observed 1352.2, -20% margin)
-    {2048, 1120} // 1120 Mframes/sec (debug, rebaselined 2026-09-04: min
+    {2048, 1120} // 1120 MItems/s (debug, rebaselined 2026-09-04: min
                  // observed 1400.3, -20% margin)
 #endif
 };
@@ -275,8 +284,16 @@ void GOTestPerfSoundBufferMutable::TestPerfFillWithSilence() {
 
     fill_with_sine_wave(buffer);
 
-    RunAndEvaluateTest(
-      "FillWithSilence", baseline, [&buffer]() { buffer.FillWithSilence(); });
+    // The view gets a size the optimizer cannot prove constant: see
+    // getOpaqueSize(). Without it, the compiler fully unrolls
+    // FillWithSilence() into straight-line code that runtime-sized buffers
+    // never take.
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable view(buffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest("FillWithSilence", baseline, NUM_CHANNELS, [&view]() {
+      view.FillWithSilence();
+    });
   }
 }
 
@@ -293,9 +310,15 @@ void GOTestPerfSoundBufferMutable::TestPerfCopyFrom() {
     fill_with_sine_wave(srcBuffer);
     dstBuffer.FillWithSilence();
 
-    RunAndEvaluateTest("CopyFrom", baseline, [&dstBuffer, &srcBuffer]() {
-      dstBuffer.CopyFrom(srcBuffer);
-    });
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest(
+      "CopyFrom", baseline, NUM_CHANNELS, [&dstView, &srcView]() {
+        dstView.CopyFrom(srcView);
+      });
   }
 }
 
@@ -312,9 +335,15 @@ void GOTestPerfSoundBufferMutable::TestPerfAddFrom() {
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstBuffer);
 
-    RunAndEvaluateTest("AddFrom", baseline, [&dstBuffer, &srcBuffer]() {
-      dstBuffer.AddFrom(srcBuffer);
-    });
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest(
+      "AddFrom", baseline, NUM_CHANNELS, [&dstView, &srcView]() {
+        dstView.AddFrom(srcView);
+      });
   }
 }
 
@@ -339,14 +368,14 @@ void GOTestPerfSoundBufferMutable::TestPerfAddFromWithCoefficient() {
     // scalar code instead of the packed vector loop real (runtime-sized)
     // buffers get, making this test measure a code path production traffic
     // never actually takes.
-    unsigned nFrames = GOTestPerfOpaqueSize(baseline.m_BufferSize);
-
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
     GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
 
-    RunAndEvaluateTest("AddFrom+coeff", baseline, [&dstView, &srcView]() {
-      dstView.AddFrom(srcView, coeff);
-    });
+    RunAndEvaluateTest(
+      "AddFrom+coeff", baseline, NUM_CHANNELS, [&dstView, &srcView]() {
+        dstView.AddFrom(srcView, coeff);
+      });
   }
 }
 
@@ -364,8 +393,13 @@ void GOTestPerfSoundBufferMutable::TestPerfCopyChannelFrom() {
     fill_with_sine_wave(srcBuffer);
     dstBuffer.FillWithSilence();
 
-    RunAndEvaluateTest("CopyChannelFrom", baseline, [&dstBuffer, &srcBuffer]() {
-      dstBuffer.CopyChannelFrom(srcBuffer, 0, 1);
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest("CopyChannelFrom", baseline, 1, [&dstView, &srcView]() {
+      dstView.CopyChannelFrom(srcView, 0, 1);
     });
   }
 }
@@ -384,8 +418,13 @@ void GOTestPerfSoundBufferMutable::TestPerfAddChannelFrom() {
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstBuffer);
 
-    RunAndEvaluateTest("AddChannelFrom", baseline, [&dstBuffer, &srcBuffer]() {
-      dstBuffer.AddChannelFrom(srcBuffer, 0, 1);
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
+
+    RunAndEvaluateTest("AddChannelFrom", baseline, 1, [&dstView, &srcView]() {
+      dstView.AddChannelFrom(srcView, 0, 1);
     });
   }
 }
@@ -407,13 +446,12 @@ void GOTestPerfSoundBufferMutable::TestPerfAddChannelFromWithCoefficient() {
     constexpr float coeff = 0.5f;
 
     // See TestPerfAddFromWithCoefficient() above for why this view exists.
-    unsigned nFrames = GOTestPerfOpaqueSize(baseline.m_BufferSize);
-
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
     GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
     GOSoundBufferMutable dstView(dstBuffer.GetData(), NUM_CHANNELS, nFrames);
 
     RunAndEvaluateTest(
-      "AddChannelFrom+coeff", baseline, [&dstView, &srcView]() {
+      "AddChannelFrom+coeff", baseline, 1, [&dstView, &srcView]() {
         dstView.AddChannelFrom(srcView, 0, 1, coeff);
       });
   }
@@ -427,22 +465,27 @@ void GOTestPerfSoundBufferMutable::TestPerfAddChannelFromMonoRecipient() {
        BASELINE_MONO_COPY_ADD_FROM_COEFF) {
     GO_DECLARE_LOCAL_SOUND_BUFFER(
       srcBuffer, NUM_CHANNELS, baseline.m_BufferSize)
-
-    GOSoundBuffer::Item srcMonoMemory[baseline.m_BufferSize];
-    GOSoundBufferMutableMono srcMono(srcMonoMemory, baseline.m_BufferSize);
-
-    GOSoundBuffer::Item dstMonoMemory[baseline.m_BufferSize];
-    GOSoundBufferMutableMono dstMono(dstMonoMemory, baseline.m_BufferSize);
+    GO_DECLARE_LOCAL_SOUND_BUFFER(srcMono, 1, baseline.m_BufferSize)
+    GO_DECLARE_LOCAL_SOUND_BUFFER(dstMono, 1, baseline.m_BufferSize)
 
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstMono);
 
     constexpr float coeff = 0.5f;
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable srcMonoView(srcMono.GetData(), 1, nFrames);
+    GOSoundBufferMutable dstMonoView(dstMono.GetData(), 1, nFrames);
+
     RunAndEvaluateTest(
-      "MonoCopyThenAdd+coeff", baseline, [&dstMono, &srcMono, &srcBuffer]() {
-        srcMono.CopyChannelFrom(srcBuffer, 0);
-        dstMono.AddFrom(srcMono, coeff);
+      "MonoCopyThenAdd+coeff",
+      baseline,
+      2,
+      [&dstMonoView, &srcMonoView, &srcView]() {
+        srcMonoView.CopyChannelFrom(srcView, 0, 0);
+        dstMonoView.AddFrom(srcMonoView, coeff);
       });
   }
 }
@@ -455,16 +498,19 @@ void GOTestPerfSoundBufferMutable::TestPerfAddChannelFromMono() {
        BASELINE_ADD_CHANNEL_FROM_MONO) {
     GO_DECLARE_LOCAL_SOUND_BUFFER(
       srcBuffer, NUM_CHANNELS, baseline.m_BufferSize)
-
-    GOSoundBuffer::Item dstMonoMemory[baseline.m_BufferSize];
-    GOSoundBufferMutableMono dstMono(dstMonoMemory, baseline.m_BufferSize);
+    GO_DECLARE_LOCAL_SOUND_BUFFER(dstMono, 1, baseline.m_BufferSize)
 
     fill_with_sine_wave(srcBuffer);
     fill_with_sine_wave(dstMono);
 
+    // Opaque size: see getOpaqueSize().
+    const unsigned nFrames = getOpaqueSize(baseline.m_BufferSize);
+    GOSoundBufferMutable srcView(srcBuffer.GetData(), NUM_CHANNELS, nFrames);
+    GOSoundBufferMutable dstMonoView(dstMono.GetData(), 1, nFrames);
+
     RunAndEvaluateTest(
-      "AddChannelFromMono", baseline, [&dstMono, &srcBuffer]() {
-        dstMono.AddChannelFrom(srcBuffer, 0);
+      "AddChannelFromMono", baseline, 1, [&dstMonoView, &srcView]() {
+        dstMonoView.AddChannelFrom(srcView, 0, 0);
       });
   }
 }

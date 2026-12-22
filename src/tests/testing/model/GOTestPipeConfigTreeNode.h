@@ -19,6 +19,23 @@ private:
    */
   void TestChildInheritsAudioGroup();
 
+  /*
+   * The destructor of a child removes it from its parent.
+   */
+  void TestChildDestructorDetachesFromParent();
+
+  /*
+   * The destructor of a parent resets the parent of the children that are
+   * still alive.
+   */
+  void TestParentDestructorDetachesChildren();
+
+  /*
+   * A legacy tuning that gives a manual tuning beyond its range is clamped
+   * to the range when loaded.
+   */
+  void TestLegacyTuningIsClamped();
+
 public:
   GOTestPipeConfigTreeNode() { name = "GOTestPipeConfigTreeNode"; }
   virtual ~GOTestPipeConfigTreeNode();

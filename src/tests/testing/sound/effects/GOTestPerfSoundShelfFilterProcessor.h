@@ -13,7 +13,7 @@
 #include <string>
 
 /**
- * Measures GOSoundShelfFilterProcessor::Process()'s per-frame throughput in
+ * Measures GOSoundShelfFilterProcessor::Process()'s MItems/s throughput in
  * the three shapes it takes depending on which bands are configured: both
  * bands not isActive (the bypass early-out, the common case for an enclosure
  * with no shelf config or one that is fully open), only the low band

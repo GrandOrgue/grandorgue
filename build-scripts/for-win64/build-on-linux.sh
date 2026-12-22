@@ -5,6 +5,7 @@
 # $3 - Go source Dir. If not set then relative to the script dir
 # $4 - pkg_suffix
 # $5 - release flag (ON/OFF, default: OFF)
+# Environment variable GO_CMAKE_EXTRA_PRMS - additional parameters for cmake
 
 set -e
 
@@ -19,6 +20,12 @@ else
 fi
 
 PARALLEL_PRMS="-j$(nproc)"
+
+# Wine refuses to use a HOME directory that it does not own, which is what a
+# GitHub Actions container job provides: /github/home belongs to the runner
+# user while the container runs as root, so wine exits before cv2pdb runs and
+# the .pdb targets fail. Give it a prefix of its own.
+export WINEPREFIX="${WINEPREFIX:-/tmp/go-wineprefix}"
 
 mkdir -p build/build-tools
 pushd build/build-tools
@@ -47,7 +54,7 @@ CMAKE_WIN_PRMS="-DASIO_SDK_DIR=/usr/local/asio-sdk \
 
 CMAKE_APP_PRMS="-DGO_USE_JACK=ON $CMAKE_VERSION_PRMS $CMAKE_RELEASE_FLAG_PRM"
 
-cmake $CMAKE_MINGW_PRMS $CMAKE_WIN_PRMS $CMAKE_APP_PRMS . $SRC_DIR
+cmake $CMAKE_MINGW_PRMS $CMAKE_WIN_PRMS $CMAKE_APP_PRMS $GO_CMAKE_EXTRA_PRMS . $SRC_DIR
 make $PARALLEL_PRMS VERBOSE=1 package
 
 popd

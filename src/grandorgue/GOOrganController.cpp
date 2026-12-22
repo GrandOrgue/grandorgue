@@ -54,6 +54,7 @@
 #include "temperaments/GOTemperament.h"
 #include "yaml/GOYamlModel.h"
 
+#include "go_clear_in_reverse.h"
 #include "go_defs.h"
 
 #include "GOAudioRecorder.h"
@@ -68,6 +69,9 @@
 static const GOMidiObjectContext MIDI_CONTEXT_VOLUMES(
   wxT("volumes"), _("volumes"));
 
+// The value of m_CurrentPitch that forces updating the pitch label the next
+// time
+static const float PITCH_UNKNOWN = 999999.0;
 static const wxString WX_ORGAN = wxT("Organ");
 static const wxString WX_GRANDORGUE_VERSION = wxT("GrandOrgueVersion");
 
@@ -86,7 +90,7 @@ GOOrganController::GOOrganController(GOConfig &config)
     m_MidiRecorder(NULL),
     m_timer(NULL),
     p_OnStateButton(nullptr),
-    m_CurrentPitch(999999.0), // for enforcing updating the label first time
+    m_CurrentPitch(PITCH_UNKNOWN),
     m_OrganModified(false),
     m_midi(0),
     m_SampleSetId1(0),
@@ -99,13 +103,20 @@ GOOrganController::GOOrganController(GOConfig &config)
   // GOMetronome (created by LoadOrganCoreData()) all assume GetTimer() is
   // non-null.
   m_timer = new GOTimer();
-  GOOrganModel::SetModelModificationListener(this);
+  GOOrganModel::AddModelModificationListener(this);
   m_setter = new GOSetter(this);
   // Register m_setter for ownership immediately: m_elementcreators.clear()
   // in the destructor is what frees it, and Load() (which used to be the
   // only place registering it) may never run (e.g. in tests, or if loading
   // fails before reaching that point), which would otherwise leak it.
   m_elementcreators.push_back(m_setter);
+  // ClearOrganCoreData() keeps the creators made here, and deletes the rest
+  m_NConstructorCreators = m_elementcreators.size();
+  p_OnStateButton = GetButtonControl(GOSetter::KEY_ON_STATE);
+  assert(p_OnStateButton);
+  // The On indicator must not send its MIDI events together with the others
+  // (issue #1762): they are sent separately at the end by SendOnStateMidi()
+  p_OnStateButton->SetLifecycleSendingEnabled(false);
   m_pool.SetMemoryLimit(m_config.MemoryLimit() * 1024 * 1024);
 }
 
@@ -120,16 +131,17 @@ GOOrganController::~GOOrganController() {
   // expected to have already run (by the caller) with ClearObjects()
   // having already preceded it. We only assert that it did.
   //
-  // ClearOrganCoreData() is different: it is non-virtual, idempotent, and
-  // has no ordering dependency on OnClear() having actually reached a
-  // subclass override, so it is safe - and necessary - to (re-)run it here
-  // unconditionally, regardless of NDEBUG: it frees m_elementcreators,
-  // which must happen before m_timer is deleted below.
   // The GUI-loaded flag (formerly m_IsOrganGuiLoaded here) now lives in
   // GOGuiOrgan, which owns the GUI data it guards - this base class can no
   // longer assert on it.
   assert(!m_IsObjectsLoaded);
-  ClearOrganCoreData();
+  assert(!m_IsOrganCoreDataLoaded);
+  // Free what the constructor created (ClearOrganCoreData() keeps it). The
+  // creators (the setter) must be freed before m_timer is deleted below:
+  // their destructors use GetTimer()
+  GOOrganModel::RemoveModelModificationListener(this);
+  m_elementcreators.clear();
+  m_setter = nullptr;
   m_FileStore.CloseArchives();
   if (m_timer)
     delete m_timer;
@@ -150,41 +162,48 @@ void GOOrganController::ClearObjects() {
 
 void GOOrganController::ClearOrganCoreData() {
   if (m_IsOrganCoreDataLoaded) {
-    p_OnStateButton = nullptr;
-    // They refer to the enclosures that GOOrganModel::Cleanup() frees
-    p_MasterEnclosure = nullptr;
-    mp_InternalEnclosures.clear();
+    // the element creators in the reverse order of loading
+    const auto creatorsBegin = m_elementcreators.begin();
 
-    // Just to be sure, that the sound providers are freed before the pool
-    GOOrganModel::Cleanup();
+    for (auto creatorIt = m_elementcreators.end();
+         creatorIt != creatorsBegin;) {
+      GOElementCreator &creator = **--creatorIt;
 
-    m_VirtualCouplers.Cleanup();
-    GOOrganModel::SetModelModificationListener(nullptr);
-    GOOrganModel::SetCombinationController(nullptr);
-
-    // m_elementcreators (a ptr_vector) is the sole owner of m_setter,
-    // m_DivisionalSetter, m_AudioRecorder, m_MidiRecorder, m_MidiPlayer, and
-    // the anonymous GOMetronome pushed onto it in LoadOrganCoreData().
-    // ptr_vector::clear() deletes every contained pointer (see
-    // ptrvector.h:59-68), so this single call is what actually frees all
-    // six objects; the raw-pointer members below are then only reset to
-    // nullptr to avoid leaving them dangling, not separately deleted.
-    m_elementcreators.clear();
-
-    m_setter = nullptr;
+      creator.ClearLoaded();
+      creator.ResetButtonShortcuts();
+    }
+    // delete the creators made by LoadOrganCoreData() from the last one, keep
+    // the constructor's
+    go_clear_in_reverse(m_elementcreators, m_NConstructorCreators);
     m_DivisionalSetter = nullptr;
     m_AudioRecorder = nullptr;
     m_MidiRecorder = nullptr;
     m_MidiPlayer = nullptr;
+
+    GOOrganModel::CleanupCmbButtons();
+    m_VirtualCouplers.Cleanup();
+    ClearInternalEnclosures();
+    if (p_MetronomeWindchest) {
+      RemoveWindchest(p_MetronomeWindchest);
+      p_MetronomeWindchest = nullptr;
+    }
+    // Just to be sure, that the sound providers are freed before the pool
+    GOOrganModel::Cleanup();
+    GOOrganModel::SetCombinationController(nullptr);
+    m_CurrentPitch = PITCH_UNKNOWN;
 
     m_IsOrganCoreDataLoaded = false;
   }
 }
 
 void GOOrganController::Clear() {
+  // OnClear() destroys the GUI objects, they unregister themselves
+  SetFrozen(false);
   ClearObjects();
   OnClear();
   ClearOrganCoreData();
+  // Releases the memory of the removed registrations
+  CompactRegistries();
 }
 
 void GOOrganController::SetOrganModified(bool modified) {
@@ -227,10 +246,13 @@ GOHashType GOOrganController::GenerateCacheHash() {
   hash.Update(sizeof(GOSoundReleaseAlignTable));
   hash.Update(BLOCK_HISTORY);
   hash.Update(GOSoundAudioSection::getMaxReadAhead());
+  hash.Update(GOSoundAudioSection::PROLOGUE_LENGTH);
   hash.Update(SHORT_LOOP_LENGTH);
   GOSoundProvider::UpdateCacheHash(hash);
   hash.Update(sizeof(GOSoundAudioSection::StartSegment));
   hash.Update(sizeof(GOSoundAudioSection::EndSegment));
+  // The decoded samples of a section change without changing sizeof()
+  hash.Update(GOSoundAudioSection::CACHE_VERSION);
   return hash.getHash();
 }
 
@@ -238,40 +260,74 @@ void GOOrganController::InitInternalEnclosures(GOConfigReader &cfg) {
   assert(!p_MasterEnclosure && mp_InternalEnclosures.empty());
 
   const unsigned nWindchests = GetWindchestCount();
-  GOEnclosure *pMaster = new GOEnclosure(*this);
+  std::unique_ptr<GOEnclosure> oMaster = std::make_unique<GOEnclosure>(*this);
+  GOEnclosure *const pMaster = oMaster.get();
 
-  pMaster->SetContext(&MIDI_CONTEXT_VOLUMES);
-  pMaster->Init(cfg, wxT("SetterMasterVolume"), _("Master"), 127);
-  AddEnclosure(pMaster);
-  pMaster->SetElementId(GetRecorderElementID(wxT("SM")));
+  oMaster->SetContext(&MIDI_CONTEXT_VOLUMES);
+  oMaster->Init(cfg, wxT("SetterMasterVolume"), _("Master"), 127);
+  AddEnclosure(std::move(oMaster));
+  // Remember every added object at once, so that ClearInternalEnclosures()
+  // knows about it even if the next step throws
   p_MasterEnclosure = pMaster;
+  pMaster->SetElementId(GetRecorderElementID(wxT("SM")));
 
   mp_InternalEnclosures.reserve(nWindchests);
   for (unsigned windchestI = 0; windchestI < nWindchests; ++windchestI) {
     GOWindchest *pWindchest = GetWindchest(windchestI);
     const wxString &hardName = pWindchest->GetHardName();
-    GOEnclosure *pEnc = new GOEnclosure(*this);
+    std::unique_ptr<GOEnclosure> oEnc = std::make_unique<GOEnclosure>(*this);
+    GOEnclosure *const pEnc = oEnc.get();
 
-    pWindchest->AddEnclosure(pMaster);
-    pEnc->SetContext(&MIDI_CONTEXT_VOLUMES);
-    pEnc->SetHardName(
+    oEnc->SetContext(&MIDI_CONTEXT_VOLUMES);
+    oEnc->SetHardName(
       hardName.IsEmpty()
         ? wxString::Format(wxT("Windchest%03u"), windchestI + 1)
         : hardName);
-    pEnc->Init(
+    oEnc->Init(
       cfg,
       wxString::Format(wxT("SetterMaster%03d"), windchestI + 1),
       pWindchest->GetName(),
       127);
-    AddEnclosure(pEnc);
+    /* The enclosure is initialized before it touches the model or the
+       windchest, so a failed Init() leaves nothing to undo. Then it is added
+       to the model and remembered at once, before it is attached to the
+       windchest, so that ClearInternalEnclosures() knows about it even if the
+       next step throws */
+    AddEnclosure(std::move(oEnc));
+    mp_InternalEnclosures.push_back(pEnc);
+    pWindchest->AddEnclosure(pMaster);
+    pWindchest->AddEnclosure(pEnc);
     pEnc->SetElementId(
       GetRecorderElementID(wxString::Format(wxT("SM%d"), windchestI)));
-    pWindchest->AddEnclosure(pEnc);
-    mp_InternalEnclosures.push_back(pEnc);
+  }
+}
+
+void GOOrganController::ClearInternalEnclosures() {
+  /* the enclosures that are added to the model, from the last one. If loading
+     failed in the middle, a windchest that is in mp_InternalEnclosures may
+     have neither the master nor its own enclosure, or only the master */
+  for (unsigned windchestI = mp_InternalEnclosures.size(); windchestI > 0;) {
+    GOEnclosure *const pEnc = mp_InternalEnclosures[--windchestI];
+    GOWindchest *const pWindchest = GetWindchest(windchestI);
+    const std::vector<GOEnclosure *> &windchestEncs
+      = pWindchest->GetEnclosures();
+
+    if (windchestEncs.size() && windchestEncs.back() == pEnc)
+      pWindchest->RemoveEnclosure(pEnc);
+    if (windchestEncs.size() && windchestEncs.back() == p_MasterEnclosure)
+      pWindchest->RemoveEnclosure(p_MasterEnclosure);
+    RemoveEnclosure(pEnc);
+  }
+  mp_InternalEnclosures.clear();
+  if (p_MasterEnclosure) {
+    RemoveEnclosure(p_MasterEnclosure);
+    p_MasterEnclosure = nullptr;
   }
 }
 
 void GOOrganController::LoadOrganCoreData(GOConfigReader &cfg) {
+  // A repeated loading requires ClearOrganCoreData() in between
+  assert(!m_IsOrganCoreDataLoaded);
   m_IsOrganCoreDataLoaded = true;
 
   /* load church info */
@@ -314,10 +370,17 @@ void GOOrganController::LoadOrganCoreData(GOConfigReader &cfg) {
   /* load basic organ information */
   cfg.ReadString(CMBSetting, WX_ORGAN, WX_GRANDORGUE_VERSION, false);
 
+  // up to 100 for the volume in percent stored before switching to dB
   int volume = cfg.ReadInteger(
-    CMBSetting, WX_ORGAN, wxT("Volume"), -120, 100, false, m_config.Volume());
+    CMBSetting,
+    WX_ORGAN,
+    wxT("Volume"),
+    MIN_GAIN_DB,
+    100,
+    false,
+    m_config.Volume());
 
-  m_SoundEngine.SetGain(volume > 20 ? 0 : volume);
+  m_SoundEngine.SetGain(volume > MAX_GAIN_DB ? 0 : volume);
   m_Temperament
     = cfg.ReadString(CMBSetting, WX_ORGAN, wxT("Temperament"), false);
 
@@ -329,8 +392,13 @@ void GOOrganController::LoadOrganCoreData(GOConfigReader &cfg) {
 
   // The metronome's windchest and the internal enclosures must exist before
   // LoadCmbButtons(); the GOMetronome itself is created below
+  std::unique_ptr<GOWindchest> oMetronomeWindchest
+    = GOMetronome::createWindchest(cfg, *this);
+  GOWindchest *const pMetronomeWindchest = oMetronomeWindchest.get();
   const unsigned metronomeWindchestN
-    = AddWindchest(GOMetronome::createWindchest(cfg, *this).release());
+    = AddWindchest(std::move(oMetronomeWindchest));
+
+  p_MetronomeWindchest = pMetronomeWindchest;
 
   InitInternalEnclosures(cfg);
 
@@ -351,14 +419,6 @@ void GOOrganController::LoadOrganCoreData(GOConfigReader &cfg) {
   for (unsigned i = 0; i < m_elementcreators.size(); i++)
     m_elementcreators[i]->Load(cfg);
 
-  p_OnStateButton = GetButtonControl(GOSetter::KEY_ON_STATE);
-
-  if (p_OnStateButton) {
-    // we do not want to send midi events on m_OnStateButton together with
-    // other events. They will be sent separately.
-    UnRegisterLifecycleListener(p_OnStateButton);
-  }
-
   // Load dialog sizes
   if (GODialogSizeSet::isPresentInCfg(cfg, CMBSetting))
     m_config.m_DialogSizes.Load(cfg, CMBSetting);
@@ -367,9 +427,6 @@ void GOOrganController::LoadOrganCoreData(GOConfigReader &cfg) {
 
   GetRootPipeConfigNode().SetName(organName);
   OnIsModifiedChanged(true);
-  ReadCombinations(cfg);
-  m_setter->OnCombinationsLoaded(GetCombinationsDir(), wxEmptyString);
-  ResetOrganModified();
 
   GOHash hash;
   const auto organNameUtf8 = organName.utf8_str();
@@ -526,8 +583,17 @@ wxString GOOrganController::Load(
     m_LoadedOrganInfo = organReader.GetLoadedOrganInfo();
     m_Cacheable = false;
 
-    LoadOrganCoreData(organReader.GetConfigReader());
-    OnLoad(organReader.GetConfigReader());
+    GOConfigReader &cfg = organReader.GetConfigReader();
+
+    LoadOrganCoreData(cfg);
+    OnLoad(cfg);
+    // The core data and the GUI are loaded: the registries are only read from
+    // now on
+    SetFrozen(true);
+    ReadCombinations(cfg);
+    m_setter->OnCombinationsLoaded(GetCombinationsDir(), wxEmptyString);
+    ResetOrganModified();
+    // after reading the combinations, otherwise they are reported as unused
     organReader.ReportUnused();
 
     if (!isGuiOnly)
@@ -676,6 +742,16 @@ void GOOrganController::DeleteCache() {
 
 void GOOrganController::DeleteSettings() {
   wxRemoveFile(m_LoadedOrganInfo.settingsFilePath);
+}
+
+void GOOrganController::SetGain(int gain) {
+  const int newGain = std::clamp(gain, MIN_GAIN_DB, MAX_GAIN_DB);
+
+  if (newGain != m_SoundEngine.GetGain()) {
+    m_SoundEngine.SetGain(newGain);
+    m_setter->UpdateGain();
+    OnGainChanged(newGain);
+  }
 }
 
 void GOOrganController::SaveOrganCoreData(GOConfigWriter &cfg) {
@@ -846,6 +922,17 @@ void GOOrganController::EnsureSoundRoutingFor(
   }
 }
 
+void GOOrganController::SendOnStateMidi(bool isOn) {
+  p_OnStateButton->SetLifecycleSendingEnabled(true);
+  if (isOn) {
+    p_OnStateButton->PreparePlayback();
+    p_OnStateButton->StartPlayback();
+    p_OnStateButton->PrepareRecording();
+  } else
+    p_OnStateButton->AbortPlayback();
+  p_OnStateButton->SetLifecycleSendingEnabled(false);
+}
+
 void GOOrganController::StartOrgan(
   GOSoundSystem &soundSystem, GOMidiSystem &midi) {
   const std::vector<GOSoundOrganEngine::AudioOutputConfig> audioOutputConfigs
@@ -882,11 +969,7 @@ void GOOrganController::StartOrgan(
   m_MidiPlayer->Setup(&midi);
 
   // Light the OnState button
-  if (p_OnStateButton) {
-    p_OnStateButton->PreparePlayback();
-    p_OnStateButton->StartPlayback();
-    p_OnStateButton->PrepareRecording();
-  }
+  SendOnStateMidi(true);
 }
 
 void GOOrganController::StopOrgan(GOSoundSystem &soundSystem) {
@@ -896,8 +979,7 @@ void GOOrganController::StopOrgan(GOSoundSystem &soundSystem) {
   m_MidiRecorder->StopRecording();
   m_AudioRecorder->StopRecording();
   m_AudioRecorder->SetAudioRecorder(NULL);
-  if (p_OnStateButton)
-    p_OnStateButton->AbortPlayback();
+  SendOnStateMidi(false);
   GOOrganModel::GOSoundSamplerPlayerProxy::Disconnect();
   GOOrganModel::SetMidi(nullptr, nullptr);
   m_midi = NULL;

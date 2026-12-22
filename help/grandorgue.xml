@@ -3863,6 +3863,12 @@ With this option checked an alternate algorithm will be used for Bas/Mel coupler
           <para>This dropdown controls the method used to interpolate the waveform when resampling the samples.</para>
           <variablelist>
             <varlistentry>
+              <term>High-quality sinc</term>
+              <listitem>
+                <simpara>Reduces artifacts when retuning pipes or converting sample rates. It uses more CPU and can reduce available polyphony.</simpara>
+              </listitem>
+            </varlistentry>
+            <varlistentry>
               <term>Polyphase</term>
               <listitem>
                 <simpara>This method gives better audio results at the expense of higher CPU load.</simpara>
@@ -6078,6 +6084,21 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	  </listitem>
 	</varlistentry>
 	<varlistentry>
+	  <term>Save</term>
+	  <listitem>
+	    <simpara>
+	      This button writes the organ settings to the settings file of the
+	      organ. It is grayed out until the organ settings are modified.
+	    </simpara>
+	    <simpara>
+	      Changes that have not yet been applied are not saved. GrandOrgue
+	      asks the user to press either
+	      <emphasis role="bold">Apply</emphasis> or
+	      <emphasis role="bold">Discard</emphasis> button before.
+	    </simpara>
+	  </listitem>
+	</varlistentry>
+	<varlistentry>
 	  <term>Close</term>
 	  <listitem>
 	    <simpara>This button closes the Organ Settings window.</simpara>
@@ -6086,6 +6107,12 @@ role="bold">Group</emphasis> attribute are grouped in the same submenu.
 	      closing the window and asks the user to press either
 	      <emphasis role="bold">Apply</emphasis> or
 	      <emphasis role="bold">Discard</emphasis> button before.
+	    </simpara>
+	    <simpara>
+	      If the organ settings have been modified and not saved, then
+	      GrandOrgue asks whether to save them. The question is the same as
+	      when the organ is closed with the
+	      <emphasis role="bold">File</emphasis> menu.
 	    </simpara>
 	  </listitem>
 	</varlistentry>
@@ -6797,7 +6824,7 @@ sample set customization in the current preset file. It has the same usage as th
       </sect2>
       <sect2>
         <title>Transposer</title>
-        <para>The third row controls the transposer. The transposer state is mirrored in the <link linkend="transposer">transposer</link> spinner in the toolbar.</para>
+        <para>The left half of the third row controls the transposer. The transposer state is mirrored in the <link linkend="transposer">transposer</link> spinner in the toolbar.</para>
         <informaltable frame="none">
           <tgroup cols="2">
             <colspec colname="c1" colsep="0" rowsep="0" colwidth="100px"/>
@@ -6814,6 +6841,30 @@ sample set customization in the current preset file. It has the same usage as th
               <row valign="top">
                 <entry><emphasis role="strong">Label in between</emphasis></entry>
                 <entry>This label displays the current transposer state. It is an "active" label, and as such supports a <link linkend="activelabel">MIDI send</link> configuration</entry>
+              </row>
+            </tbody>
+          </tgroup>
+        </informaltable>
+      </sect2>
+      <sect2>
+        <title>Volume</title>
+        <para>The right half of the third row controls the master volume. The volume is mirrored in the <link linkend="volumecontrol">volume</link> control in the toolbar.</para>
+        <informaltable frame="none">
+          <tgroup cols="2">
+            <colspec colname="c1" colsep="0" rowsep="0" colwidth="100px"/>
+            <colspec colname="c2" colsep="0" rowsep="0" />
+            <tbody>
+              <row valign="top">
+                <entry><emphasis role="strong">- button</emphasis></entry>
+                <entry>Decrease the master volume by 1 dB</entry>
+              </row>
+              <row valign="top">
+                <entry><emphasis role="strong">+ button</emphasis></entry>
+                <entry>Increase the master volume by 1 dB</entry>
+              </row>
+              <row valign="top">
+                <entry><emphasis role="strong">Label in between</emphasis></entry>
+                <entry>This label displays the current volume in dB. It is an "active" label, and as such supports a <link linkend="activelabel">MIDI send</link> configuration</entry>
               </row>
             </tbody>
           </tgroup>
@@ -10362,7 +10413,7 @@ user in lists too, therefore it should be descriptive.
           <term>FirstMidiNoteNumber</term>
           <listitem>
             <para>
-(integer 0 - 256, if the rank is part of a stop section, the default
+(integer 0 - 255, if the rank is part of a stop section, the default
 value is derived from the associated manuals. Otherwise required) MIDI note
 number of the first pipe
      </para>
@@ -10372,7 +10423,8 @@ number of the first pipe
           <term>NumberOfLogicalPipes</term>
           <listitem>
             <para>
-(integer 1 - 192, required) Number of pipes in this rank
+(integer 1 - 192, required) Number of pipes in this rank.
+FirstMidiNoteNumber + NumberOfLogicalPipes - 1 must not exceed 255
      </para>
           </listitem>
         </varlistentry>

@@ -97,8 +97,8 @@ public:
      */
     inline void Advance(unsigned nFrames) {
       assert(IsValid());
-      /* nFrames is an audio period (at most MAX_FRAME_SIZE), the index is
-       * below the loop length, so the sum fits an unsigned */
+      /* nFrames is an audio period (at most MAX_N_FRAMES_PER_BUFFER),
+       * the index is below the loop length, so the sum fits an unsigned */
       assert(nFrames <= UINT_MAX - m_index);
       m_index += nFrames;
       if (m_index >= m_NLoopFrames) {

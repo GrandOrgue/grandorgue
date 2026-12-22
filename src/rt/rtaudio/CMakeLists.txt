@@ -1,5 +1,5 @@
 # Copyright 2006 Milan Digital Audio LLC
-# Copyright 2009-2024 GrandOrgue contributors (see AUTHORS)
+# Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
 # License GPL-2.0 or later (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
 
 message(STATUS "RtAudio build Configuration")
@@ -13,7 +13,11 @@ if (WIN32)
     add_definitions(-D__WINDOWS_ASIO__ -D_WIN32_WINNT=0x0501 -DWINVER=0x0501)
     # they should be included before ${RTAUDIO_SRC_DIR}/include because 
     # the same headers in ${RTAUDIO_SRC_DIR}/include are of a wrong version
+    # ASIO SDK 2.3.5 includes its headers relative to the SDK root
+    # ("host/pc/asiolist.h"), while 2.3.4 includes "asiolist.h" found in
+    # host/pc; the SDK root makes both layouts compile
     include_directories(
+      "${ASIO_SDK_DIR}"
       "${ASIO_SDK_DIR}/common"
       "${ASIO_SDK_DIR}/host"
       "${ASIO_SDK_DIR}/host/pc"
@@ -24,6 +28,12 @@ if (WIN32)
       "${ASIO_SDK_DIR}/common/asio.cpp"
       "${RTAUDIO_SRC_DIR}/include/iasiothiscallresolver.cpp"
     )
+    # ASIO SDK 2.3.5 changed ASIOInt32 from long to int32_t, while RtAudio
+    # still passes long arguments and callbacks. Both types are 32-bit in the
+    # win64 builds, so the ABI matches and -fpermissive only turns the C++
+    # type-conversion errors into warnings
+    set_source_files_properties(
+      "${RTAUDIO_SRC_DIR}/RtAudio.cpp" PROPERTIES COMPILE_FLAGS "-fpermissive")
   endif ()
 endif ()
 

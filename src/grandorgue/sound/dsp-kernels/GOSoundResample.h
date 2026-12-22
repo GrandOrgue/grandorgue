@@ -33,8 +33,7 @@
 /**
  * A stateless DSP kernel: this class provides algorithms for resampling
  * audio buffers
- * Now two algorithms are supported: Linear and Polyphase.
- * They calculate a next output sample based on a vector of a few continous
+ * The interpolators calculate an output sample from a window of consecutive
  * input samples.
  */
 
@@ -42,20 +41,33 @@ class GOSoundResample {
 public:
   static constexpr unsigned POLYPHASE_POINTS = 8;
   static constexpr unsigned LINEAR_POINTS = 2;
+  static constexpr unsigned BANDLIMITED_POINTS = 96;
+  /** The window point at the interpolated position when the fraction is 0 */
+  static constexpr unsigned BANDLIMITED_LEFT = BANDLIMITED_POINTS / 2 - 1;
+  /**
+    The upper fraction bits select a stored phase of the bandlimited
+    coefficients. The remaining fraction bits blend the two neighbouring phases
+  */
+  static constexpr unsigned BANDLIMITED_PHASE_BITS = 7;
+  /** The number of stored phases of the bandlimited coefficients */
+  static constexpr unsigned N_BANDLIMITED_PHASES = 1u << BANDLIMITED_PHASE_BITS;
+  /** Includes the row at fraction 1 for blending with the last phase */
+  static constexpr unsigned N_BANDLIMITED_ROWS = N_BANDLIMITED_PHASES + 1;
+  /**
+    The number of cutoff banks. The stopband edge of bank bankI is
+    0.5 * (bankI + 1) / N_BANDLIMITED_BANKS cycles per source frame
+  */
+  static constexpr unsigned N_BANDLIMITED_BANKS = 64;
 
   /**
    * The largest per-item input-vector length (VECTOR_LENGTH) of any
-   * resampler this class offers. Computed via std::max() from
-   * POLYPHASE_POINTS/LINEAR_POINTS rather than just naming whichever one
-   * happens to be larger today, so this stays correct on its own if a
-   * future resampler type changes which one that is. A caller that needs
-   * one fixed margin regardless of which InterpolationType it ends up
-   * using (e.g. a ring buffer's mirrored-tail length, which is
-   * MAX_POINTS - 1 frames, sized before the interpolation choice is
-   * necessarily fixed) should use this constant.
+   * resampler this class offers. Computed from all the available window
+   * lengths so it stays correct when any resampler changes size. A caller
+   * that needs a fixed margin before the interpolation type is known can
+   * use this constant, for example for a ring's MAX_POINTS - 1 frame mirror.
    */
   static constexpr unsigned MAX_POINTS
-    = std::max(POLYPHASE_POINTS, LINEAR_POINTS);
+    = std::max({LINEAR_POINTS, POLYPHASE_POINTS, BANDLIMITED_POINTS});
 
   /**
    * The largest number of channels a frame vector supports. It is the maximum
@@ -69,6 +81,12 @@ public:
   static constexpr unsigned UPSAMPLE_BITS = 13;
   static constexpr unsigned UPSAMPLE_FACTOR = 1 << UPSAMPLE_BITS;
   static constexpr unsigned UPSAMPLE_MASK = UPSAMPLE_FACTOR - 1;
+
+  /**
+   * The smallest non-zero increment: the slowest resampling that still moves
+   * the position forward.
+   */
+  static constexpr unsigned MIN_FRACTION_INCREMENT = 1;
 
   /**
    * The largest increment in 1/UPSAMPLE_FACTOR units that
@@ -86,9 +104,91 @@ public:
    */
   static constexpr unsigned MAX_RATE = MAX_FRACTION_INCREMENT >> UPSAMPLE_BITS;
 
+  /**
+   * The smallest resampling rate (source frames per target frame) that
+   * rateToFractionIncrement() converts to a non-zero increment: half of
+   * MIN_FRACTION_INCREMENT units, because the conversion rounds half up. A
+   * slower rate would not move the position forward. A power of two, so it is
+   * exactly representable as float.
+   */
+  static constexpr float MIN_RATE
+    = 0.5f * MIN_FRACTION_INCREMENT / UPSAMPLE_FACTOR;
+
   enum InterpolationType {
     GO_LINEAR_INTERPOLATION = 0,
     GO_POLYPHASE_INTERPOLATION = 1,
+    GO_BANDLIMITED_INTERPOLATION = 2,
+  };
+
+  /**
+   * Gives the increments for resampling in chunks, so that the rounding error
+   * of the increments does not accumulate: nTotalTargetFrames target frames
+   * consume nTotalSourceFrames source frames, short of them by less than
+   * nTotalTargetFrames units (see below).
+   *
+   * One constant increment cannot do it: an increment is an integer number of
+   * 1/UPSAMPLE_FACTOR of a source frame, so its rounding error grows with
+   * every target frame, up to whole source frames for a long run. Here the
+   * increment of each chunk is the average of the rest, so the error of the
+   * earlier chunks is corrected by the later ones and ends in the last chunk.
+   * The corrected increment is clamped to MAX_FRACTION_INCREMENT, which matters
+   * only near the maximum rate. After the last chunk the position is short of
+   * the exact end by less than nTotalTargetFrames units (less than one source
+   * frame while nTotalTargetFrames < UPSAMPLE_FACTOR), and never beyond it.
+   */
+  class ChunkedIncrements {
+  private:
+    /* The source frames to consume in total, in source units: the number of
+     * the frames times UPSAMPLE_FACTOR. A source unit is 1/UPSAMPLE_FACTOR of
+     * a source frame, the unit of the increments */
+    const uint64_t m_TotalSourceUnits;
+    const unsigned m_NTotalTargetFrames;
+
+    /* The source position advanced by the chunks taken so far, in source
+     * units. It is proportional to the number of source frames consumed so
+     * far (frames * UPSAMPLE_FACTOR), and, unlike the whole frames, it also
+     * includes the fractional increments */
+    uint64_t m_DoneSourceUnits = 0;
+    unsigned m_NDoneTargetFrames = 0;
+
+  public:
+    /**
+     * @param nTotalSourceFrames the source frames to consume in total
+     * @param nTotalTargetFrames the target frames to render in total
+     * @return whether the constructor accepts them: both are positive and the
+     *   average increment is within MIN_FRACTION_INCREMENT..
+     *   MAX_FRACTION_INCREMENT. It is exact: a comparison of the rate with
+     *   MIN_RATE is not, because the rate is a float and MIN_RATE is half of
+     *   the smallest increment
+     */
+    static bool IsSupported(
+      unsigned nTotalSourceFrames, unsigned nTotalTargetFrames);
+
+    /**
+     * @param nTotalSourceFrames the source frames to consume in total
+     * @param nTotalTargetFrames the target frames to render in total; they
+     *   must be accepted by IsSupported()
+     */
+    ChunkedIncrements(unsigned nTotalSourceFrames, unsigned nTotalTargetFrames);
+
+    /**
+     * @return the target frames in the chunks taken so far: the index of the
+     *   first frame of the next chunk, up to nTotalTargetFrames
+     */
+    unsigned GetDoneTargetFrames() const { return m_NDoneTargetFrames; }
+
+    /**
+     * Takes the next chunk of the target frames and returns its increment.
+     * Call it once per ReadBlock(), in order, until nTotalTargetFrames are
+     * taken. It advances the done counters: GetDoneTargetFrames() grows by
+     * nChunkTargetFrames, and the source position done by the returned
+     * increment times nChunkTargetFrames.
+     * @param nChunkTargetFrames the length of the chunk in target (output)
+     *   frames, not in source frames; > 0; the chunks together must not
+     *   exceed nTotalTargetFrames
+     * @return the increment to pass to ReadBlock() for this chunk
+     */
+    unsigned NextChunkIncrement(unsigned nChunkTargetFrames);
   };
 
   /**
@@ -112,6 +212,28 @@ public:
     // both comparisons; 0 is allowed (a rate below half a unit rounds to 0)
     assert(rate >= 0.0f && rate <= MAX_RATE);
     return (unsigned)((double)rate * UPSAMPLE_FACTOR + 0.5);
+  }
+
+  /**
+   * Scales a resampling increment by a ratio, e.g. when the pitch of a playing
+   * stream is changed. The caller should always scale the same base increment,
+   * not the result of the previous scaling, so repeated changes do not
+   * accumulate rounding errors.
+   * @param resamplerPosIncrement the base increment; must be non-zero
+   * @param ratio the new rate divided by the rate of the base increment; must
+   *   be positive
+   * @return the scaled increment limited to MIN_FRACTION_INCREMENT..
+   *   MAX_FRACTION_INCREMENT
+   */
+  static unsigned scaleResamplerPosIncrement(
+    unsigned resamplerPosIncrement, float ratio);
+
+  /**
+   * @param resamplerPosIncrement a resampling increment
+   * @return whether the increment is exactly one source frame per target frame
+   */
+  static constexpr bool isSameRate(unsigned resamplerPosIncrement) {
+    return resamplerPosIncrement == UPSAMPLE_FACTOR;
   }
 
   /**
@@ -161,19 +283,15 @@ public:
     unsigned m_index;
     // a fractional part in 1/UPSAMPLE_FACTOR units
     unsigned m_fraction;
-    // Increment of the source position for one target sample in
-    //   1/UPSAMPLE_FACTOR units
-    unsigned m_FractionIncrement;
 
     /**
      * Advances the position by the increment with no checks. The preconditions
      * are the ones of Inc(unsigned): IsValid() and the increment not above
      * MAX_FRACTION_INCREMENT.
-     * @param fractionIncrement the source-position advance in
-     *   1/UPSAMPLE_FACTOR units
+     * @param resamplerPosIncrement the source-position advance
      */
-    GO_FORCE_INLINE void Advance(unsigned fractionIncrement) {
-      m_fraction += fractionIncrement;
+    GO_FORCE_INLINE void Advance(unsigned resamplerPosIncrement) {
+      m_fraction += resamplerPosIncrement;
       m_index += m_fraction >> UPSAMPLE_BITS;
       m_fraction &= UPSAMPLE_MASK;
     }
@@ -182,84 +300,54 @@ public:
     inline unsigned GetIndex() const { return m_index; }
     inline void SetIndex(unsigned newIndex) { m_index = newIndex; }
     inline unsigned GetFraction() const { return m_fraction; }
-    inline unsigned GetFractionIncrement() const { return m_FractionIncrement; }
 
     /**
-     * @return whether the position satisfies the class invariants: the
-     *   fraction is below UPSAMPLE_FACTOR and the constant increment does not
-     *   exceed MAX_FRACTION_INCREMENT. A zero increment is valid. Used in
-     *   asserts and tests.
+     * @return whether the position satisfies the class invariant: the
+     *   fraction is below UPSAMPLE_FACTOR. Used in asserts and tests.
      */
-    inline bool IsValid() const {
-      return m_fraction < UPSAMPLE_FACTOR
-        && m_FractionIncrement <= MAX_FRACTION_INCREMENT;
-    }
+    inline bool IsValid() const { return m_fraction < UPSAMPLE_FACTOR; }
 
     /**
-     * @return whether the source rate equals the target rate, i.e. the
-     *   constant increment is exactly one source frame per target frame and
-     *   GetResamplingFactor() is 1.0
+     * Sets the position. The resampling rate is not a part of the position:
+     * it is passed to the resampling functions as a separate parameter.
+     * @param startIndex the integer part
+     * @param startFraction the fractional part in 1/UPSAMPLE_FACTOR units; must
+     *   be below UPSAMPLE_FACTOR
      */
-    inline bool IsSameRate() const {
-      return m_FractionIncrement == UPSAMPLE_FACTOR;
-    }
-
-    /**
-     * A resampling factor equals to (source length / target length) or to
-     * (source sample rate / target sample rate)
-     * @return the resampling factor
-     */
-    inline float GetResamplingFactor() const {
-      return (float)m_FractionIncrement / UPSAMPLE_FACTOR;
-    }
-
-    void Init(
-      float factor,
-      unsigned startIndex = 0,
-      const ResamplingPosition *pOld = nullptr);
+    void Init(unsigned startIndex = 0, unsigned startFraction = 0);
 
     /**
      * Advance the position for the next target frame by an explicit
-     * increment, for a time-varying resampling rate (e.g. vibrato). Unlike
-     * Inc(), this does not use m_FractionIncrement, so it does not disturb
-     * AvailableTargetSamples() or GetResamplingFactor() for streams that
-     * also use the constant-rate path.
-     * @param fractionIncrement the source-position advance for this one
-     *   target frame, in 1/UPSAMPLE_FACTOR units; must not exceed
-     *   MAX_FRACTION_INCREMENT, so that the sum with the fraction (which is
-     *   below UPSAMPLE_FACTOR) does not wrap around unsigned.
+     * increment.
+     * @param resamplerPosIncrement the source-position advance for this one
+     *   target frame; must not exceed MAX_FRACTION_INCREMENT, so that the sum
+     *   with the fraction (which is below UPSAMPLE_FACTOR) does not wrap around
+     *   unsigned.
      */
-    GO_FORCE_INLINE void Inc(unsigned fractionIncrement) {
-      assert(fractionIncrement <= MAX_FRACTION_INCREMENT);
-      Advance(fractionIncrement);
+    GO_FORCE_INLINE void Inc(unsigned resamplerPosIncrement) {
+      assert(resamplerPosIncrement <= MAX_FRACTION_INCREMENT);
+      Advance(resamplerPosIncrement);
     }
-
-    /**
-     * Advance the position for the next target frame using the stream's
-     * constant resampling rate. Equivalent to Inc(m_FractionIncrement), but
-     * with no per-call checks: the resampling functions validate the position
-     * (IsValid()) once per block.
-     */
-    GO_FORCE_INLINE void Inc() { Advance(m_FractionIncrement); }
 
     /**
      * Calculates the target samples length from given source position to the
      * end index
      * @param endIndex the first index position after the last source sample
+     * @param resamplerPosIncrement the constant resampling increment; must be
+     *   non-zero: it is the divisor
      * @result - the number of tatget samples can be received before the current
      *   position exceeds endIndex specified
-     * Requires a non-zero constant increment (GetFractionIncrement() > 0): it
-     * is the divisor.
      */
-    inline unsigned AvailableTargetSamples(unsigned endIndex) {
-      assert(m_FractionIncrement > 0);
+    inline unsigned AvailableTargetSamples(
+      unsigned endIndex, unsigned resamplerPosIncrement) {
+      assert(resamplerPosIncrement > 0);
       return m_index < endIndex ? unsigned(
                (
                  // for preventing owerflowing if endIndex >= 2**19 ~ 550000
                  uint64_t(endIndex - m_index) * UPSAMPLE_FACTOR
-                 + m_FractionIncrement - 1 // for rounding up
+                 + resamplerPosIncrement - 1 // for rounding up
                  - m_fraction)
-               / m_FractionIncrement)
+               / resamplerPosIncrement)
                                 : 0;
     }
   };
@@ -570,71 +658,182 @@ public:
     }
   };
 
-  // These cofficients are calculated in the constructor and are not more
-  // changed
+  /*
+    The first constructor call fills these tables once per process. Resamplers
+    then read the same coefficients throughout playback
+  */
 
   // The coefficients for linear interpolation
-  float m_LinearCoefs[UPSAMPLE_FACTOR][LINEAR_POINTS];
+  static float m_LinearCoefs[UPSAMPLE_FACTOR][LINEAR_POINTS];
   // The coefficients for polyphase interpolation
-  float m_PolyphaseCoefs[UPSAMPLE_FACTOR][POLYPHASE_POINTS];
+  static float m_PolyphaseCoefs[UPSAMPLE_FACTOR][POLYPHASE_POINTS];
+  /*
+    The coefficients for bandlimited interpolation. Each cutoff bank includes
+    an extra row for blending with the last phase
+  */
+  static float m_BandlimitedCoefs[N_BANDLIMITED_BANKS][N_BANDLIMITED_ROWS]
+                                 [BANDLIMITED_POINTS];
 
+private:
+  /** Fills all coefficient tables. The constructor calls it once per process */
+  static void fillCoefs();
+
+public:
+  /**
+    Fills the shared coefficient tables on first construction, thread-safely.
+    Construct a resampler before starting real-time playback
+  */
   GOSoundResample();
 
   /**
    * A resampler that calculates a next output sample as a scalar production of
    * the vector of continous input samples and the vector of coefficients
    */
-  template <unsigned nPoints> class ScalarProductionResampler {
+  template <unsigned nPoints, unsigned nPhaseBits = UPSAMPLE_BITS>
+  class ScalarProductionResampler {
   private:
-    // precalculated coefficients for each resampling position fraction
-    const float (&r_coefs)[UPSAMPLE_FACTOR][nPoints];
+    static_assert(nPoints >= 2);
+    static_assert(nPhaseBits <= UPSAMPLE_BITS);
+    static constexpr unsigned N_ROWS
+      = (1u << nPhaseBits) + (nPhaseBits < UPSAMPLE_BITS ? 1 : 0);
+    const float (&r_coefs)[N_ROWS][nPoints];
 
   protected:
-    inline ScalarProductionResampler(
-      const float (&coefs)[UPSAMPLE_FACTOR][nPoints])
+    inline ScalarProductionResampler(const float (&coefs)[N_ROWS][nPoints])
       : r_coefs(coefs) {}
 
   public:
     /**
-     * @return Necessary number of continous input samples for calculating one
-     * output sample
+     * Number of consecutive source frames required to calculate one output
+     * frame. The frame vector must supply this full window from its current
+     * index, including any padding or mirrored frames at a boundary.
      */
     static constexpr unsigned VECTOR_LENGTH = nPoints;
 
+    /** Source point within the window copied at unity rate and zero fraction.
+     */
+    static constexpr unsigned CENTRE_POINT = nPoints / 2 - 1;
+
   private:
     /**
-     * Computes one output item: the scalar product of nPoints input
-     * samples (fV, seeked to pos's current index and the given channel)
-     * and the coefficient row for pos's current fraction. Does not advance
-     * pos - shared by ResampleBlock() (interleaved output, called once per
-     * in-range channel with the same shared resamplingPos) and
-     * ResampleBlockVariableRatePlanar() (planar output, called once per
-     * channel against that channel's own local position copy) - the only
-     * difference between those two callers is what they do with the
-     * returned item and how/when they advance the position afterwards, not
-     * how the item itself is computed.
-     * @param pos the position to seek fV to; not advanced by this call
-     * @param fV a floating sample vector linked to the input stream
-     * @param ch channel to seek fV to; must be below fV's own channel count
+     * Selects the row for the current phase. For a coarse table, blends the
+     * two neighbouring rows and returns that temporary row.
+     * @param fraction source fraction in 1/UPSAMPLE_FACTOR units
+     * @param pBlend scratch space for nPoints coefficients when blending
+     * @return pointer to the table row or the start of the blended row
+     */
+    GO_FORCE_INLINE const float *GetCoefficientRow(
+      unsigned fraction, float *pBlend) const {
+      const float *pRow;
+
+      if constexpr (nPhaseBits == UPSAMPLE_BITS)
+        pRow = r_coefs[fraction];
+      else {
+        constexpr unsigned BLEND_BITS = UPSAMPLE_BITS - nPhaseBits;
+        constexpr unsigned BLEND_STEPS = 1u << BLEND_BITS;
+        const unsigned phase = fraction >> BLEND_BITS;
+        const float weight
+          = (fraction & (BLEND_STEPS - 1)) / float(BLEND_STEPS);
+        const float *pFirst = r_coefs[phase];
+        const float *pNext = r_coefs[phase + 1];
+
+        pRow = pBlend;
+        for (unsigned nPointsLeft = nPoints; nPointsLeft > 0; --nPointsLeft) {
+          const float first = *(pFirst++);
+
+          *(pBlend++) = first + weight * (*(pNext++) - first);
+        }
+      }
+      return pRow;
+    }
+
+    /**
+     * Computes one output item as the scalar product of nPoints consecutive
+     * input samples and the selected coefficient row. Both interleaved and
+     * variable-rate planar rendering call this for each input channel. The
+     * caller advances the resampling position after computing the item or
+     * after computing the rest of the frame.
+     * @tparam FrameVectorT input frame vector type
+     * @param index source frame index at the start of the window
+     * @param fV frame vector to seek and read
+     * @param channelI input channel to read, below the vector's channel count
+     * @param pCoef first of the nPoints coefficients for this output frame
      * @return the computed output item
      */
     template <class FrameVectorT>
     GO_FORCE_INLINE float ComputeOutputItem(
-      const ResamplingPosition &pos, FrameVectorT &fV, unsigned ch) const {
-      const float(&coefs)[nPoints] = r_coefs[pos.GetFraction()];
-      const float *pCoef = coefs;
+      unsigned index,
+      FrameVectorT &fV,
+      unsigned channelI,
+      const float *pCoef) const {
       float outItem = 0.0f;
 
-      fV.Seek(pos.GetIndex(), ch);
-      for (unsigned j = 0; j < nPoints; j++)
+      fV.Seek(index, channelI);
+      for (unsigned nPointsLeft = nPoints; nPointsLeft > 0; --nPointsLeft)
         outItem += fV.NextItem() * *(pCoef++);
       return outItem;
+    }
+
+    /**
+     * Writes interleaved frames and advances the source position once per
+     * frame. Filtering selects one coefficient row for all input channels.
+     * @tparam isDirect whether to copy the centre point at unity rate
+     * @tparam FrameVectorT input frame vector type
+     * @tparam nOutChannels number of interleaved output channels
+     * @param increment source advance per output frame in fixed-point units
+     * @param position source position, updated as frames are written
+     * @param fV input frame vector providing each source window
+     * @param pOut destination for at least nOutFrames * nOutChannels items
+     * @param nOutFrames number of output frames to write
+     */
+    template <bool isDirect, class FrameVectorT, uint8_t nOutChannels>
+    inline void ResampleFrames(
+      unsigned increment,
+      ResamplingPosition &position,
+      FrameVectorT &fV,
+      float *pOut,
+      unsigned nOutFrames) const {
+      [[maybe_unused]] float blend[nPoints];
+
+      for (unsigned nFramesLeft = nOutFrames; nFramesLeft > 0; --nFramesLeft) {
+        const unsigned index = position.GetIndex();
+        const float *pRow = nullptr;
+        float outItem = 0.0f;
+
+        if constexpr (!isDirect)
+          pRow = GetCoefficientRow(position.GetFraction(), blend);
+        for (uint8_t channelI = 0; channelI < nOutChannels; ++channelI) {
+          if (channelI < fV.m_NChannels) {
+            if constexpr (isDirect) {
+              // Seek to the start of the window so compressed and ring
+              // vectors still read within the same bounds as the filter.
+              fV.Seek(index, channelI);
+              for (unsigned nPointsLeft = CENTRE_POINT; nPointsLeft > 0;
+                   --nPointsLeft)
+                fV.NextItem();
+              outItem = fV.NextItem();
+            } else
+              outItem = ComputeOutputItem(index, fV, channelI, pRow);
+          }
+          // Repeat the last item when expanding a mono source to stereo.
+          *(pOut++) = outItem;
+        }
+        position.Inc(increment);
+        fV.NormalizePosition(position);
+      }
     }
 
   public:
     /**
      * Do actual resampling of an input sample block to the output block of the
      *   given number of frames, at the stream's constant resampling rate
+     * @param resamplingPosIncrement the constant resampling increment: the
+     *   source position advance for every output frame, see
+     *   rateToFractionIncrement(). Must not exceed MAX_FRACTION_INCREMENT.
+     *   At unity rate with zero fraction, copies the centre point of each
+     *   window. For sinc this bypasses the filter. The unity-rate bank has a
+     *   cutoff of 0.465 cycles per source frame and its zero-fraction row is
+     *   not a unit impulse.
      * @param resamplingPos A resampling position in the input stream. It is
      *   advanced during this call
      * @param fV a floating sample vector linked to the input stream
@@ -644,33 +843,28 @@ public:
      */
     template <class FrameVectorT, uint8_t nOutChannels>
     inline void ResampleBlock(
+      unsigned resamplingPosIncrement,
       ResamplingPosition &resamplingPos,
       FrameVectorT &fV,
       float *pOut,
       unsigned nOutFrames) const {
-      // Validated once per block: Inc() of the frame loop has no checks
+      // Validated once per block. Inc() in the frame loop checks only in Debug.
       assert(resamplingPos.IsValid());
-      for (unsigned nFramesLeft = nOutFrames; nFramesLeft > 0; nFramesLeft--) {
-        float outItem = 0.0f;
-
-        for (uint8_t ch = 0; ch < nOutChannels; ch++) {
-          if (ch < fV.m_NChannels) {
-            outItem = ComputeOutputItem(resamplingPos, fV, ch);
-          }
-          /* else copy the calculated item from the previous channel. It is
-           * useful only for resampling a mono stream to a stereo one */
-          *(pOut++) = outItem;
-        }
-
-        resamplingPos.Inc();
-        fV.NormalizePosition(resamplingPos);
-      }
+      assert(resamplingPosIncrement <= MAX_FRACTION_INCREMENT);
+      if (
+        isSameRate(resamplingPosIncrement) && resamplingPos.GetFraction() == 0)
+        ResampleFrames<true, FrameVectorT, nOutChannels>(
+          resamplingPosIncrement, resamplingPos, fV, pOut, nOutFrames);
+      else
+        ResampleFrames<false, FrameVectorT, nOutChannels>(
+          resamplingPosIncrement, resamplingPos, fV, pOut, nOutFrames);
     }
 
     /**
      * Like ResampleBlockVariableRatePlanar(), but the source-position advance
-     * is constant: resamplingPos's own m_FractionIncrement is used for every
-     * output frame. Writes planar (channel-major) output. Every channel
+     * is constant: the same resamplingPosIncrement is used for every output
+     * frame.
+     * Writes planar (channel-major) output. Every channel
      * follows the same index/fraction trajectory, so each channel is
      * resampled from a local copy of resamplingPos by the interleaved
      * ResampleBlock() on a one-channel section of fV (fV.GetChannelVector());
@@ -680,8 +874,10 @@ public:
      * @tparam FrameVectorT a planar frame vector type that provides
      *   GetChannelVector(), e.g. RingPlanarFrameVector; other types do not
      *   compile
-     * @param resamplingPos a resampling position in the input stream with the
-     *   constant increment set; advanced during this call
+     * @param resamplingPosIncrement the constant resampling increment, see
+     *   ResampleBlock()
+     * @param resamplingPos a resampling position in the input stream; advanced
+     *   during this call
      * @param fV a floating sample vector linked to the input stream
      * @param nFramesTotalInBuffer each channel's total length, in items, of the
      *   buffer pFirstItemOfChannel0ToFill points into: the stride between one
@@ -695,6 +891,7 @@ public:
      */
     template <class FrameVectorT>
     inline void ResampleBlockConstantRatePlanar(
+      unsigned resamplingPosIncrement,
       ResamplingPosition &resamplingPos,
       FrameVectorT &fV,
       unsigned nFramesTotalInBuffer,
@@ -710,7 +907,8 @@ public:
         FrameVectorT channelFV = fV.GetChannelVector(channelI);
         ResamplingPosition pos = resamplingPos;
 
-        ResampleBlock<FrameVectorT, 1>(pos, channelFV, pOut, nFramesToFill);
+        ResampleBlock<FrameVectorT, 1>(
+          resamplingPosIncrement, pos, channelFV, pOut, nFramesToFill);
         if (++channelI >= nChannels) {
           resamplingPos = pos; // only the last channel commits back
           break;
@@ -723,9 +921,8 @@ public:
      * Like ResampleBlock(), but writes planar (channel-major) output
      * instead of interleaved, and the source-position advance is supplied
      * per output frame instead of being constant, for a time-varying
-     * resampling rate (vibrato). resamplingPos's own m_FractionIncrement is
-     * never read. This is the only variable-rate entry point in this
-     * class (the constant-rate planar one is
+     * resampling rate (vibrato). This is the only variable-rate entry point in
+     * this class (the constant-rate planar one is
      * ResampleBlockConstantRatePlanar()), and this is the method
      * GOSoundVibratoProcessor calls to resample straight into a
      * GOSoundBufferPlanarMutable, with no interleave/de-interleave step and no
@@ -788,6 +985,8 @@ public:
            --nFramesLeft, ++pCheckedIncrement)
         fV.AssertIncrementFits(*pCheckedIncrement);
 #endif
+      float blend[nPoints];
+
       for (unsigned ch = 0; ch < nChannels; ch++) {
         ResamplingPosition pos = resamplingPos;
         float *pOut = pFirstItemOfChannel0ToFill + ch * nFramesTotalInBuffer;
@@ -796,7 +995,9 @@ public:
 
         for (unsigned nFramesLeft = nFramesToFill; nFramesLeft > 0;
              --nFramesLeft, ++pIncrement) {
-          *(pOut++) = ComputeOutputItem(pos, fV, ch);
+          const float *pRow = GetCoefficientRow(pos.GetFraction(), blend);
+
+          *(pOut++) = ComputeOutputItem(pos.GetIndex(), fV, ch, pRow);
           pos.Inc(*pIncrement);
           fV.NormalizePosition(pos);
         }
@@ -811,7 +1012,7 @@ public:
    * vector of two coefficients
    */
   struct LinearResampler : public ScalarProductionResampler<LINEAR_POINTS> {
-    inline LinearResampler(const GOSoundResample &r)
+    inline LinearResampler(const GOSoundResample &r, unsigned = UPSAMPLE_FACTOR)
       : ScalarProductionResampler<LINEAR_POINTS>(r.m_LinearCoefs) {}
   };
 
@@ -821,9 +1022,44 @@ public:
    */
   struct PolyphaseResampler
     : public ScalarProductionResampler<POLYPHASE_POINTS> {
-    inline PolyphaseResampler(const GOSoundResample &r)
+    inline PolyphaseResampler(
+      const GOSoundResample &r, unsigned = UPSAMPLE_FACTOR)
       : ScalarProductionResampler<POLYPHASE_POINTS>(r.m_PolyphaseCoefs) {}
   };
+
+  /** A sinc interpolator whose low-pass bandwidth follows playback rate. */
+  struct BandlimitedResampler : public ScalarProductionResampler<
+                                  BANDLIMITED_POINTS,
+                                  BANDLIMITED_PHASE_BITS> {
+    /**
+      Selects a precomputed bank for the block's largest playback increment.
+      The window starts at the stream index and its centre is BANDLIMITED_LEFT
+      frames later
+      @param resample the resampler, taken for the same interface as the other
+        resamplers. The coefficient tables are shared
+      @param maxIncrement the largest source position advance per output
+        frame in 1/UPSAMPLE_FACTOR units, from 0 to MAX_FRACTION_INCREMENT.
+        For a constant rate, pass the increment itself
+    */
+    BandlimitedResampler(
+      const GOSoundResample &resample, unsigned maxIncrement);
+  };
+
+  static_assert(LinearResampler::CENTRE_POINT == 0);
+  static_assert(BandlimitedResampler::CENTRE_POINT == BANDLIMITED_LEFT);
+
+  /** The largest CENTRE_POINT of all resamplers. */
+  static constexpr unsigned MAX_CENTRE_POINT = std::max(
+    {LinearResampler::CENTRE_POINT,
+     PolyphaseResampler::CENTRE_POINT,
+     BandlimitedResampler::CENTRE_POINT});
+
+  /**
+   * Returns the window point at the interpolated position at zero fraction.
+   * @param interpolation the interpolation type
+   * @return the centre point, at most MAX_CENTRE_POINT
+   */
+  static unsigned getCentrePoint(InterpolationType interpolation);
 
   /**
    * Returns the necessary sample vector length for the given interpolation type

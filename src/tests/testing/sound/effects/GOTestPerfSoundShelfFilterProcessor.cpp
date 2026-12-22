@@ -23,7 +23,7 @@ const std::string GOTestPerfSoundShelfFilterProcessor::TEST_NAME
 static constexpr unsigned TEST_SAMPLE_RATE = 96000;
 
 // Baseline values are set at roughly 20% of the minimum observed on a local
-// Debug run (2026-09-01: 2937/12179/48719/188967 Mframes/sec in isolation),
+// Debug run (2026-09-01: 5874/24358/97438/377934 MItems/s in isolation),
 // a wider margin than the buffer perf tests' usual -10% because this
 // bypass-path case is dominated by fixed per-call overhead rather than real
 // per-frame work, so it is unusually sensitive to other tests/processes
@@ -33,56 +33,58 @@ static constexpr unsigned TEST_SAMPLE_RATE = 96000;
 // Recalibrated 2026-10-31 against the CI runs of both repos from
 // 2026-10-17..31, separately per build type: no value came close to its floor
 // in either build type, so the 20% floor is kept instead of being raised. The
-// lowest observed values are 1903.5/10176.5/30315.6/120998.3 Mframes/sec for
-// the bypass path (Debug) and 44.1/42.0/41.4/41.3 for the actively filtering
+// lowest observed values are 3807.0/20353.0/60631.2/241996.6 MItems/s for
+// the bypass path (Debug) and 88.2/84.0/82.8/82.6 for the actively filtering
 // paths (Release, from size=32 to size=2048) - at least 1.7x the threshold
 // everywhere.
-// Format: {buffer_size, min_MFrames_per_second} - see
+// The 2026-12-12 conversion from Mframes/s multiplied every value and every
+// observed figure above by the number of channels (2): an exact conversion,
+// not a recalibration.
+// Format: {buffer_size, min_MItems_per_second} - see
 // GOTestPerfSoundBufferBase::RunAndEvaluateTest(), which reports and
-// compares against this table in Mframes/sec.
+// compares against this table in MItems/s.
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_BOTH_NOOP[] = {
 #ifdef NDEBUG
-  {32, 580},    // 580 Mframes/sec (20% of isolated min observed 2937.3)
-  {128, 2400},  // 2400 Mframes/sec (20% of isolated min observed 12179.6)
-  {512, 9700},  // 9700 Mframes/sec (20% of isolated min observed 48719.2)
-  {2048, 37700} // 37700 Mframes/sec (20% of isolated min observed 188966.7)
+  {32, 1160},   // 1160 MItems/s (20% of isolated min observed 5874.6)
+  {128, 4800},  // 4800 MItems/s (20% of isolated min observed 24359.2)
+  {512, 19400}, // 19400 MItems/s (20% of isolated min observed 97438.4)
+  {2048, 75400} // 75400 MItems/s (20% of isolated min observed 377933.4)
 #else
-  {32, 580},    // 580 Mframes/sec (debug, 20% of isolated min observed 2937.3)
-  {128, 2400},  // 2400 Mframes/sec (debug, 20% of isolated min observed
-                // 12179.6)
-  {512, 9700},  // 9700 Mframes/sec (debug, 20% of isolated min observed
-                // 48719.2)
-  {2048, 37700} // 37700 Mframes/sec (debug, 20% of isolated min observed
-                // 188966.7)
+  {32, 1160},   // 1160 MItems/s (debug, 20% of isolated min observed 5874.6)
+  {128, 4800},  // 4800 MItems/s (debug, 20% of isolated min observed 24359.2)
+  {512, 19400}, // 19400 MItems/s (debug, 20% of isolated min observed
+                // 97438.4)
+  {2048, 75400} // 75400 MItems/s (debug, 20% of isolated min observed
+                // 377933.4)
 #endif
 };
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_ONLY_LOW_CONFIGURED[]
   = {
 #ifdef NDEBUG
-    {32, 25},  // 25 Mframes/sec (~50% of isolated min observed 53.2)
-    {128, 20}, // 20 Mframes/sec (~44% of isolated min observed 45.5)
-    {512, 20}, // 20 Mframes/sec (~46% of isolated min observed 43.1)
-    {2048, 20} // 20 Mframes/sec (~45% of isolated min observed 44.1)
+    {32, 50},  // 50 MItems/s (~50% of isolated min observed 106.4)
+    {128, 40}, // 40 MItems/s (~44% of isolated min observed 91.0)
+    {512, 40}, // 40 MItems/s (~46% of isolated min observed 86.2)
+    {2048, 40} // 40 MItems/s (~45% of isolated min observed 88.2)
 #else
-    {32, 25},   // 25 Mframes/sec (debug, ~50% of isolated min observed 53.2)
-    {128, 20},  // 20 Mframes/sec (debug, ~44% of isolated min observed 45.5)
-    {512, 20},  // 20 Mframes/sec (debug, ~46% of isolated min observed 43.1)
-    {2048, 20}  // 20 Mframes/sec (debug, ~45% of isolated min observed 44.1)
+    {32, 50},   // 50 MItems/s (debug, ~50% of isolated min observed 106.4)
+    {128, 40},  // 40 MItems/s (debug, ~44% of isolated min observed 91.0)
+    {512, 40},  // 40 MItems/s (debug, ~46% of isolated min observed 86.2)
+    {2048, 40}  // 40 MItems/s (debug, ~45% of isolated min observed 88.2)
 #endif
 };
 
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_BOTH_CONFIGURED[] = {
 #ifdef NDEBUG
-  {32, 24},  // 24 Mframes/sec (~49% of isolated min observed 49.3)
-  {128, 24}, // 24 Mframes/sec (~49% of isolated min observed 49.2)
-  {512, 20}, // 20 Mframes/sec (~48% of isolated min observed 41.7)
-  {2048, 20} // 20 Mframes/sec (~44% of isolated min observed 45.3)
+  {32, 48},  // 48 MItems/s (~49% of isolated min observed 98.6)
+  {128, 48}, // 48 MItems/s (~49% of isolated min observed 98.4)
+  {512, 40}, // 40 MItems/s (~48% of isolated min observed 83.4)
+  {2048, 40} // 40 MItems/s (~44% of isolated min observed 90.6)
 #else
-  {32, 24},     // 24 Mframes/sec (debug, ~49% of isolated min observed 49.3)
-  {128, 24},    // 24 Mframes/sec (debug, ~49% of isolated min observed 49.2)
-  {512, 20},    // 20 Mframes/sec (debug, ~48% of isolated min observed 41.7)
-  {2048, 20}    // 20 Mframes/sec (debug, ~44% of isolated min observed 45.3)
+  {32, 48},     // 48 MItems/s (debug, ~49% of isolated min observed 98.6)
+  {128, 48},    // 48 MItems/s (debug, ~49% of isolated min observed 98.4)
+  {512, 40},    // 40 MItems/s (debug, ~48% of isolated min observed 83.4)
+  {2048, 40}    // 40 MItems/s (debug, ~44% of isolated min observed 90.6)
 #endif
 };
 
@@ -109,7 +111,10 @@ void GOTestPerfSoundShelfFilterProcessor::TestPerfProcessBothBandsNoop() {
     fill_with_alternating_signal(buffer);
 
     RunAndEvaluateTest(
-      "ProcessBothNoop", baseline, [&untypedProcessor, &oState, &buffer]() {
+      "ProcessBothNoop",
+      baseline,
+      MAX_OUTPUT_CHANNELS,
+      [&untypedProcessor, &oState, &buffer]() {
         untypedProcessor.Process(*oState, buffer);
       });
   }
@@ -136,7 +141,10 @@ void GOTestPerfSoundShelfFilterProcessor::
     fill_with_alternating_signal(buffer);
 
     RunAndEvaluateTest(
-      "ProcessOnlyLow", baseline, [&untypedProcessor, &oState, &buffer]() {
+      "ProcessOnlyLow",
+      baseline,
+      MAX_OUTPUT_CHANNELS,
+      [&untypedProcessor, &oState, &buffer]() {
         untypedProcessor.Process(*oState, buffer);
       });
   }
@@ -165,6 +173,7 @@ void GOTestPerfSoundShelfFilterProcessor::TestPerfProcessBothBandsConfigured() {
     RunAndEvaluateTest(
       "ProcessBothConfigured",
       baseline,
+      MAX_OUTPUT_CHANNELS,
       [&untypedProcessor, &oState, &buffer]() {
         untypedProcessor.Process(*oState, buffer);
       });

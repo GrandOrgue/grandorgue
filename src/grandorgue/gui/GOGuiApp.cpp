@@ -53,7 +53,7 @@ protected:
 void TemporaryLog::DoLogTextAtLevel(wxLogLevel level, const wxString &msg) {
   FILE *output = (level <= wxLOG_Warning) ? stderr : stdout;
 
-  fprintf(output, "%s\n", msg.mb_str().data());
+  fprintf(output, "%s\n", msg.ToStdString().c_str());
   if (level <= wxLOG_Error)
     wxMessageBox(msg, "Error", wxOK | wxICON_ERROR);
 }
@@ -243,12 +243,12 @@ void GOGuiApp::OnAssertFailure(
   fprintf(
     stderr,
     "wxWidgets assertion failed: %s(%d): %s(): condition \"%s\"%s%s\n",
-    (const char *)wxString(file).mb_str(),
+    wxString(file).ToStdString().c_str(),
     line,
-    (const char *)wxString(func).mb_str(),
-    (const char *)wxString(cond).mb_str(),
+    wxString(func).ToStdString().c_str(),
+    wxString(cond).ToStdString().c_str(),
     msg ? ": " : "",
-    msg ? (const char *)wxString(msg).mb_str() : "");
+    msg ? wxString(msg).ToStdString().c_str() : "");
 #if defined(GO_HAS_CPPTRACE)
   cpptrace::generate_trace().print(std::cerr);
 #endif

@@ -11,6 +11,7 @@
 #include <iostream>
 #include <vector>
 
+#include "sound/buffer/GOSoundBufferManaged.h"
 #include "sound/dsp-kernels/GOSoundResample.h"
 
 #include "../GOSoundTestSignals.h"
@@ -33,15 +34,18 @@ const std::string GOTestPerfSoundResample::TEST_NAME
 // per-call overhead, the same effect GOTestPerfSoundShelfFilterProcessor's
 // baseline comment documents for its own bypass-path case - a rerun with
 // `--perf-only` isolates this test and does not show the dip.
-// This file reports Mitems/sec throughout (see each run()/Test*() call's
-// RunAndEvaluateTest(..., nOutChannels, /* isItemsPerSecond= */ true)) -
-// for the mono cases (nOutChannels=1) that numerically equals Mframes/sec,
-// so their tables are unaffected in value; the Stereo24 tables' values are
-// 2x their own frame throughput, noted individually below.
+// This file reports MItems/s throughout (each run()/Test*() call passes its
+// nOutChannels to RunAndEvaluateTest()) - for the mono cases (nOutChannels=1)
+// an item is one frame, so their tables kept their previous values; for the
+// stereo cases each frame holds two items, so the Stereo24 tables' values are
+// twice the number of frames per second, noted individually below.
 // A further recalibration pass (2026-10-31, against the CI runs of both
 // GrandOrgue/grandorgue and oleg68/GrandOrgue-official made 2026-10-17..31,
 // after commit 341191074 changed the iteration count) re-derived every table
 // from the worst throughput observed in that window with the same -10% margin.
+// Rebaselined again 2026-11-19 against the CI runs of both repos from
+// 2026-11-05..19 by the same rule; only the entries that fell below their
+// baseline were lowered (see the notes in the tables).
 // Format: {buffer_size, min_MItems_per_second} - see
 // GOTestPerfSoundBufferBase::RunAndEvaluateTest().
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_MONO_FLOAT_LINEAR[] = {
@@ -57,12 +61,14 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_MONO_FLOAT_LINEAR[] = {
   // GOTestPerfSoundShelfFilterProcessor's own bypass-path baseline) and is
   // unusually sensitive to other tests/processes contending for the
   // machine when the full suite runs: observed as low as 221.2/247.6
-  // Mitems/sec under full-suite contention in two separate runs, so it
+  // MItems/s under full-suite contention in two separate runs, so it
   // keeps its own wider margin instead of the shared -10%.
-  {32, 190},
-  {128, 160}, // a CI run 185.8 Mitems/sec, minus 10%
+  // Rebaselined 2026-11-19: min observed 185.4 (size=32) and 196.7
+  // (size=2048) on CI, -10%, rounded down to 2 significant figures.
+  {32, 160},
+  {128, 160}, // a CI run 185.8 MItems/s, minus 10%
   {512, 190},
-  {2048, 200},
+  {2048, 170},
 #endif
 };
 
@@ -87,8 +93,8 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_MONO_FLOAT_POLYPHASE[]
 #endif
 };
 
-// Stereo24 (nOutChannels=2) reports Mitems/sec - 2x the frame throughput -
-// see run()'s RunAndEvaluateTest() calls, isItemsPerSecond=true.
+// Stereo24 (nOutChannels=2) reports MItems/s - 2x the frame throughput -
+// see run()'s RunAndEvaluateTest() calls.
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_STEREO24_LINEAR[] = {
 #ifdef NDEBUG
   // Release, worst of all local and CI runs 540.4/589.5/561.2/602.3, minus 10%
@@ -105,8 +111,8 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_STEREO24_LINEAR[] = {
 #endif
 };
 
-// Stereo24 (nOutChannels=2) reports Mitems/sec - 2x the frame throughput -
-// see run()'s RunAndEvaluateTest() calls, isItemsPerSecond=true.
+// Stereo24 (nOutChannels=2) reports MItems/s - 2x the frame throughput -
+// see run()'s RunAndEvaluateTest() calls.
 static constexpr GOTestPerfSoundBufferBaseline BASELINE_STEREO24_POLYPHASE[] = {
 #ifdef NDEBUG
   // Release, worst of all local and CI runs 117.4/114.8/114.0/114.6, minus 10%
@@ -131,6 +137,9 @@ static constexpr GOTestPerfSoundBufferBaseline BASELINE_STEREO24_POLYPHASE[] = {
 // GetRandomFactor() * tuning / outputSampleRate. With an integral factor the
 // fraction would stay zero and only r_coefs[0] would ever be read.
 static constexpr float RESAMPLING_FACTOR = 1.0594631f;
+// The same factor as the resampling increment
+static constexpr unsigned FRACTION_INCREMENT
+  = GOSoundResample::rateToFractionIncrement(RESAMPLING_FACTOR);
 
 /**
  * Calculates a source length sufficient for resampling nOutFrames output
@@ -160,21 +169,20 @@ void GOTestPerfSoundResample::TestPerfResampleBlockMonoFloatLinear() {
 
     GOSoundResample::ResamplingPosition resamplingPos;
 
-    resamplingPos.Init(RESAMPLING_FACTOR);
+    resamplingPos.Init();
 
     GOSoundResample::PtrFrameVector<float, float, 1> fV(src.data());
 
     RunAndEvaluateTest(
       "ResampleBlockMonoFloatLinear",
       baseline,
+      1,
       [&resamplingPos, &linearResampler, &fV, &out, nOutFrames]() {
         resamplingPos.SetIndex(0);
         linearResampler
           .ResampleBlock<GOSoundResample::PtrFrameVector<float, float, 1>, 1>(
-            resamplingPos, fV, out.data(), nOutFrames);
-      },
-      1,
-      true);
+            FRACTION_INCREMENT, resamplingPos, fV, out.data(), nOutFrames);
+      });
   }
 }
 
@@ -197,21 +205,20 @@ void GOTestPerfSoundResample::TestPerfResampleBlockMonoFloatPolyphase() {
 
     GOSoundResample::ResamplingPosition resamplingPos;
 
-    resamplingPos.Init(RESAMPLING_FACTOR);
+    resamplingPos.Init();
 
     GOSoundResample::PtrFrameVector<float, float, 1> fV(src.data());
 
     RunAndEvaluateTest(
       "ResampleBlockMonoFloatPolyphase",
       baseline,
+      1,
       [&resamplingPos, &polyphaseResampler, &fV, &out, nOutFrames]() {
         resamplingPos.SetIndex(0);
         polyphaseResampler
           .ResampleBlock<GOSoundResample::PtrFrameVector<float, float, 1>, 1>(
-            resamplingPos, fV, out.data(), nOutFrames);
-      },
-      1,
-      true);
+            FRACTION_INCREMENT, resamplingPos, fV, out.data(), nOutFrames);
+      });
   }
 }
 
@@ -234,21 +241,20 @@ void GOTestPerfSoundResample::TestPerfResampleBlockStereo24Linear() {
 
     GOSoundResample::ResamplingPosition resamplingPos;
 
-    resamplingPos.Init(RESAMPLING_FACTOR);
+    resamplingPos.Init();
 
     GOSoundResample::PtrFrameVector<GOInt24, int, 2> fV(src.data());
 
     RunAndEvaluateTest(
       "ResampleBlockStereo24Linear",
       baseline,
+      2,
       [&resamplingPos, &linearResampler, &fV, &out, nOutFrames]() {
         resamplingPos.SetIndex(0);
         linearResampler
           .ResampleBlock<GOSoundResample::PtrFrameVector<GOInt24, int, 2>, 2>(
-            resamplingPos, fV, out.data(), nOutFrames);
-      },
-      2,
-      true);
+            FRACTION_INCREMENT, resamplingPos, fV, out.data(), nOutFrames);
+      });
   }
 }
 
@@ -271,25 +277,24 @@ void GOTestPerfSoundResample::TestPerfResampleBlockStereo24Polyphase() {
 
     GOSoundResample::ResamplingPosition resamplingPos;
 
-    resamplingPos.Init(RESAMPLING_FACTOR);
+    resamplingPos.Init();
 
     GOSoundResample::PtrFrameVector<GOInt24, int, 2> fV(src.data());
 
     RunAndEvaluateTest(
       "ResampleBlockStereo24Polyphase",
       baseline,
+      2,
       [&resamplingPos, &polyphaseResampler, &fV, &out, nOutFrames]() {
         resamplingPos.SetIndex(0);
         polyphaseResampler
           .ResampleBlock<GOSoundResample::PtrFrameVector<GOInt24, int, 2>, 2>(
-            resamplingPos, fV, out.data(), nOutFrames);
-      },
-      2,
-      true);
+            FRACTION_INCREMENT, resamplingPos, fV, out.data(), nOutFrames);
+      });
   }
 }
 
-// ResampleBlockVariableRatePlanar(): stereo only (reports Mitems/sec: 2x the
+// ResampleBlockVariableRatePlanar(): stereo only (reports MItems/s: 2x the
 // frame throughput) - mono would run the channel-outer/frame-inner loop for a
 // single channel, identical total work to a constant-rate interleaved call, so
 // it would not exercise the one thing this path does differently: replaying the
@@ -306,14 +311,17 @@ static constexpr GOTestPerfSoundBufferBaseline
     // Release, worst of local runs and GrandOrgue/grandorgue CI runs
     // 728.4/770.7/785.1/788.5, minus 10%, floored to 2 significant figures
     // (rebaselined 2026-10-31 against the 2026-10-17..31 CI runs of both
-    // repos).
-    {32, 650},
+    // repos); size=32 rebaselined 2026-11-19: min observed 648.8 on CI, -10%,
+    // rounded down to 2 significant figures.
+    {32, 580},
     {128, 690},
     {512, 700},
     {2048, 700},
 #else
-    // Debug, single local run 217.4/233.3/236.2/235.2.
-    {32, 190},
+    // Debug, single local run 217.4/233.3/236.2/235.2; size=32 rebaselined
+    // 2026-11-19: min observed 181.5 on CI, -10%, rounded down to 2
+    // significant figures.
+    {32, 160},
     {128, 200},
     {512, 210},
     {2048, 210},
@@ -370,8 +378,9 @@ static constexpr GOTestPerfSoundBufferBaseline
 #ifdef NDEBUG
     // Release, worst of local and CI runs 478.9/503.7/505.5/510.7, minus 10%,
     // floored to 2 significant figures (rebaselined 2026-10-31 against the
-    // 2026-10-17..31 CI runs of both repos).
-    {32, 430},
+    // 2026-10-17..31 CI runs of both repos; the 32-frame case rebaselined
+    // 2026-11-04 against the 2026-11-01..04 CI runs, worst 414.8).
+    {32, 370},
     {128, 450},
     {512, 450},
     {2048, 450},
@@ -404,16 +413,17 @@ void GOTestPerfSoundResample::TestPerfResampleBlockVariableRatePlanarLinear() {
 
     GOSoundResample::ResamplingPosition resamplingPos;
 
-    resamplingPos.Init(1.0f);
+    resamplingPos.Init();
 
     GOSoundResample::PtrFrameVector<float, float, N_PLANAR_PERF_CHANNELS> fV(
       src.data());
     const std::vector<uint16_t> increments(
-      nOutFrames, (uint16_t)resamplingPos.GetFractionIncrement());
+      nOutFrames, (uint16_t)GOSoundResample::UPSAMPLE_FACTOR);
 
     RunAndEvaluateTest(
       "ResampleBlockVariableRatePlanarLinear",
       baseline,
+      N_PLANAR_PERF_CHANNELS,
       [&resamplingPos, &linearResampler, &fV, &increments, &out, nOutFrames]() {
         resamplingPos.SetIndex(0);
         linearResampler.ResampleBlockVariableRatePlanar<
@@ -426,9 +436,7 @@ void GOTestPerfSoundResample::TestPerfResampleBlockVariableRatePlanarLinear() {
           N_PLANAR_PERF_CHANNELS,
           out.data(),
           nOutFrames);
-      },
-      N_PLANAR_PERF_CHANNELS,
-      true);
+      });
   }
 }
 
@@ -453,16 +461,17 @@ void GOTestPerfSoundResample::
 
     GOSoundResample::ResamplingPosition resamplingPos;
 
-    resamplingPos.Init(1.0f);
+    resamplingPos.Init();
 
     GOSoundResample::PtrFrameVector<float, float, N_PLANAR_PERF_CHANNELS> fV(
       src.data());
     const std::vector<uint16_t> increments(
-      nOutFrames, (uint16_t)resamplingPos.GetFractionIncrement());
+      nOutFrames, (uint16_t)GOSoundResample::UPSAMPLE_FACTOR);
 
     RunAndEvaluateTest(
       "ResampleBlockVariableRatePlanarPolyphase",
       baseline,
+      N_PLANAR_PERF_CHANNELS,
       [&resamplingPos,
        &polyphaseResampler,
        &fV,
@@ -480,9 +489,7 @@ void GOTestPerfSoundResample::
           N_PLANAR_PERF_CHANNELS,
           out.data(),
           nOutFrames);
-      },
-      N_PLANAR_PERF_CHANNELS,
-      true);
+      });
   }
 }
 
@@ -511,7 +518,7 @@ void GOTestPerfSoundResample::run_constant_rate_planar(
     Ring ring(src.data(), N_PLANAR_PERF_CHANNELS, nRingFrames, nTailFrames);
     GOSoundResample::ResamplingPosition resamplingPos;
 
-    resamplingPos.Init(1.0f);
+    resamplingPos.Init();
     resamplingPos.Inc(1000); // a non-zero fraction
 
     // Every iteration starts from the same position
@@ -520,18 +527,18 @@ void GOTestPerfSoundResample::run_constant_rate_planar(
     RunAndEvaluateTest(
       name,
       baseline,
+      N_PLANAR_PERF_CHANNELS,
       [&resamplingPos, &startPos, &resampler, &ring, &out, nOutFrames]() {
         resamplingPos = startPos;
         resampler.template ResampleBlockConstantRatePlanar<Ring>(
+          GOSoundResample::UPSAMPLE_FACTOR,
           resamplingPos,
           ring,
           nOutFrames,
           N_PLANAR_PERF_CHANNELS,
           out.data(),
           nOutFrames);
-      },
-      N_PLANAR_PERF_CHANNELS,
-      true);
+      });
   }
 }
 
@@ -561,6 +568,50 @@ void GOTestPerfSoundResample::
     BASELINE_CONSTANT_RATE_PLANAR_POLYPHASE);
 }
 
+void GOTestPerfSoundResample::TestPerfBandlimitedStereo() {
+  using Resample = GOSoundResample;
+  constexpr unsigned N_CHANNELS = 2;
+  // Local runs measured about 19-25 MItems/s in Release and 5 in Debug.
+  // Leave room for variation on CI runners.
+  static constexpr GOTestPerfSoundBufferBaseline BASELINES[] = {
+#ifdef NDEBUG
+    {128, 15},
+    {1024, 15},
+#else
+    {128, 3},
+    {1024, 3},
+#endif
+  };
+
+  std::cout << "\nPerformance test: BandlimitedResampler::ResampleBlock "
+               "(stereo float)\n";
+  using Stereo = Resample::PtrFrameVector<float, float, N_CHANNELS>;
+  const Resample resample;
+
+  for (const auto &baseline : BASELINES) {
+    const unsigned nOutFrames = getOpaqueSize(baseline.m_BufferSize);
+    const unsigned nSrcFrames
+      = compute_src_frames(nOutFrames, Resample::BANDLIMITED_POINTS);
+    std::vector<float> src(nSrcFrames * N_CHANNELS);
+    GOSoundBufferManaged output(N_CHANNELS, nOutFrames);
+    Stereo source(src.data());
+
+    GOSoundTestSignals::fillWithRamp(src);
+    RunAndEvaluateTest(
+      "BandlimitedStereo",
+      baseline,
+      N_CHANNELS,
+      [&resample, &source, &output, nOutFrames]() {
+        const Resample::BandlimitedResampler sinc(resample, FRACTION_INCREMENT);
+        Resample::ResamplingPosition position;
+
+        position.Init();
+        sinc.ResampleBlock<Stereo, N_CHANNELS>(
+          FRACTION_INCREMENT, position, source, output.GetData(), nOutFrames);
+      });
+  }
+}
+
 bool GOTestPerfSoundResample::setUp() {
   m_failedTests.clear();
 
@@ -584,6 +635,7 @@ void GOTestPerfSoundResample::run() {
   GO_RUN_TEST(TestPerfResampleBlockVariableRatePlanarPolyphase())
   GO_RUN_TEST(TestPerfResampleBlockConstantRatePlanarLinear())
   GO_RUN_TEST(TestPerfResampleBlockConstantRatePlanarPolyphase())
+  GO_RUN_TEST(TestPerfBandlimitedStereo())
   // It must stay here and not in tearDown(), because an exception thrown from
   // tearDown() is not counted as a test failure. Does nothing if no test was
   // run

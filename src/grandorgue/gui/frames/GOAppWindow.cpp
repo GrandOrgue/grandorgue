@@ -330,8 +330,8 @@ GOAppWindow::GOAppWindow(
     wxDefaultPosition,
     wxSize(50, wxDefaultCoord),
     wxSP_ARROW_KEYS,
-    -120,
-    20);
+    GOOrganController::MIN_GAIN_DB,
+    GOOrganController::MAX_GAIN_DB);
   m_ToolBar->AddControl(m_Volume);
   m_VolumeControl = new wxControl(m_ToolBar, wxID_ANY);
   m_VolumeControlTool = m_ToolBar->AddControl(m_VolumeControl);
@@ -647,7 +647,8 @@ bool GOAppWindow::CloseOrgan(bool isForce) {
 
       if (m_locker.IsLocked()) {
         EnsureOrganStopped();
-        p_OrganController->SetModificationListener(nullptr);
+        if (p_OrganController)
+          p_OrganController->RemoveModificationListener(this);
         p_OrganController = nullptr;
         mp_organ.reset();
         UpdatePanelMenu();
@@ -662,11 +663,30 @@ void GOAppWindow::LoadOrgan(const GOOrgan &organ, const wxString &cmb) {
   if (mp_organ) {
     GOProgressDialog dlg;
 
+    /*
+     * GOGuiOrgan::LoadOrgan() destroys the current controller before it builds
+     * the new one, so the raw pointer must be cleared before that destruction.
+     * Clearing it before StopOrgan() as well keeps the retiring controller
+     * invisible for the whole teardown. StopOrgan() logs and waits, and
+     * historically log handling could re-enter the event loop (issue #2606),
+     * so handlers such as OnMeters() or OnUpdateLoaded() must not see the
+     * controller that is being retired.
+     */
+    GOOrganController *const pOldController = p_OrganController;
+
+    p_OrganController = nullptr;
+    if (pOldController) {
+      pOldController->RemoveModificationListener(this);
+      if (pOldController->IsOrganStarted())
+        pOldController->StopOrgan(r_SoundSystem);
+    }
+
     p_OrganController = mp_organ->LoadOrgan(organ, cmb, m_IsGuiOnly, dlg);
     OnIsModifiedChanged(false);
+    UpdatePanelMenu();
 
     if (p_OrganController)
-      p_OrganController->SetModificationListener(this);
+      p_OrganController->AddModificationListener(this);
     EnsureOrganStartedIfReady();
   }
 }
@@ -692,7 +712,6 @@ void GOAppWindow::OnPanel(wxCommandEvent &event) {
 void GOAppWindow::OnIsModifiedChanged(bool modified) {
   if (p_OrganController)
     UpdateReleaseLength(p_OrganController->GetReleaseTail());
-  UpdatePanelMenu();
 }
 
 void GOAppWindow::UpdatePanelMenu() {
@@ -1284,12 +1303,8 @@ void GOAppWindow::OnHelp(wxCommandEvent &event) {
 }
 
 void GOAppWindow::OnSettingsVolume(wxCommandEvent &event) {
-  long n = m_Volume->GetValue();
-
   if (p_OrganController)
-    p_OrganController->SetGain(n);
-  for (unsigned i = 0; i < m_VolumeGauge.size(); i++)
-    m_VolumeGauge[i]->ResetClip();
+    p_OrganController->SetGain(m_Volume->GetValue());
 }
 
 void GOAppWindow::OnSettingsPolyphony(wxCommandEvent &event) {
@@ -1354,7 +1369,15 @@ void GOAppWindow::OnChangeSetter(wxCommandEvent &event) {
 }
 
 void GOAppWindow::OnChangeVolume(wxCommandEvent &event) {
-  m_Volume->SetValue(event.GetInt());
+  const int gain = event.GetInt();
+
+  if (m_Volume->GetValue() != gain) // no echo while the user is typing
+    m_Volume->SetValue(gain);
+
+  /* the clip indicators clear on any real gain change, from any source;
+     an icon click without a change keeps them - see the help text */
+  for (auto *pGauge : m_VolumeGauge)
+    pGauge->ResetClip();
 }
 
 void GOAppWindow::OnKeyCommand(wxKeyEvent &event) {

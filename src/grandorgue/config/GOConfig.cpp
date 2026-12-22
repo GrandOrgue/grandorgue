@@ -271,6 +271,14 @@ static const internal_midi_object_desc INTERNAL_MIDI_DESCS[] = {
    29,
    _("Measure +"),
    GOMetronome::P_BUTTON_DEFS + GOMetronome::ID_METRONOME_MEASURE_P1},
+  {INITIAL_MASTER,
+   30,
+   _("Volume -"),
+   GOSetter::P_BUTTON_DEFS + GOSetter::ID_SETTER_VOLUME_DOWN},
+  {INITIAL_MASTER,
+   31,
+   _("Volume +"),
+   GOSetter::P_BUTTON_DEFS + GOSetter::ID_SETTER_VOLUME_UP},
 };
 
 static const GOConfigEnum INITIAL_LOAD_TYPES({
@@ -299,7 +307,7 @@ GOConfig::GOConfig(
       GENERAL,
       wxT("InterpolationType"),
       INTERPOLATION_LINEAR,
-      INTERPOLATION_POLYPHASE,
+      INTERPOLATION_BANDLIMITED,
       INTERPOLATION_DEFAULT),
     WaveFormatBytesPerSample(this, GENERAL, wxT("WaveFormat"), 1, 4, 4),
     RecordDownmix(this, GENERAL, wxT("RecordDownmix"), false),
@@ -342,8 +350,8 @@ GOConfig::GOConfig(
       this,
       GENERAL,
       wxT("SamplesPerBuffer"),
-      1,
-      MAX_FRAME_SIZE,
+      MIN_N_FRAMES_PER_BUFFER,
+      MAX_N_FRAMES_PER_BUFFER,
       SAMPLES_PER_BUFFER_DEFAULT),
     SampleRate(
       this, GENERAL, wxT("SampleRate"), 1000, 192000, SAMPLE_RATE_DEFAULT),
