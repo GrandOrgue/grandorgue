@@ -80,16 +80,14 @@ public:
   void SendData(std::vector<unsigned char> &msg) override {}
 };
 
-void configure_test_ports(GOConfig &config) {
+} // namespace
+
+GOMidiDeviceConfig *GOTestMidiSystem::configureTestDevices(GOConfig &config) {
   GOPortsConfig ports;
 
   ports.SetConfigEnabled("Rt", false);
   config.SetMidiPortsConfig(ports);
-}
 
-} // namespace
-
-GOMidiDeviceConfig *GOTestMidiSystem::appendTestDevices(GOConfig &config) {
   GOMidiDeviceConfig *pInput = config.m_MidiIn.Append(
     KEYBOARD, KEYBOARD_REGEX, PORT_NAME, API_NAME, true);
 
@@ -97,10 +95,27 @@ GOMidiDeviceConfig *GOTestMidiSystem::appendTestDevices(GOConfig &config) {
   return pInput;
 }
 
+void GOTestMidiSystem::fireDiscoveryTimer(GOMidiSystem &midi) {
+  wxTimerEvent event(*midi.o_DiscoveryTimer);
+
+  midi.OnDiscoveryTimer(event);
+}
+
 void GOTestMidiSystem::addTestPorts(
   GOMidiSystem &midi, GOMidiPort *oIn, GOMidiPort *oOut) {
   midi.m_midi_in_devices.push_back(oIn);
   midi.m_midi_out_devices.push_back(oOut);
+}
+
+void GOTestMidiSystem::AssertPortConnected(
+  const GOMidiSystem &midi,
+  const GOMidiPort &port,
+  const char *logicalName,
+  const char *message) {
+  GOAssert(port.IsActive(), message);
+  GOAssert(
+    port.GetID() == midi.m_MidiMap.GetDeviceIdByLogicalName(logicalName),
+    message);
 }
 
 void GOTestMidiSystem::AssertDiscoveryState(
@@ -111,11 +126,8 @@ void GOTestMidiSystem::AssertDiscoveryState(
 
 void GOTestMidiSystem::TestLateDiscovery() {
   GOConfig config(GetName(), "");
-
-  configure_test_ports(config);
-
   GOMidiSystem midi(config);
-  GOMidiDeviceConfig *pInput = appendTestDevices(config);
+  GOMidiDeviceConfig *pInput = configureTestDevices(config);
 
   pInput->m_ChannelShift = CHANNEL_SHIFT;
   midi.Open();
@@ -128,33 +140,23 @@ void GOTestMidiSystem::TestLateDiscovery() {
   TestMidiOutput *pOut = new TestMidiOutput(midi, OUTPUT_28);
 
   addTestPorts(midi, pIn, pOut);
-
-  wxTimerEvent event;
-
-  midi.OnDiscoveryTimer(event);
-  GOAssert(pIn->IsActive(), "A late input must open without a restart");
-  GOAssert(pOut->IsActive(), "A late output must open without a restart");
-  GOAssert(
-    pIn->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(KEYBOARD),
-    "A late input must retain its logical ID");
+  fireDiscoveryTimer(midi);
+  AssertPortConnected(
+    midi, *pIn, KEYBOARD, "A late input must open with its logical ID");
   GOAssert(
     pIn->GetChannelShift() == CHANNEL_SHIFT,
     "A late input must retain its channel shift");
-  GOAssert(
-    pOut->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(CONSOLE),
-    "A late output must retain its logical ID");
+  AssertPortConnected(
+    midi, *pOut, CONSOLE, "A late output must open with its logical ID");
   AssertDiscoveryState(
     midi, false, "Discovery must stop after all configured ports connect");
 }
 
 void GOTestMidiSystem::TestFailedOpen() {
   GOConfig config(GetName(), "");
-
-  configure_test_ports(config);
-
   GOMidiSystem midi(config);
 
-  appendTestDevices(config);
+  configureTestDevices(config);
 
   TestMidiInput *pUnavailableIn = new TestMidiInput(midi, INPUT_28, false);
   TestMidiOutput *pUnavailableOut = new TestMidiOutput(midi, OUTPUT_28, false);
@@ -168,20 +170,17 @@ void GOTestMidiSystem::TestFailedOpen() {
   TestMidiOutput *pReadyOut = new TestMidiOutput(midi, OUTPUT_32);
 
   addTestPorts(midi, pReadyIn, pReadyOut);
-
-  wxTimerEvent event;
-
-  midi.OnDiscoveryTimer(event);
-  GOAssert(
-    pReadyIn->IsActive(), "Discovery must retry an input at a new address");
-  GOAssert(
-    pReadyOut->IsActive(), "Discovery must retry an output at a new address");
-  GOAssert(
-    pReadyIn->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(KEYBOARD),
-    "A retried input must keep its saved logical mapping");
-  GOAssert(
-    pReadyOut->GetID() == midi.GetMidiMap().GetDeviceIdByLogicalName(CONSOLE),
-    "A retried output must keep its saved logical mapping");
+  fireDiscoveryTimer(midi);
+  AssertPortConnected(
+    midi,
+    *pReadyIn,
+    KEYBOARD,
+    "Discovery must retry an input at a new address");
+  AssertPortConnected(
+    midi,
+    *pReadyOut,
+    CONSOLE,
+    "Discovery must retry an output at a new address");
   AssertDiscoveryState(
     midi, false, "Discovery must stop after successful retries");
 }

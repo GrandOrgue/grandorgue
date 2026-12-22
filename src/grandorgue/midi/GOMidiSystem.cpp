@@ -32,7 +32,8 @@ END_EVENT_TABLE()
 GOMidiSystem::GOMidiSystem(GOConfig &config)
   : m_config(config),
     m_MidiMap(config.GetMidiMap()),
-    o_DiscoveryTimer(new wxTimer(this, ID_MIDI_DISCOVERY_TIMER)) {}
+    o_DiscoveryTimer(std::make_unique<wxTimer>(this, ID_MIDI_DISCOVERY_TIMER)) {
+}
 
 void GOMidiSystem::UpdateDevices(const GOPortsConfig &portsConfig) {
   m_MidiFactory.addMissingInDevices(this, portsConfig, m_midi_in_devices);
@@ -75,38 +76,32 @@ bool GOMidiSystem::hasPendingDevices(
   const GOMidiMap &midiMap) {
   return std::ranges::any_of(
     configs,
-    [&ports, &portsConfig, &midiMap](const GOMidiDeviceConfig *config) {
+    [&ports, &portsConfig, &midiMap](const GOMidiDeviceConfig *pConfig) {
       bool isPending = false;
 
       if (
-        config->m_IsEnabled
-        && portsConfig.IsEnabled(config->GetPortName(), config->GetApiName())) {
+        pConfig->m_IsEnabled
+        && portsConfig.IsEnabled(
+          pConfig->GetPortName(), pConfig->GetApiName())) {
         const unsigned id
-          = midiMap.GetDeviceIdByLogicalName(config->GetLogicalName());
+          = midiMap.GetDeviceIdByLogicalName(pConfig->GetLogicalName());
 
-        isPending = !std::ranges::any_of(ports, [id](const GOMidiPort *port) {
-          return port->IsActive() && port->GetID() == id;
+        isPending = !std::ranges::any_of(ports, [id](const GOMidiPort *pPort) {
+          return pPort->IsActive() && pPort->GetID() == id;
         });
       }
       return isPending;
     });
 }
 
-void GOMidiSystem::DiscoverDevices() {
-  // Open intent stays active during backend reconnection. Discovery opens
-  // only inactive ports, so an active port is not reopened even if
-  // enumeration now reports a different native address for the port.
-  if (HasPendingDevices()) {
+void GOMidiSystem::OnDiscoveryTimer(wxTimerEvent &WXUNUSED(event)) {
+  {
     // A newly arriving driver may not be ready yet. Retry without repeated
     // error dialogs; an explicit Open() continues to report errors normally.
     wxLogNull quiet;
 
     OpenDevices(false);
   }
-}
-
-void GOMidiSystem::OnDiscoveryTimer(wxTimerEvent &WXUNUSED(event)) {
-  DiscoverDevices();
   if (!HasPendingDevices())
     EnsureDiscoveryTimerStopped();
 }
@@ -119,59 +114,61 @@ void GOMidiSystem::OpenDevices(bool isToReconnectActive) {
 
   for (GOMidiPort *pPort : m_midi_in_devices)
     OpenOrClosePort(
-      pPort,
-      m_config.m_MidiIn,
+      portsConfig,
       isToReconnectActive && isToAutoAdd,
-      isToReconnectActive);
+      isToReconnectActive,
+      m_config.m_MidiIn,
+      *pPort);
   for (GOMidiPort *pPort : m_midi_out_devices)
-    OpenOrClosePort(pPort, m_config.m_MidiOut, false, isToReconnectActive);
+    OpenOrClosePort(
+      portsConfig, false, isToReconnectActive, m_config.m_MidiOut, *pPort);
 }
 
 void GOMidiSystem::OpenOrClosePort(
-  GOMidiPort *pPort,
-  GOMidiDeviceConfigList &configs,
+  const GOPortsConfig &portsConfig,
   bool isToAutoAdd,
-  bool isToReconnectActive) {
-  const bool isToProcess = isToReconnectActive || !pPort->IsActive();
-  const GOPortsConfig &portsConfig = m_config.GetMidiPortsConfig();
+  bool isToReconnectActive,
+  GOMidiDeviceConfigList &ioConfigs,
+  GOMidiPort &ioPort) {
+  const bool isToProcess = isToReconnectActive || !ioPort.IsActive();
 
   if (isToProcess) {
-    const wxString &portName = pPort->GetPortName();
-    const wxString &apiName = pPort->GetApiName();
-    GOMidiDeviceConfig *pDevConf = NULL;
+    const wxString &portName = ioPort.GetPortName();
+    const wxString &apiName = ioPort.GetApiName();
+    GOMidiDeviceConfig *pDevConf = nullptr;
 
-    if (pPort->IsToUse() && portsConfig.IsEnabled(portName, apiName)) {
-      const wxString &physicalName = pPort->GetName();
+    if (ioPort.IsToUse() && portsConfig.IsEnabled(portName, apiName)) {
+      const wxString &physicalName = ioPort.GetName();
 
-      pDevConf = configs.FindByPhysicalName(physicalName, portName, apiName);
+      pDevConf = ioConfigs.FindByPhysicalName(physicalName, portName, apiName);
       if (!pDevConf && isToAutoAdd)
-        pDevConf = configs.Append(
-          pPort->GetDefaultLogicalName(),
-          pPort->GetDefaultRegEx(),
+        pDevConf = ioConfigs.Append(
+          ioPort.GetDefaultLogicalName(),
+          ioPort.GetDefaultRegEx(),
           portName,
           apiName,
           true,
           physicalName);
     }
     if (pDevConf && pDevConf->m_IsEnabled) {
-      const bool isOpen = OpenPort(pPort, *pDevConf);
+      const bool isOpen = OpenPort(*pDevConf, ioPort);
 
       // If opening raced device removal, allow the next scan to match
       // its replacement instead of retaining the failed port's physical
       // name.
       if (!isToReconnectActive && !isOpen)
         pDevConf->SetPhysicalName(wxEmptyString);
-    } else if (pPort->IsActive())
-      pPort->Close();
+    } else if (ioPort.IsActive())
+      ioPort.Close();
   }
 }
 
 bool GOMidiSystem::OpenPort(
-  GOMidiPort *pPort, const GOMidiDeviceConfig &devConf) {
+  const GOMidiDeviceConfig &devConf, GOMidiPort &ioPort) {
   const unsigned id = m_MidiMap.EnsureLogicalName(devConf.GetLogicalName());
-  GOMidiInPort *pInPort = dynamic_cast<GOMidiInPort *>(pPort);
+  GOMidiInPort *pInPort = dynamic_cast<GOMidiInPort *>(&ioPort);
 
-  return pInPort ? pInPort->Open(id, devConf.m_ChannelShift) : pPort->Open(id);
+  return pInPort ? pInPort->Open(id, devConf.m_ChannelShift) : ioPort.Open(id);
 }
 
 bool GOMidiSystem::HasActiveDevice() {

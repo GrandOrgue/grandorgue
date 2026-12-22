@@ -16,15 +16,15 @@
 #include "ports/GOMidiPortFactory.h"
 #include "ptrvector.h"
 
-class GOMidiEvent;
-class GOMidiPort;
-class GOMidiListener;
-class GOMidiMap;
+class GOConfig;
 class GOMidiDeviceConfig;
 class GOMidiDeviceConfigList;
-class GOConfig;
-class GOOrganController;
+class GOMidiEvent;
+class GOMidiListener;
+class GOMidiMap;
+class GOMidiPort;
 class GOMidiWxEvent;
+class GOOrganController;
 class wxTimer;
 class wxTimerEvent;
 
@@ -59,8 +59,14 @@ private:
   void EnsureDiscoveryTimerStopped();
 
   /**
-   * Whether a configured and enabled MIDI port in configs has no
-   * active port in ports
+   * Checks whether some configured and enabled MIDI device of one direction
+   * has no active port
+   *
+   * @param configs the device configs of the direction
+   * @param ports the ports of the same direction
+   * @param portsConfig the enabled state of the MIDI port types and APIs
+   * @param midiMap the map resolving the logical names to device ids
+   * @return whether some enabled device is still waiting for its port
    */
   static bool hasPendingDevices(
     const GOMidiDeviceConfigList &configs,
@@ -69,25 +75,23 @@ private:
     const GOMidiMap &midiMap);
 
   /**
-   * Whether a configured and enabled MIDI input or output port has
-   * no active port
+   * Checks whether some configured and enabled MIDI input or output device
+   * has no active port
+   * @return whether discovery still has a device to wait for
    */
   bool HasPendingDevices() const;
 
   /**
-   * Opens inactive configured ports so that a port appearing after
-   * startup is used with its saved settings
-   */
-  void DiscoverDevices();
-
-  /**
-   * Timer handler; stops discovery once all configured ports are
-   * active
+   * Opens the inactive configured ports, so that a port appearing after
+   * startup is used with its saved settings, and stops the timer once all
+   * configured devices are active
+   *
+   * @param event the timer event (unused)
    */
   void OnDiscoveryTimer(wxTimerEvent &event);
 
   /**
-   * Opens or closes the ports of one direction according to their configs
+   * Opens or closes the input and output ports according to their configs
    *
    * @param isToReconnectActive whether already active ports are reopened.
    * Discovery passes false, so that an active port is not reopened even if
@@ -99,25 +103,27 @@ private:
   /**
    * Opens or closes one port according to its device config
    *
-   * @param pPort the port to process
-   * @param configs the device configs of the direction of pPort
+   * @param portsConfig the enabled state of the MIDI port types and APIs
    * @param isToAutoAdd whether a config is created for a port which has none
    * @param isToReconnectActive whether an already active port is reopened
+   * @param ioConfigs the device configs of the direction of ioPort
+   * @param ioPort the port to process
    */
   void OpenOrClosePort(
-    GOMidiPort *pPort,
-    GOMidiDeviceConfigList &configs,
+    const GOPortsConfig &portsConfig,
     bool isToAutoAdd,
-    bool isToReconnectActive);
+    bool isToReconnectActive,
+    GOMidiDeviceConfigList &ioConfigs,
+    GOMidiPort &ioPort);
 
   /**
    * Opens one port with the settings of its device config
    *
-   * @param pPort the port to open
    * @param devConf the config holding the logical name and the channel shift
+   * @param ioPort the port to open
    * @return whether the port is active after the attempt
    */
-  bool OpenPort(GOMidiPort *pPort, const GOMidiDeviceConfig &devConf);
+  bool OpenPort(const GOMidiDeviceConfig &devConf, GOMidiPort &ioPort);
 
 public:
   GOMidiSystem(GOConfig &settings);

@@ -16,16 +16,32 @@ class GOMidiSystem;
 
 class GOTestMidiSystem : public GOTest {
 private:
+  /**
+   * Checks that configured ports appearing after Open() are opened by
+   * discovery with their saved settings
+   */
   void TestLateDiscovery();
+
+  /**
+   * Checks that discovery retries configured ports whose first open failed
+   * when they appear at a new native address
+   */
   void TestFailedOpen();
 
   /**
-   * Appends the input and output device configs used by the tests
+   * Disables the real MIDI ports and appends the input and output device
+   * configs used by the tests
    *
-   * @param config the configuration to append the devices to
+   * @param config the configuration to set up
    * @return the appended input device config
    */
-  static GOMidiDeviceConfig *appendTestDevices(GOConfig &config);
+  static GOMidiDeviceConfig *configureTestDevices(GOConfig &config);
+
+  /**
+   * Delivers one discovery timer tick without waiting for the real timer
+   * @param midi the system to deliver the tick to
+   */
+  static void fireDiscoveryTimer(GOMidiSystem &midi);
 
   /**
    * Registers the simulated ports with the system, taking ownership
@@ -36,6 +52,21 @@ private:
    */
   static void addTestPorts(
     GOMidiSystem &midi, GOMidiPort *oIn, GOMidiPort *oOut);
+
+  /**
+   * Asserts that a simulated port is active and bound to the device of its
+   * saved logical name
+   *
+   * @param midi the system owning the port
+   * @param port the port to inspect
+   * @param logicalName the logical name of the expected device config
+   * @param message the assertion message
+   */
+  void AssertPortConnected(
+    const GOMidiSystem &midi,
+    const GOMidiPort &port,
+    const char *logicalName,
+    const char *message);
 
   /**
    * Asserts that the pending state and the discovery timer agree
