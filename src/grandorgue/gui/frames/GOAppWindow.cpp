@@ -414,6 +414,15 @@ GOAppWindow::GOAppWindow(
 }
 
 GOAppWindow::~GOAppWindow() {
+  // The checker's Entry() may still use this window
+  if (m_UpdateCheckerThread)
+    m_UpdateCheckerThread->Stop();
+
+  /* Disconnect and destroy the organ engine while the close listener is
+     still set and before mp_organ is destroyed. Idempotent. Must not lock
+     m_mutex (it may be held by a handler still on the stack). */
+  EnsureOrganStopped();
+
   m_isMeterReady = false;
   m_listener.SetCallback(NULL);
   r_SoundSystem.SetCloseListener(nullptr);
@@ -1116,22 +1125,28 @@ void GOAppWindow::OnMenuClose(wxCommandEvent &event) {
 }
 
 bool GOAppWindow::CloseProgram(bool isForce) {
-  if (m_UpdateCheckerThread) {
-    // Stop update checking so that we can safely destruct the thread
-    m_UpdateCheckerThread->Stop();
-  }
+  const bool isClosed = CloseOrgan(isForce);
 
-  bool isClosed = CloseOrgan(isForce);
-
-  if (isClosed)
+  if (isClosed) {
+    if (m_UpdateCheckerThread) {
+      // Stop update checking so that we can safely destruct the thread
+      m_UpdateCheckerThread->Stop();
+    }
     Destroy();
+  }
   return isClosed;
 }
 
 void GOAppWindow::OnExit(wxCommandEvent &event) { CloseProgram(); }
 
 void GOAppWindow::OnCloseWindow(wxCloseEvent &event) {
-  CloseProgram(!event.CanVeto());
+  const bool canVeto = event.CanVeto();
+
+  /* If a forced close fails the window is deliberately not destroyed:
+     Destroy() could delete it under a handler still on the stack (Open(),
+     OnCache()); the destructor stops the organ in that case. */
+  if (!CloseProgram(!canVeto) && canVeto)
+    event.Veto();
 }
 
 void GOAppWindow::OnRevert(wxCommandEvent &event) {
