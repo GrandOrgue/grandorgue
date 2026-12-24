@@ -11,8 +11,10 @@
 
 #include <wx/intl.h>
 
+#include "sound/dsp-kernels/GOSoundConversions.h"
 #include "temperaments/GOTemperament.h"
 #include "temperaments/GOTemperamentList.h"
+#include "temperaments/GOTemperamentLive.h"
 #if defined(GO_USE_MTS_ESP)
 #include "temperaments/GOTemperamentMtsEsp.h"
 #endif // GO_USE_MTS_ESP
@@ -29,6 +31,30 @@ static const unsigned N_NOTES = 256;
 
 /* most of the 104 built-in cent temperaments differ from the equal one */
 static const unsigned MIN_N_TEMPERAMENTS_WITH_OFFSETS = 100;
+
+/* the number of the live notes of the snapshot tests, as of MTS-ESP */
+static const unsigned N_LIVE_NOTES = 128;
+
+namespace {
+/**
+ * A live temperament for the tests of its snapshot, which give the offsets to
+ * the snapshot themselves
+ */
+class TestLiveTemperament : public GOTemperamentLive {
+public:
+  /** Creates the temperament based on the equal temperament */
+  TestLiveTemperament()
+    : GOTemperamentLive(wxT("Test live"), wxEmptyString, false) {}
+
+  /**
+   * Gives the equal temperament
+   * @param outOffsets receives the zero offsets of the live notes
+   */
+  void FetchLiveOffsets(std::vector<float> &outOffsets) const override {
+    outOffsets.assign(N_LIVE_NOTES, 0);
+  }
+};
+} // namespace
 
 void GOTestTemperament::TestOriginalHasNoOffset() {
   GOTemperamentList temperaments;
@@ -63,17 +89,19 @@ void GOTestTemperament::TestNotLiveOffsetsRepeatEveryOctave() {
 
     // a live temperament reads an external source (the MTS-ESP master of the
     // machine), so its offsets are not fixed
-    if (!temperament.IsLive()) {
+    if (!dynamic_cast<const GOTemperamentLive *>(&temperament)) {
       for (unsigned noteI = 0; noteI < N_NOTES; ++noteI) {
         const float offset = temperament.GetOffset(noteI);
+        const unsigned pitchClass
+          = noteI % GOSoundConversions::N_NOTES_PER_OCTAVE;
 
         GOAssert(
-          offset == temperament.GetOffset(noteI % 12),
+          offset == temperament.GetOffset(pitchClass),
           std::format(
             "{}: the offset of note {} should equal the one of note {}",
             temperament.GetName().ToStdString(),
             noteI,
-            noteI % 12));
+            pitchClass));
         if (offset != 0)
           hasOffset = true;
       }
@@ -111,6 +139,54 @@ void GOTestTemperament::TestCentOffsetsByPitchClass() {
     "from the table");
 }
 
+void GOTestTemperament::TestSnapshotFoldsHighNotes() {
+  const TestLiveTemperament description;
+  GOTemperamentLive::Snapshot snapshot(description);
+  std::vector<float> liveOffsets(N_LIVE_NOTES);
+
+  // the offset of a live note is its note number
+  for (unsigned noteI = 0; noteI < N_LIVE_NOTES; ++noteI)
+    liveOffsets[noteI] = noteI;
+  snapshot.UpdateSnapshot(liveOffsets);
+
+  for (unsigned noteI = 0; noteI < N_LIVE_NOTES; ++noteI)
+    GOAssert(
+      snapshot.GetOffset(noteI) == noteI,
+      std::format("Note {} should have its own offset", noteI));
+  GOAssert(
+    snapshot.GetOffset(128) == 116 && snapshot.GetOffset(139) == 127
+      && snapshot.GetOffset(140) == 116 && snapshot.GetOffset(255) == 123,
+    "A note above the live ones should be folded down by octaves into the "
+    "last live octave");
+}
+
+void GOTestTemperament::TestSnapshotDetectsChanges() {
+  const TestLiveTemperament description;
+  GOTemperamentLive::Snapshot snapshot(description);
+  std::vector<float> liveOffsets(N_LIVE_NOTES, 0);
+
+  GOAssert(
+    snapshot.GetName() == description.GetName()
+      && !snapshot.IsTemperamentOriginalBased(),
+    "A snapshot should take the name and the base of its description");
+  GOAssert(
+    snapshot.UpdateSnapshot(liveOffsets),
+    "The first offsets should change the empty snapshot");
+
+  liveOffsets.assign(N_LIVE_NOTES, 0);
+  GOAssert(
+    !snapshot.UpdateSnapshot(liveOffsets),
+    "The same offsets should not change the snapshot");
+
+  liveOffsets[61] = 25;
+  GOAssert(
+    snapshot.UpdateSnapshot(liveOffsets) && snapshot.GetOffset(61) == 25,
+    "A changed offset should be taken");
+  GOAssert(
+    liveOffsets.size() == N_LIVE_NOTES && liveOffsets[61] == 0,
+    "The old offsets should be given back for reuse");
+}
+
 #if defined(GO_USE_MTS_ESP)
 void GOTestTemperament::TestMtsEspIsListedAndLive() {
   GOTemperamentList temperaments;
@@ -121,7 +197,8 @@ void GOTestTemperament::TestMtsEspIsListedAndLive() {
     = temperaments.GetTemperament(wxT("MTS-ESP"));
 
   GOAssert(
-    temperament.GetName() == wxT("MTS-ESP") && temperament.IsLive(),
+    temperament.GetName() == wxT("MTS-ESP")
+      && dynamic_cast<const GOTemperamentLive *>(&temperament),
     "The temperament list should contain the live MTS-ESP temperament");
   GOAssert(
     !temperament.IsTemperamentOriginalBased(),
@@ -137,37 +214,20 @@ void GOTestTemperament::TestMtsEspOffsetsByNoteNumber() {
 
   const GOTemperamentMtsEsp temperament(std::move(oSource));
 
-  for (unsigned noteI = 0; noteI <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER;
-       ++noteI)
+  std::vector<float> liveOffsets;
+
+  temperament.FetchLiveOffsets(liveOffsets);
+  GOAssert(
+    liveOffsets.size() == GOTemperamentMtsEsp::MAX_NOTE_NUMBER + 1,
+    "All notes of the master should be live");
+  for (unsigned n = liveOffsets.size(), noteI = 0; noteI < n; ++noteI)
     GOAssert(
-      std::abs(temperament.GetOffset(noteI) - noteI) < 1e-3,
+      std::abs(liveOffsets[noteI] - noteI) < 1e-3,
       std::format(
         "Note {} should get the master's retuning of note {} in cents, got {}",
         noteI,
         noteI,
-        temperament.GetOffset(noteI)));
-  GOAssert(
-    std::abs(temperament.GetOffset(128) - 116) < 1e-3
-      && std::abs(temperament.GetOffset(139) - 127) < 1e-3
-      && std::abs(temperament.GetOffset(140) - 116) < 1e-3
-      && std::abs(temperament.GetOffset(255) - 123) < 1e-3,
-    "A note above 127 should be folded down by octaves into 116-127");
-  for (unsigned noteI = 0; noteI < N_NOTES; ++noteI) {
-    const unsigned maxNoteNumber = GOTemperamentMtsEsp::MAX_NOTE_NUMBER;
-    const unsigned folded = GOTemperamentMtsEsp::foldNoteNumber(noteI);
-    const bool isInRange = folded <= maxNoteNumber;
-    const bool isSamePitchClass = folded % 12 == noteI % 12;
-    const bool isHighestOrSame
-      = noteI > maxNoteNumber ? folded + 12 > maxNoteNumber : folded == noteI;
-
-    GOAssert(
-      isInRange && isSamePitchClass && isHighestOrSame,
-      std::format(
-        "Note {} should fold to the highest note 0-127 of its pitch class, "
-        "got {}",
-        noteI,
-        folded));
-  }
+        liveOffsets[noteI]));
 }
 
 void GOTestTemperament::TestMtsEspStatus() {
@@ -226,6 +286,8 @@ void GOTestTemperament::run() {
   GO_RUN_TEST(TestOriginalHasNoOffset())
   GO_RUN_TEST(TestNotLiveOffsetsRepeatEveryOctave())
   GO_RUN_TEST(TestCentOffsetsByPitchClass())
+  GO_RUN_TEST(TestSnapshotFoldsHighNotes())
+  GO_RUN_TEST(TestSnapshotDetectsChanges())
 #if defined(GO_USE_MTS_ESP)
   GO_RUN_TEST(TestMtsEspIsListedAndLive())
   GO_RUN_TEST(TestMtsEspOffsetsByNoteNumber())

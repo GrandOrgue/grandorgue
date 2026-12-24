@@ -9,7 +9,7 @@
 
 #include <memory>
 
-#include "GOTemperament.h"
+#include "GOTemperamentLive.h"
 
 /**
  * A temperament that follows an MTS-ESP tuning master: a separate program or
@@ -26,15 +26,15 @@
  * The temperament reads the master through a Source: the MTS-ESP library by
  * default, a fake one in the tests.
  */
-class GOTemperamentMtsEsp : public GOTemperament {
-  // tests the folding of note numbers and the shortening of scale names
+class GOTemperamentMtsEsp : public GOTemperamentLive {
+  // tests the shortening of scale names
   friend class GOTestTemperament;
 
 public:
   /**
    * The highest MIDI note number an MTS-ESP master gives a tuning for: the
-   * MTS-ESP client takes a 7-bit MIDI note number. The tuning of a higher note
-   * number is read from a lower one, see foldNoteNumber()
+   * MTS-ESP client takes a 7-bit MIDI note number. A higher note number gets
+   * the offset of a lower one, see GOTemperamentLive::Snapshot::GetOffset()
    */
   static constexpr unsigned MAX_NOTE_NUMBER = 127;
 
@@ -79,12 +79,6 @@ private:
   std::unique_ptr<Source> o_source;
 
   /**
-   * Returns the note number in 0-MAX_NOTE_NUMBER that the tuning of the note is
-   * read from
-   */
-  static unsigned foldNoteNumber(unsigned noteNumber);
-
-  /**
    * Shortens every word of the name longer than MAX_WORD_LENGTH to that
    * length, ending it with "..."
    * @param name the scale name of the master
@@ -105,18 +99,11 @@ public:
   explicit GOTemperamentMtsEsp(std::unique_ptr<Source> oSource);
 
   /**
-   * Returns the master's retuning of the note in cents. A note number above
-   * MAX_NOTE_NUMBER is folded down by octaves to the highest note with the same
-   * pitch class
+   * Reads the master's current retuning of every note it gives a tuning for
+   * @param outOffsets receives the offsets in cents from the equal
+   *   temperament, one per note 0-MAX_NOTE_NUMBER
    */
-  float GetOffset(unsigned noteNumber) const override;
-
-  /**
-   * The master may change the tuning at any time, so the organ re-reads it
-   * periodically. A note number above MAX_NOTE_NUMBER is folded to a lower
-   * one, so all notes of the master are live
-   */
-  unsigned GetNLiveNotes() const override { return MAX_NOTE_NUMBER + 1; }
+  void FetchLiveOffsets(std::vector<float> &outOffsets) const override;
 
   /**
    * The organ sounds at the pitch the master gives, so the windchest pitch

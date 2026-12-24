@@ -11,7 +11,8 @@
 
 /**
  * Tests GOTemperament::GetOffset() of the built-in temperaments for full MIDI
- * note numbers, and of the MTS-ESP temperament with a fake master
+ * note numbers, the snapshot of a live temperament, and the MTS-ESP temperament
+ * with a fake master
  */
 class GOTestTemperament : public GOTest {
 
@@ -29,13 +30,20 @@ private:
    * A cent temperament gives a note the offset of its pitch class, also >127
    */
   void TestCentOffsetsByPitchClass();
+  /**
+   * A snapshot gives a live note its offset and folds a higher one by octaves
+   * to the last live octave
+   */
+  void TestSnapshotFoldsHighNotes();
+  /**
+   * A snapshot reports a change only when an offset differs, and gives the old
+   * offsets back
+   */
+  void TestSnapshotDetectsChanges();
 #if defined(GO_USE_MTS_ESP)
   /** The list contains MTS-ESP, which is live and not original-based */
   void TestMtsEspIsListedAndLive();
-  /**
-   * A note 0-127 gets the master's retuning in cents; a higher one is folded
-   * by octaves to the highest note 0-127 of its pitch class
-   */
+  /** Every note 0-127 gets the master's retuning in cents */
   void TestMtsEspOffsetsByNoteNumber();
   /** The status: no master, the scale name (shortened), or connected */
   void TestMtsEspStatus();

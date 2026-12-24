@@ -6,62 +6,50 @@
 
 #include "GOTemperamentFollower.h"
 
-#include <cassert>
-
-#include "GOTemperament.h"
 #include "GOTemperamentFollowerListener.h"
 #include "GOTimer.h"
 
-GOTemperamentFollower::GOTemperamentFollower(
-  GOTimer &timer, GOTemperamentFollowerListener &listener)
-  : r_timer(timer), r_listener(listener) {}
+const GOTemperament &GOTemperamentFollower::StartFollowing(
+  const GOTemperament &temperament) {
+  const GOTemperamentLive *pLive
+    = dynamic_cast<const GOTemperamentLive *>(&temperament);
 
-GOTemperamentFollower::~GOTemperamentFollower() { ClearTemperament(); }
-
-void GOTemperamentFollower::ReadOffsets(std::vector<float> &outOffsets) const {
-  assert(p_temperament);
-
-  const unsigned nLiveNotes = p_temperament->GetNLiveNotes();
-
-  outOffsets.resize(nLiveNotes);
-  for (unsigned noteI = 0; noteI < nLiveNotes; ++noteI)
-    outOffsets[noteI] = p_temperament->GetOffset(noteI);
-}
-
-void GOTemperamentFollower::SetTemperament(const GOTemperament &temperament) {
-  if (&temperament != p_temperament) {
-    ClearTemperament();
-    if (temperament.IsLive()) {
-      p_temperament = &temperament;
-      ReadOffsets(m_offsets);
-      m_status = temperament.GetStatus();
+  if (!m_snapshot || &m_snapshot->GetTemperamentDescription() != pLive) {
+    StopFollowing();
+    if (pLive) {
+      pLive->FetchLiveOffsets(m_TmpOffsets);
+      m_snapshot.emplace(*pLive);
+      m_snapshot->UpdateSnapshot(m_TmpOffsets);
+      m_status = pLive->GetStatus();
       r_timer.SetRelativeTimer(INTERVAL_MS, this, INTERVAL_MS);
     }
   }
+  return m_snapshot ? *m_snapshot : temperament;
 }
 
-void GOTemperamentFollower::ClearTemperament() {
-  if (p_temperament) {
+void GOTemperamentFollower::StopFollowing() {
+  if (m_snapshot) {
     r_timer.DeleteTimer(this);
-    p_temperament = nullptr;
+    m_snapshot.reset();
   }
 }
 
 void GOTemperamentFollower::HandleTimer() {
-  if (p_temperament) {
-    ReadOffsets(m_ReadOffsets);
-    if (m_ReadOffsets != m_offsets) {
-      m_offsets.swap(m_ReadOffsets);
-      r_listener.OnTemperamentOffsetsChanged(*p_temperament);
-    }
+  if (m_snapshot) {
+    const GOTemperamentLive &temperamentDescription
+      = m_snapshot->GetTemperamentDescription();
 
-    // a master connecting with the equal temperament changes no offset, so
-    // the status is compared on its own
-    const wxString status = p_temperament->GetStatus();
+    temperamentDescription.FetchLiveOffsets(m_TmpOffsets);
+    if (m_snapshot->UpdateSnapshot(m_TmpOffsets))
+      r_listener.OnTemperamentOffsetsChanged(*m_snapshot);
+
+    // a master that starts running in the equal temperament changes no
+    // offset, so the status is compared on its own
+    const wxString status = temperamentDescription.GetStatus();
 
     if (status != m_status) {
       m_status = status;
-      r_listener.OnTemperamentStatusChanged(*p_temperament);
+      r_listener.OnTemperamentStatusChanged(temperamentDescription, m_status);
     }
   }
 }
