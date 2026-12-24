@@ -132,8 +132,8 @@ void GOTestTemperament::TestMtsEspOffsetsByNoteNumber() {
   // a fake master: every note is retuned by its note number in cents
   auto oSource = std::make_unique<GOTestMtsEspSource>();
 
-  oSource->f_GetRetuning
-    = [](unsigned noteNumber) { return noteNumber / 100.0; };
+  for (unsigned n = oSource->m_retunings.size(), i = 0; i < n; i++)
+    oSource->m_retunings[i] = i / 100.0;
 
   const GOTemperamentMtsEsp temperament(std::move(oSource));
 
@@ -171,12 +171,10 @@ void GOTestTemperament::TestMtsEspOffsetsByNoteNumber() {
 }
 
 void GOTestTemperament::TestMtsEspStatus() {
-  bool hasMaster = false;
-  wxString scaleName = wxT("Meantone");
   auto oSource = std::make_unique<GOTestMtsEspSource>();
+  GOTestMtsEspSource *pSource = oSource.get();
 
-  oSource->f_HasMaster = [&hasMaster] { return hasMaster; };
-  oSource->f_GetScaleName = [&scaleName] { return scaleName; };
+  pSource->m_ScaleName = wxT("Meantone");
 
   const GOTemperamentMtsEsp temperament(std::move(oSource));
 
@@ -186,17 +184,17 @@ void GOTestTemperament::TestMtsEspStatus() {
   GOAssert(
     temperament.GetStatus() == _("no master"),
     "Without a master the status should say so, not the local scale name");
-  hasMaster = true;
+  pSource->m_IsMasterRunning = true;
   GOAssert(
     temperament.GetStatus() == wxT("Meantone"),
     "With a master the status should be the name of its scale");
-  scaleName = wxT("werckmeister_III_well_temperament");
+  pSource->m_ScaleName = wxT("werckmeister_III_well_temperament");
   GOAssert(
     temperament.GetStatus() == wxT("werckmeister_II..."),
     "A word of the scale name too long for the label should be shortened, "
     "got: "
       + temperament.GetStatus().ToStdString());
-  scaleName = wxEmptyString;
+  pSource->m_ScaleName = wxEmptyString;
   GOAssert(
     temperament.GetStatus() == _("connected"),
     "With a master whose scale has no name the status should be connected");

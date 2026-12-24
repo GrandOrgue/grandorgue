@@ -136,6 +136,7 @@ public:
   /**
    * Returns the auto tuning pitch offset of the node: the sum of the
    * effective PitchCorrection and AutoTuningCorrection
+   * @return pitch offset in cents
    */
   float GetEffectiveAutoTuningPitchOffset() const {
     return GetEffectivePitchCorrection() + GetEffectiveAutoTuningCorection();

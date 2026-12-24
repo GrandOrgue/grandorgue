@@ -11,13 +11,14 @@
 #include "model/GORank.h"
 #include "model/GOSoundingPipe.h"
 #include "model/GOWindchest.h"
+#include "sound/dsp-kernels/GOSoundConversions.h"
 #include "temperaments/GOTemperamentCent.h"
 #if defined(GO_USE_MTS_ESP)
 #include "temperaments/GOTemperamentMtsEsp.h"
 #endif // GO_USE_MTS_ESP
 
 #if defined(GO_USE_MTS_ESP)
-#include "GOTestMtsEspSource.h"
+#include "../temperaments/GOTestMtsEspSource.h"
 #endif // GO_USE_MTS_ESP
 #include "GOTestScope.h"
 
@@ -49,8 +50,8 @@ void GOTestSoundingPipe::TestTemperamentByNoteNumber() {
   // a fake master: every note is retuned by its note number in cents
   auto oSource = std::make_unique<GOTestMtsEspSource>();
 
-  oSource->f_GetRetuning
-    = [](unsigned noteNumber) { return noteNumber / 100.0; };
+  for (unsigned n = oSource->m_retunings.size(), i = 0; i < n; i++)
+    oSource->m_retunings[i] = i / 100.0;
 
   const GOTemperamentMtsEsp temperament(std::move(oSource));
   GORank rank(*this->controller);
@@ -72,15 +73,19 @@ void GOTestSoundingPipe::TestTemperamentByNoteNumber() {
     std::abs(pipe73.m_TemperamentOffset - 73) < 1e-3,
     "The pipe of note 73 should get the offset of note 73, not of its pitch "
     "class");
+
+  const double fixedCents
+    = GOSoundConversions::ratioToCents(pipeFixed.m_SoundProvider.GetTuning());
+
   this->GOAssert(
-    pipeFixed.m_TemperamentOffset == 0,
-    "A pipe that is not retuned should get no temperament offset");
+    std::abs(fixedCents) < 1e-2,
+    "A pipe that is not retuned should sound without the temperament offset");
 }
 
-void GOTestSoundingPipe::TestAbsolutePitchTemperament() {
+void GOTestSoundingPipe::TestTemperamentWithoutWindchestPitch() {
   // the MTS-ESP temperament over a fake master that stays in the equal
   // temperament
-  const GOTemperamentMtsEsp absoluteTemperament(
+  const GOTemperamentMtsEsp mtsEspTemperament(
     std::make_unique<GOTestMtsEspSource>());
   const GOTemperamentCent equalTemperament(
     wxT("Equal"), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -100,24 +105,25 @@ void GOTestSoundingPipe::TestAbsolutePitchTemperament() {
   pipe.m_PipeConfigNode.GetPipeConfig().SetAutoTuningCorrection(5);
 
   GOPipe &asPipe = pipe;
-  const auto fGetCents
-    = [&pipe]() { return 1200 * std::log2(pipe.m_SoundProvider.GetTuning()); };
+  const auto fGetCents = [&pipe]() {
+    return GOSoundConversions::ratioToCents(pipe.m_SoundProvider.GetTuning());
+  };
 
   asPipe.SetTemperament(equalTemperament);
   this->GOAssert(
     std::abs(fGetCents() - 100) < 1e-2,
     "In the equal temperament the corrections of all four levels should "
     "apply");
-  asPipe.SetTemperament(absoluteTemperament);
+  asPipe.SetTemperament(mtsEspTemperament);
   this->GOAssert(
     std::abs(fGetCents() - 20) < 1e-2,
-    "Under a temperament of absolute pitch only the rank and pipe corrections "
-    "should apply, so the pipe sounds at the master's pitch");
+    "Under the MTS-ESP temperament only the rank and pipe corrections should "
+    "apply, so the pipe sounds at the master's pitch");
   asPipe.SetTemperament(equalTemperament);
   this->GOAssert(
     std::abs(fGetCents() - 100) < 1e-2,
-    "Leaving the temperament of absolute pitch should restore the organ-wide "
-    "and windchest corrections");
+    "Leaving the MTS-ESP temperament should restore the organ-wide and "
+    "windchest corrections");
   organNode.GetPipeConfig().SetAutoTuningCorrection(0);
 }
 #endif // GO_USE_MTS_ESP
@@ -126,7 +132,7 @@ void GOTestSoundingPipe::run() {
   GO_RUN_TEST(TestAudioGroup())
 #if defined(GO_USE_MTS_ESP)
   GO_RUN_TEST(TestTemperamentByNoteNumber())
-  GO_RUN_TEST(TestAbsolutePitchTemperament())
+  GO_RUN_TEST(TestTemperamentWithoutWindchestPitch())
 #endif // GO_USE_MTS_ESP
 }
 

@@ -40,7 +40,7 @@
 #include "GOOrgan.h"
 #include "GOOrganController.h"
 #if defined(GO_USE_MTS_ESP)
-#include "GOTestMtsEspSource.h"
+#include "temperaments/GOTestMtsEspSource.h"
 #endif // GO_USE_MTS_ESP
 #include "GOTestScope.h"
 
@@ -464,18 +464,12 @@ void GOTestOrganController::TestClearResetsButtonShortcuts() {
 
 #if defined(GO_USE_MTS_ESP)
 void GOTestOrganController::TestTemperamentFollower() {
-  // a fake master whose tuning and connection the test changes
-  std::array<double, 128> retunings;
-  bool hasMaster = false;
-
-  retunings.fill(0);
-
+  // a fake master whose tuning and state the test changes
   auto oSource = std::make_unique<GOTestMtsEspSource>();
 
-  oSource->f_GetRetuning
-    = [&retunings](unsigned noteNumber) { return retunings[noteNumber]; };
-  oSource->f_HasMaster = [&hasMaster] { return hasMaster; };
-  oSource->f_GetScaleName = [] { return wxString(wxT("Meantone")); };
+  GOTestMtsEspSource *pSource = oSource.get();
+
+  pSource->m_ScaleName = wxT("Meantone");
 
   const GOTemperamentMtsEsp live(std::move(oSource));
   const wxString &label = controller->GetTemperamentLabel()->GetContent();
@@ -513,14 +507,14 @@ void GOTestOrganController::TestTemperamentFollower() {
     "Selecting the live temperament again should still follow it");
 
   // a change of the master reaches the pipe through the timer tick
-  retunings[61] = 0.25;
+  pSource->m_retunings[61] = 0.25;
   follower.HandleTimer();
   GOAssert(
     std::abs(pPipe->m_TemperamentOffset - 25) < 1e-3,
     "A changed tuning should be re-applied to the pipes of the organ");
 
-  // a master connecting is shown by the next tick
-  hasMaster = true;
+  // a started master is shown by the next tick
+  pSource->m_IsMasterRunning = true;
   follower.HandleTimer();
   GOAssert(
     label == wxT("MTS-ESP: Meantone"),
@@ -553,12 +547,12 @@ void GOTestOrganController::TestTemperamentFollower() {
   GOTemperamentFollower counting(*controller->m_timer, listener);
   ClearTemperamentOnExit clearCounting{counting};
 
-  retunings.fill(0);
-  hasMaster = false;
+  pSource->m_retunings.fill(0);
+  pSource->m_IsMasterRunning = false;
   counting.SetTemperament(live);
   counting.HandleTimer();
   GOAssert(nChanges == 0, "An unchanged tuning should not be re-applied");
-  retunings[61] = 0.25;
+  pSource->m_retunings[61] = 0.25;
   counting.HandleTimer();
   counting.HandleTimer();
   GOAssert(
@@ -568,10 +562,10 @@ void GOTestOrganController::TestTemperamentFollower() {
   GOAssert(
     nStatusChanges == 0,
     "A changed tuning alone should not report a status change");
-  // a master connecting with the equal temperament changes no offset
-  retunings.fill(0);
+  // a master started with the equal temperament changes no offset
+  pSource->m_retunings.fill(0);
   counting.HandleTimer();
-  hasMaster = true;
+  pSource->m_IsMasterRunning = true;
   counting.HandleTimer();
   counting.HandleTimer();
   GOAssert(
@@ -582,7 +576,7 @@ void GOTestOrganController::TestTemperamentFollower() {
       + std::to_string(nChanges) + " tuning changes in all");
   // setting the same temperament again does not re-read it, so the change
   // is still reported by the next tick
-  retunings[61] = 0.75;
+  pSource->m_retunings[61] = 0.75;
   counting.SetTemperament(live);
   counting.HandleTimer();
   GOAssert(
@@ -590,7 +584,7 @@ void GOTestOrganController::TestTemperamentFollower() {
     "Setting the same temperament again should not hide a change, got: "
       + std::to_string(nChanges));
   counting.ClearTemperament();
-  retunings[61] = 0.5;
+  pSource->m_retunings[61] = 0.5;
   counting.HandleTimer();
   GOAssert(nChanges == 3, "A stopped follower should not re-apply");
 

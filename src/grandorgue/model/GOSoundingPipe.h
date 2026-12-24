@@ -45,6 +45,11 @@ private:
    * GOSoundEngine::StartSampler */
   unsigned m_WindchestN; // starts with 1
   unsigned m_AudioGroupID;
+  /**
+   * The offset of the current temperament for the note of the pipe, in cents.
+   * Set by SetTemperament() for every pipe, applied by UpdateTuning() only to
+   * a pipe that accepts retuning
+   */
   float m_TemperamentOffset;
   unsigned m_HarmonicNumber;
   float m_MinVolume;
@@ -54,18 +59,21 @@ private:
   int m_SampleMidiKeyNumber;
   float m_SampleMidiPitchFraction;
   bool m_RetunePipe;
+
   /**
    * Whether the current temperament is original-based, so the pipe keeps the
    * manual tuning. Set by SetTemperament(), read by UpdateTuning()
    */
   bool m_IsTemperamentOriginalBased;
+
   /**
-   * Whether the current temperament gives the absolute pitch of this pipe: the
-   * pipe accepts retuning and the temperament IsAbsolutePitch(). Set by
-   * SetTemperament() together with m_IsTemperamentOriginalBased, read by
-   * UpdateTuning()
+   * Whether the windchest pitch corrections apply under the current
+   * temperament: they do not if it sets the pitch of the whole organ itself.
+   * Set by SetTemperament() for every pipe, read by UpdateTuning() only for a
+   * pipe that accepts retuning
    */
-  bool m_IsTemperamentAbsolutePitch;
+  bool m_ShouldApplyWindchestPitchCorrections;
+
   GOSoundProviderWave m_SoundProvider;
   GOPipeConfigNode m_PipeConfigNode;
 
@@ -91,19 +99,15 @@ private:
    * @return pitch offset in cents
    */
   float GetAutoTuningPitchOffset() const;
+
   /**
-   * Returns the pitch corrections that GetAutoTuningPitchOffset() adds to the
-   * sample retuning - the sum of the effective PitchCorrection and
-   * AutoTuningCorrection - at the windchest node instead of the pipe node,
-   * that is the windchest and organ-wide ones without the rank and pipe ones;
-   * only for a temperament of absolute pitch, which sounds at the pitch the
-   * master gives
-   *
-   * The windchest node is the parent of the rank node, and the effective
-   * corrections of a node add its own settings to the effective ones of its
-   * parents
-   *
-   * @return pitch offset in cents
+   * The auto tuning windchest pitch offset of the pipe is the sum of the
+   * effective PitchCorrection and AutoTuningCorrection of its windchest node,
+   * so it includes the organ-wide ones but not the rank and pipe ones.
+   * GetAutoTuningPitchOffset() adds it to the sample retuning, and
+   * UpdateTuning() subtracts it when the windchest pitch corrections should
+   * not apply
+   * @return the offset in cents
    */
   float GetAutoTuningWindchestPitchOffset() const;
   void Validate();
