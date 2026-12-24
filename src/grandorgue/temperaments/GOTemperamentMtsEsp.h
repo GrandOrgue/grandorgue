@@ -21,7 +21,7 @@
  * from the equal temperament. Without a master it is 0 for every note, so the
  * organ plays in the equal temperament at A = 440 Hz. The offsets change
  * whenever the master changes its tuning, so the temperament is live. Its
- * status tells whether a master is connected and the name of its scale.
+ * status tells whether a master is running and the name of its scale.
  *
  * The temperament reads the master through a Source: the MTS-ESP library by
  * default, a fake one in the tests.
@@ -54,23 +54,28 @@ public:
     virtual ~Source() {}
 
     /**
-     * Returns the retuning in semitones of a MIDI note number
-     * 0-MAX_NOTE_NUMBER from the equal temperament
+     * Gives the master's retuning of a note from the equal temperament
+     * @param noteNumber the MIDI note number, 0-MAX_NOTE_NUMBER
+     * @return the retuning in semitones
      */
     virtual double GetRetuning(unsigned noteNumber) = 0;
 
     /**
-     * Returns whether a master is connected
+     * Tells whether a master is running, i.e. registered in the MTS-ESP
+     * library
+     * @return true if a master is running
      */
-    virtual bool HasMaster() = 0;
+    virtual bool IsMasterRunning() = 0;
 
     /**
-     * Returns the name of the master's scale, empty if it has none
+     * Gives the name of the master's scale
+     * @return the name, empty if the master has none
      */
     virtual wxString GetScaleName() = 0;
   };
 
 private:
+  /** The source the temperament reads the master from */
   std::unique_ptr<Source> o_source;
 
   /**
@@ -80,8 +85,10 @@ private:
   static unsigned foldNoteNumber(unsigned noteNumber);
 
   /**
-   * Returns the name with every word longer than MAX_WORD_LENGTH cut to that
-   * length, ending with "..."
+   * Shortens every word of the name longer than MAX_WORD_LENGTH to that
+   * length, ending it with "..."
+   * @param name the scale name of the master
+   * @return the name with the long words shortened
    */
   static wxString shortenLongWords(const wxString &name);
 
@@ -93,6 +100,7 @@ public:
 
   /**
    * Creates the temperament reading the given source (for tests)
+   * @param oSource the source to read the master from
    */
   explicit GOTemperamentMtsEsp(std::unique_ptr<Source> oSource);
 
@@ -111,14 +119,17 @@ public:
   unsigned GetNLiveNotes() const override { return MAX_NOTE_NUMBER + 1; }
 
   /**
-   * The organ sounds at the pitch the master gives, so the organ-wide and
-   * windchest pitch corrections do not apply
+   * The organ sounds at the pitch the master gives, so the windchest pitch
+   * corrections, which include the organ-wide ones, do not apply
+   * @return false, as the master sets the pitch of the whole organ
    */
-  bool IsAbsolutePitch() const override { return true; }
+  bool ShouldApplyWindchestPitchCorrections() const override { return false; }
 
   /**
-   * Returns the name of the master's scale ("connected" if it has none), or
-   * "no master". Words of the name longer than MAX_WORD_LENGTH are shortened
+   * The status shows the name of the master's scale, "connected" if a running
+   * master has none, or "no master". The words of the name longer than
+   * MAX_WORD_LENGTH are shortened
+   * @return the status text
    */
   wxString GetStatus() const override;
 };

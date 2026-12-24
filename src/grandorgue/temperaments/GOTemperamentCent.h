@@ -8,6 +8,8 @@
 #ifndef GOTEMPERAMENTCENT_H
 #define GOTEMPERAMENTCENT_H
 
+#include "sound/dsp-kernels/GOSoundConversions.h"
+
 #include "GOTemperament.h"
 
 class GOTemperamentCent : public GOTemperament {
@@ -47,8 +49,15 @@ public:
   GOTemperamentCent(
     wxString name, wxString title, wxString group, wxString groupTitle);
 
-  virtual float GetOffset(unsigned noteNumber) const override {
-    return m_Tuning[noteNumber % 12];
+  /**
+   * Returns the offset of the note's pitch class from the table: unlike a
+   * temperament in general, a cent temperament gives all the octaves of a
+   * note the same offset
+   * @param noteNumber the MIDI note number of the pipe
+   * @return the offset in cents
+   */
+  float GetOffset(unsigned noteNumber) const override {
+    return m_Tuning[noteNumber % GOSoundConversions::N_NOTES_PER_OCTAVE];
   }
 };
 

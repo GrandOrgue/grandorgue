@@ -25,7 +25,8 @@ private:
    * offset; most of the built-in ones have non-zero offsets
    */
   void TestNotLiveOffsetsRepeatEveryOctave();
-  /** A cent temperament gives a note the offset of its pitch class, also >127
+  /**
+   * A cent temperament gives a note the offset of its pitch class, also >127
    */
   void TestCentOffsetsByPitchClass();
 #if defined(GO_USE_MTS_ESP)

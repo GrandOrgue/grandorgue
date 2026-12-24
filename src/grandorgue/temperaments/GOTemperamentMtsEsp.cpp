@@ -7,12 +7,13 @@
 #include "GOTemperamentMtsEsp.h"
 
 #include <cassert>
-#include <memory>
 #include <utility>
 
 #include <libMTSClient.h>
 #include <wx/arrstr.h>
 #include <wx/intl.h>
+
+#include "sound/dsp-kernels/GOSoundConversions.h"
 
 namespace {
 /**
@@ -30,10 +31,12 @@ class GOMtsEspClientSource : public GOTemperamentMtsEsp::Source {
 private:
   using ClientPtr = std::unique_ptr<MTSClient, void (*)(MTSClient *)>;
 
+  /** The MTS-ESP client, registered at the first reading */
   ClientPtr o_client;
 
   /**
-   * Returns the client, registering it first if it is not registered yet
+   * Registers the client if it is not registered yet
+   * @return the registered client
    */
   MTSClient *EnsureClientRegistered();
 
@@ -41,13 +44,23 @@ public:
   /** Creates the source with the MTS-ESP client not registered yet */
   GOMtsEspClientSource() : o_client(nullptr, MTS_DeregisterClient) {}
 
-  /** Returns the master's retuning of a note in semitones, for all channels */
+  /**
+   * Reads the master's retuning of a note for all MIDI channels
+   * @param noteNumber the MIDI note number, 0-MAX_NOTE_NUMBER
+   * @return the retuning in semitones
+   */
   double GetRetuning(unsigned noteNumber) override;
 
-  /** Returns whether a master is connected */
-  bool HasMaster() override;
+  /**
+   * Asks the MTS-ESP library whether a master is registered in it
+   * @return true if a master is running
+   */
+  bool IsMasterRunning() override;
 
-  /** Returns the name of the master's scale, empty if it has none */
+  /**
+   * Reads the name of the master's scale
+   * @return the name, empty if the master has none
+   */
   wxString GetScaleName() override;
 };
 
@@ -59,12 +72,13 @@ MTSClient *GOMtsEspClientSource::EnsureClientRegistered() {
 
 double GOMtsEspClientSource::GetRetuning(unsigned noteNumber) {
   assert(noteNumber <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER);
+
   // channel -1: the master's tuning for all channels
   return MTS_RetuningInSemitones(
     EnsureClientRegistered(), static_cast<char>(noteNumber), -1);
 }
 
-bool GOMtsEspClientSource::HasMaster() {
+bool GOMtsEspClientSource::IsMasterRunning() {
   return MTS_HasMaster(EnsureClientRegistered());
 }
 
@@ -81,17 +95,19 @@ GOTemperamentMtsEsp::GOTemperamentMtsEsp(std::unique_ptr<Source> oSource)
     o_source(std::move(oSource)) {}
 
 // 116-127 is the highest octave of the MTS-ESP note range
-static const unsigned FIRST_FOLDED_NOTE
-  = GOTemperamentMtsEsp::MAX_NOTE_NUMBER - 11;
+static const unsigned FIRST_FOLDED_NOTE = GOTemperamentMtsEsp::MAX_NOTE_NUMBER
+  + 1 - GOSoundConversions::N_NOTES_PER_OCTAVE;
 
 unsigned GOTemperamentMtsEsp::foldNoteNumber(unsigned noteNumber) {
-  return noteNumber <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER
-    ? noteNumber
-    : FIRST_FOLDED_NOTE + (noteNumber - FIRST_FOLDED_NOTE) % 12;
+  return noteNumber <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER ? noteNumber
+                                                            : FIRST_FOLDED_NOTE
+      + (noteNumber - FIRST_FOLDED_NOTE)
+        % GOSoundConversions::N_NOTES_PER_OCTAVE;
 }
 
 wxString GOTemperamentMtsEsp::shortenLongWords(const wxString &name) {
   const wxString ellipsis = wxT("...");
+
   // '\0': no escape character, a backslash in the name stays as it is
   wxArrayString words = wxSplit(name, ' ', '\0');
 
@@ -102,15 +118,16 @@ wxString GOTemperamentMtsEsp::shortenLongWords(const wxString &name) {
 }
 
 float GOTemperamentMtsEsp::GetOffset(unsigned noteNumber) const {
-  return 100 * o_source->GetRetuning(foldNoteNumber(noteNumber));
+  return GOSoundConversions::CENTS_PER_NOTE
+    * o_source->GetRetuning(foldNoteNumber(noteNumber));
 }
 
 wxString GOTemperamentMtsEsp::GetStatus() const {
   wxString status = _("no master");
 
-  // the scale name is read only from a connected master: without one the
+  // the scale name is read only from a running master: without one the
   // client gives the name of its own local table
-  if (o_source->HasMaster()) {
+  if (o_source->IsMasterRunning()) {
     const wxString scaleName = o_source->GetScaleName();
 
     status = scaleName.IsEmpty() ? _("connected") : shortenLongWords(scaleName);

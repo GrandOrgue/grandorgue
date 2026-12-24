@@ -552,25 +552,26 @@ Opens a bunch of menus and sub menus allowing to select a new tuning temperament
             AutoTuningCorrection of the organ settings, which the pitch
             buttons of the setter also change) do not apply while this item
             is selected, those of single ranks and pipes do. Pipes that the
-            sample set does not allow to retune (<emphasis>AcceptsRetuning
-            </emphasis>=N, such as noises) follow no temperament and keep
-            all their pitch corrections. While this item is selected and no
-            master is connected, whether no master has ever been started or
-            it has quit, the organ is retuned to the equal temperament at
-            A = 440 Hz, not to its original tuning; select <emphasis>Original
-            temperament</emphasis> for that. The temperament label in the
-            Master Controls panel shows the state of the master:
-            <emphasis>MTS-ESP:</emphasis> followed by the name of the
-            master's scale (a word too long for the label is shortened with
-            "..."), <emphasis>connected</emphasis> for a scale without a
-            name, or <emphasis>no master</emphasis>. A master that crashed
-            may still be shown as connected until it is started again.
+            sample set does not allow to retune
+            (<emphasis>AcceptsRetuning=N</emphasis>, such as noises) follow
+            no temperament and keep all their pitch corrections. While this
+            item is selected and no master is running, whether no master has
+            ever been started or it has quit, the organ is retuned to the
+            equal temperament at A = 440 Hz, not to its original tuning;
+            select <emphasis>Original temperament</emphasis> for that. The
+            temperament label in the Master Controls panel shows the state of
+            the master: <emphasis>MTS-ESP:</emphasis> followed by the name of
+            the master's scale (a word too long for the label is shortened
+            with "..."), <emphasis>connected</emphasis> for a running master
+            whose scale has no name, or <emphasis>no master</emphasis>. A
+            master that crashed may still appear in the label until it is
+            started again.
           </para>
 
           <para>
             To use this item, the MTS-ESP runtime library installed by any
             ODDSound MTS-ESP product must be present on the system;
-            GrandOrgue loads it at start and connects to a running master
+            GrandOrgue loads it at start and follows a running master
             automatically. It is looked for only at the place where the
             ODDSound installers put it: LIBMTS.dll in the MTS-ESP folder of
             the common program files on Windows,
@@ -584,7 +585,7 @@ Opens a bunch of menus and sub menus allowing to select a new tuning temperament
             User temperaments that are added in the <link
             linkend="temperamentTab">Temperaments tab</link> are
             dynamically displayed at the end of this menu, after the
-            MTS-ESP item
+            MTS-ESP item.
           </para>
           <para/>
           <mediaobject><imageobject><imagedata fileref="images/custom_temperaments.png" /></imageobject></mediaobject>

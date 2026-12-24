@@ -33,30 +33,6 @@ public:
     bool isOriginalBased = true);
   virtual ~GOTemperament();
 
-  /**
-   * The number of the first note numbers whose offsets may change while the
-   * temperament is selected (an external tuning source), so they have to be
-   * re-read periodically. Any higher note number has the offset of one of
-   * them. 0 if the offsets never change
-   */
-  virtual unsigned GetNLiveNotes() const { return 0; }
-  /**
-   * Whether the offsets may change while the temperament is selected
-   */
-  bool IsLive() const { return GetNLiveNotes() > 0; }
-  /**
-   * Whether the offsets give the absolute pitch (an external tuning source):
-   * then the organ-wide and windchest pitch corrections do not apply, so the
-   * pipes sound at the pitch of the source. Only for a temperament that is not
-   * original-based
-   */
-  virtual bool IsAbsolutePitch() const { return false; }
-  /**
-   * A short text on the current state of the temperament, shown after its
-   * title in the temperament label of the organ (e.g. whether an external
-   * tuning source is connected); empty if the temperament has no state
-   */
-  virtual wxString GetStatus() const { return wxEmptyString; }
   wxString GetName() const;
   wxString GetTitle() const;
   wxString GetGroup() const;
@@ -64,12 +40,45 @@ public:
   bool IsTemperamentOriginalBased() const {
     return m_IsTemperamentOriginalBased;
   }
+
   /**
-   * Returns the offset of a pipe. If m_IsTemperamentOriginalBased it is the
-   * deviation from the original temperament else the deviation from the equal
-   * temperament
+   * The number of the first note numbers whose offsets may change while the
+   * temperament is selected (an external tuning source), so they have to be
+   * re-read periodically. Any higher note number has the offset of one of
+   * them
+   * @return the number of the live notes, 0 if the offsets never change
+   */
+  virtual unsigned GetNLiveNotes() const { return 0; }
+
+  /**
+   * Whether the offsets may change while the temperament is selected
+   * @return true if the temperament has live notes
+   */
+  bool IsLive() const { return GetNLiveNotes() > 0; }
+
+  /**
+   * Whether the pitch corrections of the organ and windchest levels apply
+   * under the temperament. They do not if it sets the pitch of the whole
+   * organ itself (an external tuning source); those of the rank and pipe
+   * levels always apply. An original-based temperament always applies them
+   * @return true if the organ and windchest pitch corrections apply
+   */
+  virtual bool ShouldApplyWindchestPitchCorrections() const { return true; }
+
+  /**
+   * A short text on the current state of the temperament, shown after its
+   * title in the temperament label of the organ (e.g. whether an external
+   * tuning source is running)
+   * @return the status text, empty if the temperament has no state
+   */
+  virtual wxString GetStatus() const { return wxEmptyString; }
+
+  /**
+   * The offset of a pipe is its deviation from the original temperament for an
+   * original-based temperament, otherwise from the equal temperament. It may
+   * depend on the octave of the note, not only on its pitch class
    * @param noteNumber the MIDI note number of the pipe
-   * @return the offset in cents
+   * @return the offset of the pipe in cents
    */
   virtual float GetOffset(unsigned noteNumber) const;
 };
