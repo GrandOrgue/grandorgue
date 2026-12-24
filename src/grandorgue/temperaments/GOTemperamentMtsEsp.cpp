@@ -91,19 +91,8 @@ GOTemperamentMtsEsp::GOTemperamentMtsEsp()
   : GOTemperamentMtsEsp(std::make_unique<GOMtsEspClientSource>()) {}
 
 GOTemperamentMtsEsp::GOTemperamentMtsEsp(std::unique_ptr<Source> oSource)
-  : GOTemperament(wxTRANSLATE("MTS-ESP"), wxEmptyString, false),
+  : GOTemperamentLive(wxTRANSLATE("MTS-ESP"), wxEmptyString, false),
     o_source(std::move(oSource)) {}
-
-// 116-127 is the highest octave of the MTS-ESP note range
-static const unsigned FIRST_FOLDED_NOTE = GOTemperamentMtsEsp::MAX_NOTE_NUMBER
-  + 1 - GOSoundConversions::N_NOTES_PER_OCTAVE;
-
-unsigned GOTemperamentMtsEsp::foldNoteNumber(unsigned noteNumber) {
-  return noteNumber <= GOTemperamentMtsEsp::MAX_NOTE_NUMBER ? noteNumber
-                                                            : FIRST_FOLDED_NOTE
-      + (noteNumber - FIRST_FOLDED_NOTE)
-        % GOSoundConversions::N_NOTES_PER_OCTAVE;
-}
 
 wxString GOTemperamentMtsEsp::shortenLongWords(const wxString &name) {
   const wxString ellipsis = wxT("...");
@@ -117,9 +106,17 @@ wxString GOTemperamentMtsEsp::shortenLongWords(const wxString &name) {
   return wxJoin(words, ' ', '\0');
 }
 
-float GOTemperamentMtsEsp::GetOffset(unsigned noteNumber) const {
-  return GOSoundConversions::CENTS_PER_NOTE
-    * o_source->GetRetuning(foldNoteNumber(noteNumber));
+void GOTemperamentMtsEsp::FetchLiveOffsets(
+  std::vector<float> &outOffsets) const {
+  const unsigned nLiveNotes = MAX_NOTE_NUMBER + 1;
+
+  outOffsets.resize(nLiveNotes);
+
+  float *pOffset = outOffsets.data();
+
+  for (unsigned noteI = 0; noteI < nLiveNotes; ++noteI)
+    *pOffset++
+      = GOSoundConversions::CENTS_PER_NOTE * o_source->GetRetuning(noteI);
 }
 
 wxString GOTemperamentMtsEsp::GetStatus() const {

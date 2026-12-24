@@ -7,6 +7,8 @@
 #ifndef GOTEMPERAMENTFOLLOWERLISTENER_H
 #define GOTEMPERAMENTFOLLOWERLISTENER_H
 
+#include <wx/string.h>
+
 class GOTemperament;
 
 /**
@@ -18,15 +20,23 @@ public:
   virtual ~GOTemperamentFollowerListener() {}
 
   /**
-   * Called with the followed temperament when its offsets have changed
+   * Called with the snapshot of the followed temperament when its offsets
+   * have changed
+   * @param temperament the snapshot of the followed temperament, to be applied
+   *   to the pipes
    */
   virtual void OnTemperamentOffsetsChanged(const GOTemperament &temperament)
     = 0;
 
   /**
    * Called with the followed temperament when its status has changed
+   * @param temperament the followed temperament, whose title is shown with the
+   *   status
+   * @param newStatus the new status of the temperament
    */
-  virtual void OnTemperamentStatusChanged(const GOTemperament &temperament) = 0;
+  virtual void OnTemperamentStatusChanged(
+    const GOTemperament &temperament, const wxString &newStatus)
+    = 0;
 };
 
 #endif /* GOTEMPERAMENTFOLLOWERLISTENER_H */

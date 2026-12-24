@@ -42,21 +42,6 @@ public:
   }
 
   /**
-   * The number of the first note numbers whose offsets may change while the
-   * temperament is selected (an external tuning source), so they have to be
-   * re-read periodically. Any higher note number has the offset of one of
-   * them
-   * @return the number of the live notes, 0 if the offsets never change
-   */
-  virtual unsigned GetNLiveNotes() const { return 0; }
-
-  /**
-   * Whether the offsets may change while the temperament is selected
-   * @return true if the temperament has live notes
-   */
-  bool IsLive() const { return GetNLiveNotes() > 0; }
-
-  /**
    * Whether the pitch corrections of the organ and windchest levels apply
    * under the temperament. They do not if it sets the pitch of the whole
    * organ itself (an external tuning source); those of the rank and pipe

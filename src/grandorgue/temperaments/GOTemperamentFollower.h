@@ -7,24 +7,25 @@
 #ifndef GOTEMPERAMENTFOLLOWER_H
 #define GOTEMPERAMENTFOLLOWER_H
 
+#include <optional>
 #include <vector>
 
 #include <wx/string.h>
 
+#include "GOTemperamentLive.h"
 #include "GOTimerCallback.h"
 
-class GOTemperament;
 class GOTemperamentFollowerListener;
 class GOTimer;
 
 /**
- * Re-reads a live temperament (GOTemperament::IsLive()) periodically and
- * reports to the listener when its offsets have changed, so the organ can
- * re-apply it, and when its status (GOTemperament::GetStatus()) has changed, so
- * the organ can show it.
+ * Fetches the offsets of a live temperament (GOTemperamentLive) periodically
+ * into its snapshot and reports to the listener when they have changed, so
+ * the organ can re-apply the snapshot, and when its status
+ * (GOTemperament::GetStatus()) has changed, so the organ can show it.
  *
- * It runs on the GOTimer of the organ, on the main thread. SetTemperament() and
- * ClearTemperament() may be called any number of times.
+ * It runs on the GOTimer of the organ, on the main thread. StartFollowing()
+ * and StopFollowing() may be called any number of times.
  */
 class GOTemperamentFollower : public GOTimerCallback {
 public:
@@ -36,60 +37,63 @@ public:
 private:
   GOTimer &r_timer;
   GOTemperamentFollowerListener &r_listener;
-  const GOTemperament *p_temperament = nullptr;
-  /**
-   * The last reported offsets of the first GetNLiveNotes() notes of the
-   * followed temperament
-   */
-  std::vector<float> m_offsets;
-  /**
-   * The buffer of the latest reading, kept to avoid an allocation per tick. It
-   * is swapped with m_offsets when the reading differs
-   */
-  std::vector<float> m_ReadOffsets;
-  /**
-   * The last reported status of the followed temperament
-   */
-  wxString m_status;
 
   /**
-   * Reads the offsets of the live notes of the followed temperament
+   * The updatable snapshot of the last offsets of the followed temperament,
+   * which the pipes are tuned by. Empty when nothing is followed: a selected
+   * temperament that is not live is not followed
    */
-  void ReadOffsets(std::vector<float> &outOffsets) const;
+  std::optional<GOTemperamentLive::Snapshot> m_snapshot;
+
+  /**
+   * The buffer that a tick fetches the live offsets into. It is a member
+   * rather than a local of HandleTimer(): a local vector would allocate its
+   * memory on every tick, while this one keeps it between the ticks
+   */
+  std::vector<float> m_TmpOffsets;
+
+  /** The last reported status of the followed temperament */
+  wxString m_status;
 
 public:
   /**
    * Creates a follower that runs on the timer and reports its findings to the
    * listener
+   * @param timer the timer of the organ, which calls HandleTimer(); it must
+   *   outlive the follower
+   * @param listener the receiver of the changes of the offsets and the status
    */
-  GOTemperamentFollower(
-    GOTimer &timer, GOTemperamentFollowerListener &listener);
-  /**
-   * Clears the followed temperament. The timer must be still alive if a
-   * temperament is followed
-   */
-  ~GOTemperamentFollower();
+  GOTemperamentFollower(GOTimer &timer, GOTemperamentFollowerListener &listener)
+    : r_timer(timer), r_listener(listener) {}
 
-  /**
-   * Sets the selected temperament: follows it if it is live, otherwise stops
-   * following. Does nothing if the temperament is already set
-   */
-  void SetTemperament(const GOTemperament &temperament);
-
-  /**
-   * Clears the followed temperament: stops the timer. Does nothing if nothing
-   * is followed
-   */
-  void ClearTemperament();
+  /** Stops following */
+  ~GOTemperamentFollower() { StopFollowing(); }
 
   /**
    * Whether a live temperament is being followed
+   * @return true if a live temperament is followed
    */
-  bool IsFollowing() const { return p_temperament; }
+  bool IsFollowing() const { return m_snapshot.has_value(); }
 
   /**
-   * Re-reads the followed temperament and reports to the listener if any
-   * offset or the status differs from the last reading. Called by the timer
+   * Starts following the selected temperament if it is live, otherwise stops
+   * following. Starting to follow the same temperament again changes nothing
+   * @param temperament the description of the selected temperament
+   * @return what to apply to the pipes: the snapshot of the temperament if it
+   *   is live, otherwise the temperament itself
+   */
+  const GOTemperament &StartFollowing(const GOTemperament &temperament);
+
+  /**
+   * Stops following: unregisters from the timer and drops the snapshot. Does
+   * nothing if nothing is followed
+   */
+  void StopFollowing();
+
+  /**
+   * Fetches the offsets and the status of the followed temperament again; if
+   * any offset differs, updates the snapshot and reports it to the listener,
+   * and so does it with the status. Called by the timer
    */
   void HandleTimer() override;
 };

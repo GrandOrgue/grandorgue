@@ -1074,9 +1074,8 @@ void GOOrganController::Reset() {
 }
 
 void GOOrganController::UpdateTemperamentLabel(
-  const GOTemperament &temperament) {
+  const GOTemperament &temperament, const wxString &status) {
   const wxString title = temperament.GetTitle();
-  const wxString status = temperament.GetStatus();
 
   m_TemperamentLabel.SetContent(
     status.IsEmpty() ? title : title + wxT(": ") + status);
@@ -1089,26 +1088,17 @@ void GOOrganController::ApplyTemperamentToRanks(
 }
 
 void GOOrganController::SetTemperament(const GOTemperament &temperament) {
-  // the follower reads the offsets and the status first (unless it follows
-  // this temperament already), so a change of them after the reading is
-  // applied by the next timer tick
-  o_TemperamentFollower->SetTemperament(temperament);
-  UpdateTemperamentLabel(temperament);
-  ApplyTemperamentToRanks(temperament);
+  // for a live temperament the pipes get the offsets of its snapshot, the
+  // same ones that the next tick of the follower compares with
+  const GOTemperament &appliedTemperament
+    = o_TemperamentFollower->StartFollowing(temperament);
+
+  UpdateTemperamentLabel(temperament, temperament.GetStatus());
+  ApplyTemperamentToRanks(appliedTemperament);
 }
 
 void GOOrganController::ClearTemperament() {
-  o_TemperamentFollower->ClearTemperament();
-}
-
-void GOOrganController::OnTemperamentOffsetsChanged(
-  const GOTemperament &temperament) {
-  ApplyTemperamentToRanks(temperament);
-}
-
-void GOOrganController::OnTemperamentStatusChanged(
-  const GOTemperament &temperament) {
-  UpdateTemperamentLabel(temperament);
+  o_TemperamentFollower->StopFollowing();
 }
 
 void GOOrganController::SetTemperament(const wxString &name) {

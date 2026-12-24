@@ -6,7 +6,6 @@
 
 #include "GOTestOrganController.h"
 
-#include <array>
 #include <cmath>
 #include <memory>
 #include <set>
@@ -62,6 +61,41 @@ static const wxString BROKEN_ENCLOSURE_ODF_PATH
 static const wxString BROKEN_GENERAL_ODF_PATH
   = wxT(GO_TEST_RESOURCES_DIR "/broken-general.organ");
 
+#if defined(GO_USE_MTS_ESP)
+namespace {
+/** Counts the changes that a follower reports */
+class CountingListener : public GOTemperamentFollowerListener {
+public:
+  /** The number of the reported changes of the offsets */
+  unsigned m_NChanges = 0;
+
+  /** The number of the reported changes of the status */
+  unsigned m_NStatusChanges = 0;
+
+  /** Counts a change of the offsets */
+  void OnTemperamentOffsetsChanged(const GOTemperament &) override {
+    ++m_NChanges;
+  }
+
+  /** Counts a change of the status */
+  void OnTemperamentStatusChanged(
+    const GOTemperament &, const wxString &) override {
+    ++m_NStatusChanges;
+  }
+};
+
+/**
+ * Stops the follower however a test ends, before the temperament of the test
+ * is destroyed
+ */
+struct ClearTemperamentOnExit {
+  GOTemperamentFollower &r_follower;
+
+  ~ClearTemperamentOnExit() { r_follower.StopFollowing(); }
+};
+} // namespace
+#endif // GO_USE_MTS_ESP
+
 static class GOTestProgressMonitor : public GOProgressMonitor {
 public:
   void Setup(long max, const wxString &title, const wxString &msg) override {}
@@ -84,7 +118,10 @@ void GOTestOrganController::run() {
     GO_RUN_TEST(TestClearResetsSetterButtons())
     GO_RUN_TEST(TestClearResetsButtonShortcuts())
 #if defined(GO_USE_MTS_ESP)
-    GO_RUN_TEST(TestTemperamentFollower())
+    GO_RUN_TEST(TestLiveTemperamentSelection())
+    GO_RUN_TEST(TestLiveTemperamentReachesPipes())
+    GO_RUN_TEST(TestTemperamentFollowerChanges())
+    GO_RUN_TEST(TestClearStopsFollowing())
 #endif // GO_USE_MTS_ESP
   } catch (const wxString &e) {
     throw GOTestException(
@@ -463,48 +500,63 @@ void GOTestOrganController::TestClearResetsButtonShortcuts() {
 }
 
 #if defined(GO_USE_MTS_ESP)
-void GOTestOrganController::TestTemperamentFollower() {
-  // a fake master whose tuning and state the test changes
-  auto oSource = std::make_unique<GOTestMtsEspSource>();
-
-  GOTestMtsEspSource *pSource = oSource.get();
-
-  pSource->m_ScaleName = wxT("Meantone");
-
-  const GOTemperamentMtsEsp live(std::move(oSource));
-  const wxString &label = controller->GetTemperamentLabel()->GetContent();
-  const GOTemperament fixed(wxT("Fixed"));
-  GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
-  // clears the followed temperament however the test ends, before `live` is
-  // destroyed
-  struct ClearTemperamentOnExit {
-    GOTemperamentFollower &r_follower;
-
-    ~ClearTemperamentOnExit() { r_follower.ClearTemperament(); }
-  } clearTemperament{follower};
-
-  // a rank with one retuned pipe of note 61, owned by the organ
+GOSoundingPipe *GOTestOrganController::AddRetunedPipe() {
   auto oRank = std::make_unique<GORank>(*controller);
 
   // the parent of a rank is its windchest node, here the organ
   oRank->GetPipeConfig().SetParent(&controller->GetRootPipeConfigNode());
+
   GOSoundingPipe *pPipe
     = new GOSoundingPipe(controller, oRank.get(), 1, 61, 8, 100, 100, true);
 
   oRank->AddPipe(pPipe);
   controller->AddRank(std::move(oRank));
+  return pPipe;
+}
+
+void GOTestOrganController::TestLiveTemperamentSelection() {
+  auto oSource = std::make_unique<GOTestMtsEspSource>();
+  const GOTemperamentMtsEsp live(std::move(oSource));
+  const GOTemperament fixed(wxT("Fixed"));
+  const wxString &label = controller->GetTemperamentLabel()->GetContent();
+  GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
+  ClearTemperamentOnExit stopFollowing{follower};
 
   controller->SetTemperament(live);
   GOAssert(
     follower.IsFollowing(), "Selecting a live temperament should follow it");
   GOAssert(
     label == wxT("MTS-ESP: ") + _("no master"),
-    "The label should show that no master is connected, got: "
+    "The label should show that no master is running, got: "
       + label.ToStdString());
   controller->SetTemperament(live);
   GOAssert(
     follower.IsFollowing(),
     "Selecting the live temperament again should still follow it");
+
+  controller->SetTemperament(fixed);
+  GOAssert(
+    label == wxT("Fixed"),
+    "A temperament without a status should show only its title, got: "
+      + label.ToStdString());
+  GOAssert(
+    !follower.IsFollowing(),
+    "Selecting a temperament that is not live should stop following");
+}
+
+void GOTestOrganController::TestLiveTemperamentReachesPipes() {
+  auto oSource = std::make_unique<GOTestMtsEspSource>();
+  GOTestMtsEspSource *pSource = oSource.get();
+
+  pSource->m_ScaleName = wxT("Meantone");
+
+  const GOTemperamentMtsEsp live(std::move(oSource));
+  const wxString &label = controller->GetTemperamentLabel()->GetContent();
+  GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
+  ClearTemperamentOnExit stopFollowing{follower};
+  const GOSoundingPipe *pPipe = AddRetunedPipe();
+
+  controller->SetTemperament(live);
 
   // a change of the master reaches the pipe through the timer tick
   pSource->m_retunings[61] = 0.25;
@@ -518,78 +570,77 @@ void GOTestOrganController::TestTemperamentFollower() {
   follower.HandleTimer();
   GOAssert(
     label == wxT("MTS-ESP: Meantone"),
-    "The label should show the scale of the connected master, got: "
+    "The label should show the scale of the running master, got: "
       + label.ToStdString());
 
-  controller->SetTemperament(fixed);
+  // the ranks of this test are not left to the next ones
+  controller->Clear();
+}
+
+void GOTestOrganController::TestTemperamentFollowerChanges() {
+  auto oSource = std::make_unique<GOTestMtsEspSource>();
+  GOTestMtsEspSource *pSource = oSource.get();
+  const GOTemperamentMtsEsp live(std::move(oSource));
+  CountingListener listener;
+  GOTemperamentFollower follower(*controller->m_timer, listener);
+  ClearTemperamentOnExit stopFollowing{follower};
+  const GOTemperament *pSnapshot = &follower.StartFollowing(live);
+
+  follower.HandleTimer();
   GOAssert(
-    label == wxT("Fixed"),
-    "A temperament without a status should show only its title, got: "
-      + label.ToStdString());
-  GOAssert(
-    !follower.IsFollowing(),
-    "Selecting a temperament that is not live should stop following");
+    listener.m_NChanges == 0, "An unchanged tuning should not be re-applied");
 
-  // the change detection, the timer's call made directly
-  struct CountingListener : public GOTemperamentFollowerListener {
-    unsigned nChanges = 0;
-    unsigned nStatusChanges = 0;
-
-    void OnTemperamentOffsetsChanged(const GOTemperament &) override {
-      ++nChanges;
-    }
-    void OnTemperamentStatusChanged(const GOTemperament &) override {
-      ++nStatusChanges;
-    }
-  } listener;
-  unsigned &nChanges = listener.nChanges;
-  unsigned &nStatusChanges = listener.nStatusChanges;
-  GOTemperamentFollower counting(*controller->m_timer, listener);
-  ClearTemperamentOnExit clearCounting{counting};
-
-  pSource->m_retunings.fill(0);
-  pSource->m_IsMasterRunning = false;
-  counting.SetTemperament(live);
-  counting.HandleTimer();
-  GOAssert(nChanges == 0, "An unchanged tuning should not be re-applied");
   pSource->m_retunings[61] = 0.25;
-  counting.HandleTimer();
-  counting.HandleTimer();
+  follower.HandleTimer();
+  follower.HandleTimer();
   GOAssert(
-    nChanges == 1,
+    listener.m_NChanges == 1,
     "A changed tuning should be re-applied once, got: "
-      + std::to_string(nChanges));
+      + std::to_string(listener.m_NChanges));
   GOAssert(
-    nStatusChanges == 0,
+    listener.m_NStatusChanges == 0,
     "A changed tuning alone should not report a status change");
+
   // a master started with the equal temperament changes no offset
   pSource->m_retunings.fill(0);
-  counting.HandleTimer();
+  follower.HandleTimer();
   pSource->m_IsMasterRunning = true;
-  counting.HandleTimer();
-  counting.HandleTimer();
+  follower.HandleTimer();
+  follower.HandleTimer();
   GOAssert(
-    nChanges == 2 && nStatusChanges == 1,
-    "A master connecting should report one status change and no tuning "
-    "change, got: "
-      + std::to_string(nStatusChanges) + " status and "
-      + std::to_string(nChanges) + " tuning changes in all");
-  // setting the same temperament again does not re-read it, so the change
+    listener.m_NChanges == 2 && listener.m_NStatusChanges == 1,
+    "A started master should report one status change and no tuning change, "
+    "got: "
+      + std::to_string(listener.m_NStatusChanges) + " status and "
+      + std::to_string(listener.m_NChanges) + " tuning changes in all");
+
+  // following the same temperament again does not re-read it, so the change
   // is still reported by the next tick
   pSource->m_retunings[61] = 0.75;
-  counting.SetTemperament(live);
-  counting.HandleTimer();
   GOAssert(
-    nChanges == 3,
-    "Setting the same temperament again should not hide a change, got: "
-      + std::to_string(nChanges));
-  counting.ClearTemperament();
+    &follower.StartFollowing(live) == pSnapshot,
+    "Following the same temperament again should give the same snapshot");
+  follower.HandleTimer();
+  GOAssert(
+    listener.m_NChanges == 3,
+    "Following the same temperament again should not hide a change, got: "
+      + std::to_string(listener.m_NChanges));
+
+  follower.StopFollowing();
   pSource->m_retunings[61] = 0.5;
-  counting.HandleTimer();
-  GOAssert(nChanges == 3, "A stopped follower should not re-apply");
+  follower.HandleTimer();
+  GOAssert(listener.m_NChanges == 3, "A stopped follower should not re-apply");
+}
+
+void GOTestOrganController::TestClearStopsFollowing() {
+  const GOTemperamentMtsEsp live(std::make_unique<GOTestMtsEspSource>());
+  GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
+  ClearTemperamentOnExit stopFollowing{follower};
+
+  AddRetunedPipe();
+  controller->SetTemperament(live);
 
   // clearing the organ stops following before the ranks are freed
-  controller->SetTemperament(live);
   controller->Clear();
   GOAssert(!follower.IsFollowing(), "Clearing the organ should stop following");
 }

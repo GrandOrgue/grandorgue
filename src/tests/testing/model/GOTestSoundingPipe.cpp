@@ -63,9 +63,16 @@ void GOTestSoundingPipe::TestTemperamentByNoteNumber() {
   GOSoundingPipe pipe73(this->controller, &rank, 1, 73, 8, 100, 100, true);
   GOSoundingPipe pipeFixed(this->controller, &rank, 1, 73, 8, 100, 100, false);
 
+  // the offsets of a live temperament reach the pipes through its snapshot
+  GOTemperamentLive::Snapshot snapshot(temperament);
+  std::vector<float> liveOffsets;
+
+  temperament.FetchLiveOffsets(liveOffsets);
+  snapshot.UpdateSnapshot(liveOffsets);
+
   // as a rank does: through GOPipe, where SetTemperament() is public
   for (GOPipe *pPipe : {&pipe61, &pipe73, &pipeFixed})
-    pPipe->SetTemperament(temperament);
+    pPipe->SetTemperament(snapshot);
   this->GOAssert(
     std::abs(pipe61.m_TemperamentOffset - 61) < 1e-3,
     "The pipe of note 61 should get the offset of note 61");

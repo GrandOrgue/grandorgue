@@ -260,6 +260,7 @@ temperaments/GOTemperament.cpp
 temperaments/GOTemperamentCent.cpp
 temperaments/GOTemperamentFollower.cpp
 temperaments/GOTemperamentList.cpp
+temperaments/GOTemperamentLive.cpp
 temperaments/GOTemperamentUser.cpp
 updater/GOUpdateChecker.cpp
 yaml/GOSaveableToYaml.cpp

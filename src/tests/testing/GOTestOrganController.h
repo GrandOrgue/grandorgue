@@ -12,6 +12,8 @@
 
 #include "GOTest.h"
 
+class GOSoundingPipe;
+
 class GOTestOrganController : public GOCommonControllerTest {
 
 private:
@@ -124,12 +126,34 @@ private:
   void TestClearResetsButtonShortcuts();
 
 #if defined(GO_USE_MTS_ESP)
-  /*
-   * A live temperament (MTS-ESP) is followed while it is selected, the
-   * follower re-applies it only when its offsets change, the temperament
-   * label shows its status when it changes, and clearing the organ stops it.
+  /**
+   * Adds a rank with one retuned pipe of note 61 to the organ
+   * @return the pipe, owned by the rank
    */
-  void TestTemperamentFollower();
+  GOSoundingPipe *AddRetunedPipe();
+
+  /*
+   * A live temperament (MTS-ESP) is followed while it is selected, and the
+   * temperament label shows its status.
+   */
+  void TestLiveTemperamentSelection();
+
+  /*
+   * A tick re-applies the changed offsets to the pipes of the organ and shows
+   * the changed status in the label.
+   */
+  void TestLiveTemperamentReachesPipes();
+
+  /*
+   * The follower reports the offsets and the status only when they change, and
+   * nothing when stopped.
+   */
+  void TestTemperamentFollowerChanges();
+
+  /*
+   * Clearing the organ stops following.
+   */
+  void TestClearStopsFollowing();
 #endif // GO_USE_MTS_ESP
 };
 
