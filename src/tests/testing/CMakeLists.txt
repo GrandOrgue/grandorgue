@@ -59,6 +59,7 @@ set(go_tests
     sound/GOTestWaveFileBuilder.cpp
     sound/mappers/GOTestPerfSoundEnclosureShelfMapper.cpp
     sound/mappers/GOTestSoundEnclosureShelfMapper.cpp
+    sound/mappers/GOTestSoundTremulantVibratoMapper.cpp
     sound/playing/GOTestPerfSoundPlayingFader.cpp
     sound/playing/GOTestReleaseAlignTable.cpp
     sound/playing/GOTestSoundItemAccessor.cpp
