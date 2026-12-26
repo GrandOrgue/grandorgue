@@ -20,7 +20,7 @@
 const std::string GOTestSoundTremulantTask::TEST_NAME
   = "GOTestSoundTremulantTask";
 
-using LoopPosition = GOSoundTypedBufferLoopBase::LoopPosition;
+using LoopPosition = GOSoundBufferLoopBase::LoopPosition;
 
 static constexpr unsigned N_FRAMES = TASK_TEST_N_FRAMES;
 static constexpr unsigned N_LOOP = TASK_TEST_N_LOOP;
@@ -279,7 +279,7 @@ void GOTestSoundTremulantTask::TestSwapWaveForm() {
   fixture.task.SwapWaveForm(oLonger);
   GOAssert(oLonger.get() == pOld, "the old wave form must come back");
   GOAssert(
-    fixture.task.m_position.GetNLoopFrames() == 2 * N_LOOP,
+    fixture.task.m_position.GetNFrames() == 2 * N_LOOP,
     "wrong new loop length");
   GOAssert(
     fixture.task.m_position.GetIndex() == 2 * pos,

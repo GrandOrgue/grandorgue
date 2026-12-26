@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <memory>
 
-#include "sound/buffer/GOSoundTypedBufferLoopMonoManaged.h"
+#include "sound/buffer/GOSoundTypedBufferMonoLoopManaged.h"
 #include "sound/dsp-kernels/GOSoundResample.h"
 
 /**
@@ -41,7 +41,7 @@
  * need not sum the increments of a chunk. Move-only.
  */
 class GOSoundVibratoPitchRateCurve
-  : public GOSoundTypedBufferLoopMonoManaged<uint16_t> {
+  : public GOSoundTypedBufferMonoLoopManaged<uint16_t> {
 public:
   /**
    * The lowest frequency ratio (1 + deviation) a curve accepts: two octaves

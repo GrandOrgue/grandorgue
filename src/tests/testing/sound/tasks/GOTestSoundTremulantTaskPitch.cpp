@@ -18,7 +18,7 @@
 const std::string GOTestSoundTremulantTaskPitch::TEST_NAME
   = "GOTestSoundTremulantTaskPitch";
 
-using LoopPosition = GOSoundTypedBufferLoopBase::LoopPosition;
+using LoopPosition = GOSoundBufferLoopBase::LoopPosition;
 using ChunkDescription = GOSoundVibratoPitchRateCurve::ChunkDescription;
 
 static constexpr unsigned N_FRAMES = TASK_TEST_N_FRAMES;

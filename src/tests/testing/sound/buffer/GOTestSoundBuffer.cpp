@@ -177,7 +177,7 @@ void GOTestSoundBuffer::TestEdgeCases() {
 
   GOSoundBuffer largeBuffer(largeData.data(), largeNChannels, largeNFrames);
 
-  GOAssert(largeBuffer.isValid(), "Large buffer should be valid");
+  GOAssert(largeBuffer.IsValid(), "Large buffer should be valid");
 
   GOAssert(
     largeBuffer.GetNBytes() == nItems * sizeof(GOSoundBuffer::Item),
@@ -197,7 +197,7 @@ void GOTestSoundBuffer::TestEdgeCases() {
 
   // SubBuffer of entire length
   GOSoundBuffer fullBuffer = largeBuffer.GetSubBuffer(0, largeNFrames);
-  GOAssert(fullBuffer.isValid(), "SubBuffer of full length should be valid");
+  GOAssert(fullBuffer.IsValid(), "SubBuffer of full length should be valid");
 
   GOAssert(
     fullBuffer.GetData() == largeData.data(),

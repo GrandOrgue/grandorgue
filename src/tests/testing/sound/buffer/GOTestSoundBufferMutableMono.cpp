@@ -196,18 +196,18 @@ void GOTestSoundBufferMutableMono::TestInvalidBuffer() {
   // Buffer with null pointer
   GOSoundBufferMutableMono nullBuffer(nullptr, 4);
   GOAssert(
-    !nullBuffer.isValid(), "Buffer with null data pointer should be invalid");
+    !nullBuffer.IsValid(), "Buffer with null data pointer should be invalid");
 
   // Buffer with zero frames
   float dummyData[1];
   GOSoundBufferMutableMono zeroFramesBuffer(dummyData, 0);
   GOAssert(
-    !zeroFramesBuffer.isValid(), "Buffer with 0 frames should be invalid");
+    !zeroFramesBuffer.IsValid(), "Buffer with 0 frames should be invalid");
 
   // Valid buffer with one frame
   float singleFrame = 1.0f;
   GOSoundBufferMutableMono singleBuffer(&singleFrame, 1);
-  GOAssert(singleBuffer.isValid(), "Buffer with 1 frame should be valid");
+  GOAssert(singleBuffer.IsValid(), "Buffer with 1 frame should be valid");
 
   GOAssert(
     singleBuffer.GetNItems() == 1,
@@ -225,7 +225,7 @@ void GOTestSoundBufferMutableMono::TestEdgeCases() {
 
   GOSoundBufferMutableMono largeBuffer(largeData.data(), largeNFrames);
 
-  GOAssert(largeBuffer.isValid(), "Large mono buffer should be valid");
+  GOAssert(largeBuffer.IsValid(), "Large mono buffer should be valid");
 
   // GetSubBuffer at the very end
   GOSoundBufferMutableMono lastFrame
@@ -235,7 +235,7 @@ void GOTestSoundBufferMutableMono::TestEdgeCases() {
   // GetSubBuffer of entire length
   GOSoundBufferMutableMono fullBuffer
     = largeBuffer.GetSubBuffer(0, largeNFrames);
-  GOAssert(fullBuffer.isValid(), "GetSubBuffer of full length should be valid");
+  GOAssert(fullBuffer.IsValid(), "GetSubBuffer of full length should be valid");
 
   GOAssert(
     fullBuffer.GetData() == largeData.data(),

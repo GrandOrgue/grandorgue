@@ -62,7 +62,7 @@ public:
   inline unsigned GetNChannels() const { return m_NChannels; }
   inline unsigned GetNFrames() const { return m_NFrames; }
 
-  inline bool isValid() const {
+  inline bool IsValid() const {
     return m_NChannels > 0 && m_NFrames > 0 && p_data;
   }
 

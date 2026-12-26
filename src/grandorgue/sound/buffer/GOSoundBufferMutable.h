@@ -33,8 +33,8 @@ public:
   template <typename BufferAType, typename BufferBType>
   static inline void assertBuffersCompatible(
     const BufferAType &bufferA, const BufferBType &bufferB) {
-    assert(bufferA.isValid());
-    assert(bufferB.isValid());
+    assert(bufferA.IsValid());
+    assert(bufferB.IsValid());
     assert(bufferA.GetNChannels() == bufferB.GetNChannels());
     assert(bufferA.GetNFrames() == bufferB.GetNFrames());
   }
@@ -55,8 +55,8 @@ public:
     const BufferBType &srcBuffer,
     unsigned srcChannelI,
     unsigned dstChannelI) {
-    assert(dstBuffer.isValid());
-    assert(srcBuffer.isValid());
+    assert(dstBuffer.IsValid());
+    assert(srcBuffer.IsValid());
     assert(srcBuffer.GetNFrames() == dstBuffer.GetNFrames());
     assert(srcChannelI < srcBuffer.GetNChannels());
     assert(dstChannelI < dstBuffer.GetNChannels());
@@ -87,7 +87,7 @@ public:
    */
   template <typename BufferType>
   static inline void fillWithSilence(BufferType &buffer) {
-    assert(buffer.isValid());
+    assert(buffer.IsValid());
     std::memset(buffer.GetData(), 0, buffer.GetNBytes());
   }
 

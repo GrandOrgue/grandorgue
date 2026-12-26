@@ -5,23 +5,23 @@
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
-#include "GOTestSoundTypedBufferLoopMonoManaged.h"
+#include "GOTestSoundTypedBufferMonoLoopManaged.h"
 
 #include <cstdint>
 #include <string>
 
-#include "sound/buffer/GOSoundTypedBufferLoopMonoManaged.h"
+#include "sound/buffer/GOSoundTypedBufferMonoLoopManaged.h"
 
 #include "GOTestScope.h"
 
-const std::string GOTestSoundTypedBufferLoopMonoManaged::TEST_NAME
-  = "GOTestSoundTypedBufferLoopMonoManaged";
+const std::string GOTestSoundTypedBufferMonoLoopManaged::TEST_NAME
+  = "GOTestSoundTypedBufferMonoLoopManaged";
 
-using LoopPosition = GOSoundTypedBufferLoopBase::LoopPosition;
+using LoopPosition = GOSoundBufferLoopBase::LoopPosition;
 
 /** Fills the loop with 1, 2, 3, ... and the tail */
 template <typename T>
-static void fill_sequential(GOSoundTypedBufferLoopMonoManaged<T> &buffer) {
+static void fill_sequential(GOSoundTypedBufferMonoLoopManaged<T> &buffer) {
   T *pLoop = buffer.GetLoopData();
 
   for (unsigned frameI = 0, n = buffer.GetNLoopFrames(); frameI < n; ++frameI)
@@ -29,8 +29,8 @@ static void fill_sequential(GOSoundTypedBufferLoopMonoManaged<T> &buffer) {
   buffer.FillTail();
 }
 
-void GOTestSoundTypedBufferLoopMonoManaged::TestEmpty() {
-  GOSoundTypedBufferLoopMonoManaged<uint16_t> buffer;
+void GOTestSoundTypedBufferMonoLoopManaged::TestEmpty() {
+  GOSoundTypedBufferMonoLoopManaged<uint16_t> buffer;
 
   GOAssert(!buffer.IsValid(), "a default constructed buffer is empty");
   GOAssert(
@@ -47,11 +47,11 @@ void GOTestSoundTypedBufferLoopMonoManaged::TestEmpty() {
   GOAssert(!buffer.IsValid(), "assigning an empty buffer empties it");
 }
 
-void GOTestSoundTypedBufferLoopMonoManaged::TestChunkAcrossSeam() {
+void GOTestSoundTypedBufferMonoLoopManaged::TestChunkAcrossSeam() {
   static constexpr unsigned N_LOOP_FRAMES = 7;
   static constexpr unsigned N_CHUNK_FRAMES = 4;
 
-  GOSoundTypedBufferLoopMonoManaged<uint16_t> buffer(
+  GOSoundTypedBufferMonoLoopManaged<uint16_t> buffer(
     N_LOOP_FRAMES, N_CHUNK_FRAMES);
   LoopPosition pos(N_LOOP_FRAMES);
 
@@ -69,11 +69,11 @@ void GOTestSoundTypedBufferLoopMonoManaged::TestChunkAcrossSeam() {
   }
 }
 
-void GOTestSoundTypedBufferLoopMonoManaged::TestTiledTail() {
+void GOTestSoundTypedBufferMonoLoopManaged::TestTiledTail() {
   static constexpr unsigned N_CHUNK_FRAMES = 9;
 
   for (unsigned nLoopFrames = 1; nLoopFrames <= 3; ++nLoopFrames) {
-    GOSoundTypedBufferLoopMonoManaged<uint16_t> buffer(
+    GOSoundTypedBufferMonoLoopManaged<uint16_t> buffer(
       nLoopFrames, N_CHUNK_FRAMES);
     LoopPosition pos(nLoopFrames);
 
@@ -93,13 +93,13 @@ void GOTestSoundTypedBufferLoopMonoManaged::TestTiledTail() {
   }
 }
 
-void GOTestSoundTypedBufferLoopMonoManaged::TestSharedPositionDifferentTypes() {
+void GOTestSoundTypedBufferMonoLoopManaged::TestSharedPositionDifferentTypes() {
   static constexpr unsigned N_LOOP_FRAMES = 5;
   static constexpr unsigned N_CHUNK_FRAMES = 3;
 
-  GOSoundTypedBufferLoopMonoManaged<uint16_t> intBuffer(
+  GOSoundTypedBufferMonoLoopManaged<uint16_t> intBuffer(
     N_LOOP_FRAMES, N_CHUNK_FRAMES);
-  GOSoundTypedBufferLoopMonoManaged<float> floatBuffer(
+  GOSoundTypedBufferMonoLoopManaged<float> floatBuffer(
     N_LOOP_FRAMES, N_CHUNK_FRAMES);
   LoopPosition pos(N_LOOP_FRAMES);
 
@@ -118,12 +118,12 @@ void GOTestSoundTypedBufferLoopMonoManaged::TestSharedPositionDifferentTypes() {
   }
 }
 
-void GOTestSoundTypedBufferLoopMonoManaged::TestMove() {
-  GOSoundTypedBufferLoopMonoManaged<uint16_t> source(4, 2);
+void GOTestSoundTypedBufferMonoLoopManaged::TestMove() {
+  GOSoundTypedBufferMonoLoopManaged<uint16_t> source(4, 2);
 
   fill_sequential(source);
 
-  GOSoundTypedBufferLoopMonoManaged<uint16_t> moved(std::move(source));
+  GOSoundTypedBufferMonoLoopManaged<uint16_t> moved(std::move(source));
   const LoopPosition pos(4);
 
   GOAssert(!source.IsValid(), "the source of a move is empty");
@@ -134,7 +134,7 @@ void GOTestSoundTypedBufferLoopMonoManaged::TestMove() {
     moved.GetChunk(pos)[0] == 1 && moved.GetChunk(pos)[1] == 2,
     "the move constructor takes the data");
 
-  GOSoundTypedBufferLoopMonoManaged<uint16_t> assigned;
+  GOSoundTypedBufferMonoLoopManaged<uint16_t> assigned;
 
   assigned = std::move(moved);
   GOAssert(!moved.IsValid(), "the source of a move assignment is empty");
@@ -143,8 +143,8 @@ void GOTestSoundTypedBufferLoopMonoManaged::TestMove() {
     "the move assignment takes the data");
 }
 
-void GOTestSoundTypedBufferLoopMonoManaged::TestResizeToZero() {
-  GOSoundTypedBufferLoopMonoManaged<uint16_t> buffer(8, 4);
+void GOTestSoundTypedBufferMonoLoopManaged::TestResizeToZero() {
+  GOSoundTypedBufferMonoLoopManaged<uint16_t> buffer(8, 4);
 
   GOAssert(buffer.IsValid(), "a constructed buffer is not empty");
   buffer.Resize(0, 0);
@@ -160,7 +160,7 @@ void GOTestSoundTypedBufferLoopMonoManaged::TestResizeToZero() {
     "an emptied buffer can be resized again");
 }
 
-void GOTestSoundTypedBufferLoopMonoManaged::run() {
+void GOTestSoundTypedBufferMonoLoopManaged::run() {
   GO_RUN_TEST(TestEmpty())
   GO_RUN_TEST(TestResizeToZero())
   GO_RUN_TEST(TestChunkAcrossSeam())
