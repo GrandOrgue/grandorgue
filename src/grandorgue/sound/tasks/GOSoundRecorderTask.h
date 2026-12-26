@@ -53,6 +53,8 @@ private:
   std::vector<GOSoundBufferTaskBase *> m_Outputs;
   char *m_Buffer;
 
+  friend class GOTestPerfSoundRecorderTask;
+
   void SetupBuffer();
   template <class T> void ConvertData();
   PcmWaveHeader generateHeader(unsigned datasize);

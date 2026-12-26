@@ -70,13 +70,18 @@ set(go_tests
     sound/processing/GOSoundProcessingTestImpls.cpp
     sound/processing/GOTestSoundProcessingChain.cpp
     sound/processing/GOTestSoundProcessorTyped.cpp
+    sound/providers/GOSoundSineProviderTestImpl.cpp
     sound/providers/GOTestSoundTremulantProviderSynth.cpp
     sound/reverb/GOTestSoundReverb.cpp
+    sound/tasks/GOSoundBufferTaskTestImpl.cpp
     sound/tasks/GOSoundCooperativeTaskTestImpl.cpp
     sound/tasks/GOSoundTaskTestImpl.cpp
     sound/tasks/GOSoundTremulantTaskTestFixture.cpp
     sound/tasks/GOSoundWindchestGroupTestFixture.cpp
+    sound/tasks/GOTestPerfSoundOutputTask.cpp
+    sound/tasks/GOTestPerfSoundRecorderTask.cpp
     sound/tasks/GOTestPerfSoundTaskBase.cpp
+    sound/tasks/GOTestPerfSoundWindchestGroupTask.cpp
     sound/tasks/GOTestSoundOutputTask.cpp
     sound/tasks/GOTestSoundRecorderTask.cpp
     sound/tasks/GOTestSoundTaskBase.cpp

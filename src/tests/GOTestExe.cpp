@@ -87,7 +87,10 @@
 #include "testing/sound/processing/GOTestSoundProcessorTyped.h"
 #include "testing/sound/providers/GOTestSoundTremulantProviderSynth.h"
 #include "testing/sound/reverb/GOTestSoundReverb.h"
+#include "testing/sound/tasks/GOTestPerfSoundOutputTask.h"
+#include "testing/sound/tasks/GOTestPerfSoundRecorderTask.h"
 #include "testing/sound/tasks/GOTestPerfSoundTaskBase.h"
+#include "testing/sound/tasks/GOTestPerfSoundWindchestGroupTask.h"
 #include "testing/sound/tasks/GOTestSoundOutputTask.h"
 #include "testing/sound/tasks/GOTestSoundRecorderTask.h"
 #include "testing/sound/tasks/GOTestSoundTaskBase.h"
@@ -332,8 +335,11 @@ int main(int argc, char *argv[]) {
   GOTestSoundTremulantTask testSoundTremulantTask;
   GOTestSoundTremulantTaskPitch testSoundTremulantTaskPitch;
   GOTestSoundOutputTask testSoundOutputTask;
+  GOTestPerfSoundOutputTask testPerfSoundOutputTask;
   GOTestSoundRecorderTask testSoundRecorderTask;
+  GOTestPerfSoundRecorderTask testPerfSoundRecorderTask;
   GOTestSoundWindchestGroupTask testSoundWindchestGroupTask;
+  GOTestPerfSoundWindchestGroupTask testPerfSoundWindchestGroupTask;
   GOTestPerfSoundTaskBase testPerfSoundTaskBase;
   GOTestVersioned testVersioned;
   /* end of instanciation */
