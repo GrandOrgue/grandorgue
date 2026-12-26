@@ -1,3 +1,4 @@
+- Fixed crash on quitting GrandOrgue on macOS while an organ was being loaded or its cache was being updated, or after cancelling saving the organ settings https://github.com/GrandOrgue/grandorgue/issues/2771
 - Added the "Tremulants" tab to the Organ Settings dialog for changing the parameters of the built-in tremulants on the fly https://github.com/GrandOrgue/grandorgue/issues/709
 - Added automatic connection of configured MIDI devices that appear after GrandOrgue startup
 - Added a Save button to the Organ settings dialog https://github.com/GrandOrgue/grandorgue/issues/2389
