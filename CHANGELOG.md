@@ -1,3 +1,4 @@
+- Changed the amplitude modulation of synthesized tremulants to apply to release tails and to follow the pitch modulation in phase https://github.com/GrandOrgue/grandorgue/issues/709
 - Added the "Tremulants" tab to the Organ Settings dialog for changing the parameters of the built-in tremulants on the fly https://github.com/GrandOrgue/grandorgue/issues/709
 - Added automatic connection of configured MIDI devices that appear after GrandOrgue startup
 - Added a Save button to the Organ settings dialog https://github.com/GrandOrgue/grandorgue/issues/2389

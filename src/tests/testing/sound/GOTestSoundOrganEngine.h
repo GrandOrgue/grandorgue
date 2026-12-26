@@ -175,13 +175,57 @@ private:
   void TestPlayingSamplerFollowsProviderChanges();
 
   /**
-   * BuildEngine() puts one GOSoundVibratoProcessor/
-   * GOSoundTremulantVibratoMapper pair per non-Wave tremulant of a windchest
-   * into its chain, before the shelf filters of its enclosures; a Wave
-   * tremulant gets none, so a windchest with two Synth tremulants and a Wave
-   * one gets two vibrato processors in a row (issue #709).
+   * BuildEngine() puts one GOSoundVibratoProcessor and then one
+   * GOSoundTremulantAmpProcessor (each with its mapper) per non-Wave tremulant
+   * of a windchest into its chain, before the shelf filters of its
+   * enclosures; a Wave tremulant gets none, so a windchest with two Synth
+   * tremulants and a Wave one gets two such pairs in a row (issue #709).
    */
-  void TestChainHoldsVibratoPerTremulant();
+  void TestChainHoldsTremulantProcessors();
+
+  /**
+   * The amplitude of a windchest task is the engine amplitude times the
+   * amplitude of the windchest model only: the amplitude modulation of its
+   * tremulants is applied by the chain, per frame, not here (issue #709). The
+   * tremulant is engaged and really modulates, so a multiplication by it in
+   * the task would show.
+   */
+  void TestWindchestAmplitudeExcludesTremulant();
+
+  /** The period of RunReleaseTailScenario() in which the sample is released */
+  static constexpr unsigned RELEASE_PERIOD_I = 20;
+
+  /** The output of RunReleaseTailScenario() */
+  struct ReleaseTailResult {
+    /** The first output channel of all the periods */
+    std::vector<float> output;
+    /**
+     * The amplitude gain of the tremulant for every frame of output; 1.0
+     * where it is not modulated
+     */
+    std::vector<float> gains;
+  };
+
+  /**
+   * Starts a sample on the windchest, releases it after a few periods and
+   * records the output of all the periods with the gains of the tremulant.
+   * Builds, runs and destroys its own engine. The windchest and the tremulant
+   * must already be added to the controller.
+   *
+   * @param windchestN the number of the windchest of the sample
+   * @param tremulantI the index of the tremulant of that windchest
+   * @param isEngaged whether the tremulant is switched on
+   */
+  ReleaseTailResult RunReleaseTailScenario(
+    unsigned windchestN, unsigned tremulantI, bool isEngaged);
+
+  /**
+   * A release tail is modulated in amplitude by the tremulants of its
+   * windchest, as it is modulated in pitch: after the release the output with
+   * an engaged amplitude-only tremulant equals the output without it times the
+   * gain of the tremulant, frame by frame, and the gain is not constant.
+   */
+  void TestReleaseTailIsAmplitudeModulated();
 
 public:
   std::string GetName() override { return TEST_NAME; }

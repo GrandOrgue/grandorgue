@@ -12,6 +12,7 @@
 
 #include "model/GOTremulant.h"
 #include "sound/buffer/GOSoundTypedBufferLoopBase.h"
+#include "sound/dsp-kernels/GOSoundAmpModulation.h"
 #include "sound/dsp-kernels/GOSoundResample.h"
 #include "sound/tasks/GOSoundTremulantWaveForm.h"
 
@@ -25,7 +26,7 @@ using LoopPosition = GOSoundTypedBufferLoopBase::LoopPosition;
 
 static constexpr unsigned N_CHUNK = 4;
 static constexpr float TOLERANCE = 1e-4f;
-static constexpr unsigned UNIT = GOSoundTremulantWaveForm::UNIT_AMP;
+static constexpr unsigned UNIT = GOSoundAmpModulation::UNIT_AMP;
 
 static bool are_close(float a, float b) {
   return std::fabs(a - b) <= TOLERANCE;
@@ -178,41 +179,6 @@ void GOTestSoundTremulantWaveForm::TestZeroRamps() {
   GOAssert(!stopRamp.IsRising(), "an instant stop ramp must keep its sense");
 }
 
-void GOTestSoundTremulantWaveForm::TestGetAmplitudeAtDepth() {
-  for (float deviation : {0.2f, -0.2f}) {
-    const GOSoundTremulantWaveForm waveForm(
-      make_desc(8, std::vector<float>(8, deviation), {}, 0, 0), N_CHUNK);
-    const LoopPosition pos(8);
-    // the value after the conversion to units
-    const float loopValue
-      = (float)std::lround((1.0f + deviation) * UNIT) / UNIT;
-
-    GOAssert(
-      are_close(waveForm.GetAmplitudeAt(pos, 1.0f), loopValue),
-      "depth 1 must give the loop value");
-    GOAssert(
-      waveForm.GetAmplitudeAt(pos, 0.0f) == 1.0f, "depth 0 must give 1.0");
-    GOAssert(
-      are_close(
-        waveForm.GetAmplitudeAt(pos, 0.5f), 1.0f + 0.5f * (loopValue - 1.0f)),
-      "depth 0.5 must give the middle");
-  }
-}
-
-void GOTestSoundTremulantWaveForm::TestGetAmplitudeAtPositions() {
-  // The deviation profile: the gain is 1 + deviation
-  const std::vector<float> profile{
-    0.0f, 0.1f, 0.2f, 0.1f, 0.0f, -0.1f, -0.2f, -0.1f};
-  const GOSoundTremulantWaveForm waveForm(
-    make_desc(8, profile, {}, 0, 0), N_CHUNK);
-  LoopPosition pos(8);
-
-  for (unsigned frameI = 0; frameI < 8; ++frameI, pos.Advance(1))
-    GOAssert(
-      are_close(waveForm.GetAmplitudeAt(pos, 1.0f), 1.0f + profile[frameI]),
-      "wrong amplitude at a position");
-}
-
 void GOTestSoundTremulantWaveForm::TestPitch() {
   constexpr unsigned N_LOOP = 64;
   const std::vector<float> pitchDeviation = GOSoundTestSignals::makeSinePeriod(
@@ -230,7 +196,9 @@ void GOTestSoundTremulantWaveForm::TestPitch() {
   GOAssert(curve.GetNChunkFrames() == N_CHUNK, "wrong curve chunk length");
   for (unsigned frameI = 0; frameI < N_LOOP; ++frameI, pos.Advance(1)) {
     // one position reads both loops
-    GOAssert(waveForm.GetAmplitudeAt(pos, 1.0f) == 1.0f, "wrong amplitude");
+    GOAssert(
+      *waveForm.GetAmpUnits().GetChunk(pos) == UNIT,
+      "the zero deviation must give the gain 1.0");
     sumUnits += *curve.GetChunk(pos);
   }
   GOAssert(
@@ -255,15 +223,11 @@ void GOTestSoundTremulantWaveForm::TestNoAmplitude() {
     make_desc(
       N_PERIOD, {}, {1.0f, 0.0f, -1.0f, 0.0f, 1.0f, 0.0f, -1.0f, 0.0f}, 0, 0),
     N_CHUNK);
-  const LoopPosition pos(N_PERIOD);
 
   GOAssert(!waveForm.HasAmplitude(), "the form must have no amplitude");
   GOAssert(!waveForm.GetAmpUnits().IsValid(), "the loop must not be built");
   GOAssert(waveForm.GetNLoopFrames() == N_PERIOD, "wrong loop length");
   GOAssert(waveForm.HasPitch(), "the pitch must be built");
-  GOAssert(
-    waveForm.GetAmplitudeAt(pos, 1.0f) == 1.0f,
-    "no amplitude must give the gain 1.0 at any depth");
 }
 
 void GOTestSoundTremulantWaveForm::run() {
@@ -273,8 +237,6 @@ void GOTestSoundTremulantWaveForm::run() {
   GO_RUN_TEST(TestAmplitudeTail())
   GO_RUN_TEST(TestRamps())
   GO_RUN_TEST(TestZeroRamps())
-  GO_RUN_TEST(TestGetAmplitudeAtDepth())
-  GO_RUN_TEST(TestGetAmplitudeAtPositions())
   GO_RUN_TEST(TestPitch())
   GO_RUN_TEST(TestNoPitch())
   GO_RUN_TEST(TestNoAmplitude())

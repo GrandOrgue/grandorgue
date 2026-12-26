@@ -26,10 +26,12 @@ GOSoundTremulantWaveForm::GOSoundTremulantWaveForm(
     uint16_t *pAmpUnits = m_AmpUnits.GetLoopData();
     const float *pDeviation = desc.ampDeviation.data();
 
-    for (unsigned frameI = 0; frameI < m_NLoopFrames;
-         ++frameI, ++pAmpUnits, ++pDeviation)
+    for (unsigned nFramesLeft = m_NLoopFrames; nFramesLeft > 0;
+         --nFramesLeft, ++pAmpUnits, ++pDeviation)
       *pAmpUnits = (uint16_t)std::clamp(
-        std::lround((1.0f + *pDeviation) * UNIT_AMP_F), 0L, (long)UINT16_MAX);
+        std::lround((1.0f + *pDeviation) * GOSoundAmpModulation::UNIT_AMP_F),
+        0L,
+        (long)UINT16_MAX);
     m_AmpUnits.FillTail();
   }
 

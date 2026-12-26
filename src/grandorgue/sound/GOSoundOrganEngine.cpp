@@ -14,8 +14,10 @@
 #include "config/GOConfig.h"
 #include "dsp-kernels/GOSoundConversions.h"
 #include "effects/GOSoundShelfFilterProcessor.h"
+#include "effects/GOSoundTremulantAmpProcessor.h"
 #include "effects/GOSoundVibratoProcessor.h"
 #include "mappers/GOSoundEnclosureShelfMapper.h"
+#include "mappers/GOSoundTremulantAmpMapper.h"
 #include "mappers/GOSoundTremulantVibratoMapper.h"
 #include "model/GOEnclosure.h"
 #include "model/GOOrganModel.h"
@@ -195,14 +197,15 @@ const GOSoundProcessingChain &GOSoundOrganEngine::GetWindchestChainAt(
 
 /** Builds and EnsureSetup()s pWindchest's processing chain, for
  * GOSoundWindchestTask's constructor. The chain holds, in this order:
- * - one GOSoundVibratoProcessor + GOSoundTremulantVibratoMapper pair per
+ * - one GOSoundVibratoProcessor + GOSoundTremulantVibratoMapper pair and then
+ *   one GOSoundTremulantAmpProcessor + GOSoundTremulantAmpMapper pair per
  *   non-Wave tremulant of pWindchest (a Wave tremulant switches samples and
  *   has no wave form to modulate; it is recognized by the model type, not by
  *   an empty wave form). Several tremulants add up their delays. The pairs
- *   go first: a pipe modulates its pitch, then the swell box filters it. The
- *   processor is built even if the tremulant has no pitch modulation now, as
- *   its depth may become non-zero on Apply without an engine rebuild; a
- *   bypassed processor costs nothing;
+ *   go first: a pipe modulates its pitch and amplitude, then the swell box
+ *   filters it. The processors are built even if the tremulant has no pitch or
+ *   amplitude modulation now, as its depth may become non-zero on Apply
+ *   without an engine rebuild; a bypassed processor costs nothing;
  * - one GOSoundShelfFilterProcessor + GOSoundEnclosureShelfMapper pair per
  *   enclosure attached to pWindchest,
  * chained in series. Always builds the full chain, regardless of configured
@@ -220,7 +223,7 @@ const GOSoundProcessingChain &GOSoundOrganEngine::GetWindchestChainAt(
  * step - each chain is owned by the GOSoundWindchestTask it is passed into,
  * so DestroyEngine()'s mo_WindchestTasks.clear() destroys every chain (and,
  * in turn, every processor/mapper it owns) at exactly the same [B2] step
- * that built them. The vibrato mappers reference the tremulant tasks [B1],
+ * that built them. The tremulant mappers reference the tremulant tasks [B1],
  * which are destroyed after mo_WindchestTasks [B2], and the processors
  * reference the resampler of the sampler player, which is declared before both.
  * @param pWindchest the windchest to build the chain for, or nullptr for
@@ -249,13 +252,28 @@ static std::unique_ptr<GOSoundProcessingChain> build_windchest_chain(
       if (
         organModel.GetTremulant(tremulantId)->GetTremulantType()
         != GOTremulant::WAVE) {
-        auto oProcessor = std::make_unique<GOSoundVibratoProcessor>(
+        const GOSoundTremulantTask &task = *tremulantTasks[tremulantId];
+        auto oVibratoProcessor = std::make_unique<GOSoundVibratoProcessor>(
           samplerPlayer.GetResample(), samplerPlayer.GetInterpolationType());
-        GOSoundVibratoProcessor &processor = *oProcessor;
+        GOSoundVibratoProcessor &vibratoProcessor = *oVibratoProcessor;
+        auto oAmpProcessor = std::make_unique<GOSoundTremulantAmpProcessor>();
+        GOSoundTremulantAmpProcessor &ampProcessor = *oAmpProcessor;
 
-        oChain->AddProcessor(std::move(oProcessor));
+        /* The amplitude goes after the vibrato, on the delayed signal. The
+         * pitch rate and the gain of one output frame come from one cursor of
+         * the task, so only a gain applied to the output of the delay line
+         * keeps the phase relation that the tremulant defines
+         * (PitchModPhaseDegrees). Before the delay the amplitude would lag by
+         * the current lag, up to a few milliseconds that change within the
+         * period, would be stretched by the varying delay, and during the
+         * vibrato's activation and deactivation crossfades would disagree
+         * with the undelayed signal that is summed in. */
+        oChain->AddProcessor(std::move(oVibratoProcessor));
         oChain->AddMapper(std::make_unique<GOSoundTremulantVibratoMapper>(
-          *tremulantTasks[tremulantId], processor));
+          task, vibratoProcessor));
+        oChain->AddProcessor(std::move(oAmpProcessor));
+        oChain->AddMapper(
+          std::make_unique<GOSoundTremulantAmpMapper>(task, ampProcessor));
       }
     }
     for (GOEnclosure *pEnclosure : pWindchest->GetEnclosures()) {

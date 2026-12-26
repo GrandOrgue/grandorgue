@@ -25,13 +25,16 @@
 #include "model/GOWindchest.h"
 #include "sound/GOSoundOrganEngine.h"
 #include "sound/buffer/GOSoundBufferPlanarMutable.h"
+#include "sound/dsp-kernels/GOSoundAmpModulation.h"
 #include "sound/effects/GOSoundShelfFilterProcessor.h"
+#include "sound/effects/GOSoundTremulantAmpProcessor.h"
 #include "sound/effects/GOSoundVibratoProcessor.h"
 #include "sound/playing/GOSoundAudioSection.h"
 #include "sound/processing/GOSoundProcessingChain.h"
 #include "sound/providers/GOSoundProvider.h"
 #include "sound/tasks/GOSoundTremulantTask.h"
 #include "sound/tasks/GOSoundTremulantWaveForm.h"
+#include "sound/tasks/GOSoundWindchestTask.h"
 
 #include "GOBuffer.h"
 #include "GOMemoryPool.h"
@@ -813,10 +816,17 @@ void GOTestSoundOrganEngine::TestTremulantKeepsPhaseAcrossCommit() {
     task.NewRound();
     task.EnsureDone();
 
-    const float amplitude = task.GetAmplitude();
+    const uint16_t *pGain = task.GetAmpChunk();
 
-    minAmplitude = std::min(minAmplitude, amplitude);
-    maxAmplitude = std::max(maxAmplitude, amplitude);
+    GOAssert(pGain, "the engaged tremulant must publish the gains");
+    for (unsigned nFramesLeft = task.m_NFramesPerBuffer; nFramesLeft > 0;
+         --nFramesLeft) {
+      const float amplitude
+        = (float)*pGain++ / GOSoundAmpModulation::UNIT_AMP_F;
+
+      minAmplitude = std::min(minAmplitude, amplitude);
+      maxAmplitude = std::max(maxAmplitude, amplitude);
+    }
   }
   GOAssert(
     maxAmplitude > 1.1f && minAmplitude < 0.9f,
@@ -1096,7 +1106,7 @@ void GOTestSoundOrganEngine::TestPlayingSamplerFollowsProviderChanges() {
     "raising the tuning of a playing sample must alter its output");
 }
 
-void GOTestSoundOrganEngine::TestChainHoldsVibratoPerTremulant() {
+void GOTestSoundOrganEngine::TestChainHoldsTremulantProcessors() {
   // The indices are taken from the return values: the controller is shared
   // across the tests of this suite, so earlier tests may have added items
   std::unique_ptr<GOWindchest> oWindchest
@@ -1123,8 +1133,10 @@ void GOTestSoundOrganEngine::TestChainHoldsVibratoPerTremulant() {
     /* nAudioGroups */ 1, /* nAuxThreads */ 0, /* nOutputs */ 1);
   const GOSoundProcessingChain &chain = engine.GetWindchestChainAt(windchestN);
   unsigned nVibratoProcessors = 0;
+  unsigned nAmpProcessors = 0;
+  unsigned nAmpAfterVibrato = 0;
   unsigned nShelfProcessors = 0;
-  unsigned lastVibratoI = 0;
+  unsigned lastTremulantI = 0;
   unsigned firstShelfI = chain.GetNProcessors();
 
   for (unsigned n = chain.GetNProcessors(), processorI = 0; processorI < n;
@@ -1133,21 +1145,199 @@ void GOTestSoundOrganEngine::TestChainHoldsVibratoPerTremulant() {
 
     if (dynamic_cast<const GOSoundVibratoProcessor *>(&processor)) {
       nVibratoProcessors++;
-      lastVibratoI = processorI;
+      lastTremulantI = processorI;
+    } else if (dynamic_cast<const GOSoundTremulantAmpProcessor *>(&processor)) {
+      nAmpProcessors++;
+      lastTremulantI = processorI;
+      // The amplitude goes right after the vibrato of its tremulant
+      if (
+        processorI > 0
+        && dynamic_cast<const GOSoundVibratoProcessor *>(
+          &chain.GetProcessor(processorI - 1)))
+        nAmpAfterVibrato++;
     } else if (dynamic_cast<const GOSoundShelfFilterProcessor *>(&processor)) {
       nShelfProcessors++;
       firstShelfI = std::min(firstShelfI, processorI);
     }
   }
   GOAssert(
-    nVibratoProcessors == 2,
-    "one vibrato per non-Wave tremulant, none for a Wave one");
+    nVibratoProcessors == 2 && nAmpProcessors == 2,
+    "one vibrato and one amplitude processor per non-Wave tremulant, none for "
+    "a Wave one");
+  GOAssert(
+    nAmpAfterVibrato == 2,
+    "every amplitude processor must directly follow the vibrato of its "
+    "tremulant");
   GOAssert(nShelfProcessors == 1, "the shelf filter must stay");
   GOAssert(
-    lastVibratoI < firstShelfI,
-    "all the vibratos must precede the shelf filters");
+    lastTremulantI < firstShelfI,
+    "all the tremulant processors must precede the shelf filters");
 
   StopAndDestroyEngine();
+}
+
+void GOTestSoundOrganEngine::TestWindchestAmplitudeExcludesTremulant() {
+  std::unique_ptr<GOWindchest> oWindchest
+    = std::make_unique<GOWindchest>(*controller);
+  GOWindchest *const pWindchest = oWindchest.get();
+  const unsigned windchestN = controller->AddWindchest(std::move(oWindchest));
+  // 40 ms, the fast ramps and the depth 50% so that the modulation is large
+  const unsigned tremulantI = controller->AddTremulant(
+    load_tremulant(*controller, "Synth", 40, 100, 100, 50));
+
+  pWindchest->AddTremulant(tremulantI);
+
+  GOSoundOrganEngine &engine = BuildAndStartEngine(
+    /* nAudioGroups */ 1, /* nAuxThreads */ 0, /* nOutputs */ 1);
+  GOSoundWindchestTask &windchestTask = engine.GetWindchestTaskAt(windchestN);
+  GOSoundTremulantTask &tremulantTask = *engine.mo_TremulantTasks[tremulantI];
+
+  controller->GetTremulant(tremulantI)->SetButtonState(true);
+
+  float minGain = 1.0f;
+  float maxGain = 1.0f;
+
+  // 2 periods of the tremulant: 40 ms = 1764 frames at SAMPLE_RATE
+  for (unsigned roundI = 0,
+                nRounds = 2 * 1764 / tremulantTask.m_NFramesPerBuffer;
+       roundI < nRounds;
+       ++roundI) {
+    tremulantTask.NewRound();
+    windchestTask.NewRound();
+
+    GOAssert(
+      windchestTask.GetAmplitude()
+        == engine.GetAmplitude() * pWindchest->GetAmplitude(),
+      "the amplitude of the windchest task must not include the tremulant");
+
+    const uint16_t *pGain = tremulantTask.GetAmpChunk();
+
+    if (pGain)
+      for (unsigned nFramesLeft = tremulantTask.m_NFramesPerBuffer;
+           nFramesLeft > 0;
+           --nFramesLeft) {
+        const float gain = (float)*pGain++ / GOSoundAmpModulation::UNIT_AMP_F;
+
+        minGain = std::min(minGain, gain);
+        maxGain = std::max(maxGain, gain);
+      }
+  }
+  GOAssert(
+    maxGain > 1.1f && minGain < 0.9f,
+    "the tremulant must modulate, otherwise the test proves nothing");
+  StopAndDestroyEngine();
+}
+
+GOTestSoundOrganEngine::ReleaseTailResult GOTestSoundOrganEngine::
+  RunReleaseTailScenario(
+    unsigned windchestN, unsigned tremulantI, bool isEngaged) {
+  static constexpr unsigned N_PERIODS = 60;
+
+  GOSoundOrganEngine &engine = BuildAndStartEngine(
+    /* nAudioGroups */ 1, /* nAuxThreads */ 0, /* nOutputs */ 1);
+  GOSoundTremulantTask &tremulantTask = *engine.mo_TremulantTasks[tremulantI];
+
+  // The random detune of the start of a pipe would make runs differ
+  engine.SetRandomizeSpeaking(false);
+
+  GOSoundOrganEngine::AudioGroupRoutingChange routingChange
+    = engine.PrepareSoundRoutingFor({{windchestN, 0}});
+
+  engine.StopEngine();
+  engine.CommitSoundRoutingFor(std::move(routingChange));
+  engine.StartEngine();
+  controller->GetTremulant(tremulantI)->SetButtonState(isEngaged);
+
+  GOSoundSineProviderTestImpl provider;
+
+  provider.Create(controller->GetMemoryPool(), 50);
+
+  GOSoundSampler *pSampler = engine.GetSamplerPlayer().StartPipeSample(
+    &provider, windchestN, 0, 80, 0, 0);
+
+  GOAssert(pSampler, "Sample should have started");
+  engine.SetUsed(true);
+  engine.SetStreaming(true);
+
+  ReleaseTailResult result;
+
+  for (unsigned periodI = 0; periodI < N_PERIODS; ++periodI) {
+    if (periodI == RELEASE_PERIOD_I)
+      engine.GetSamplerPlayer().StopSample(&provider, pSampler);
+
+    GO_DECLARE_LOCAL_SOUND_BUFFER_PLANAR(
+      buf, N_OUTPUT_CHANNELS, N_SAMPLES_PER_BUFFER);
+
+    engine.ProcessAudioCallback(0, buf);
+
+    const float *pData = buf.GetChannelBuffer(0).GetData();
+    /* The scheduler has finished the round, so GetAmpChunk() would assert
+     * IsDone(); the chunk of the round stays valid until the next DoRun() */
+    const uint16_t *pGain = tremulantTask.p_AmpChunk;
+
+    for (unsigned frameI = 0; frameI < N_SAMPLES_PER_BUFFER; ++frameI) {
+      result.output.push_back(pData[frameI]);
+      result.gains.push_back(
+        pGain ? (float)pGain[frameI] / GOSoundAmpModulation::UNIT_AMP_F : 1.0f);
+    }
+  }
+  engine.SetStreaming(false);
+  engine.SetUsed(false);
+  StopAndDestroyEngine();
+  return result;
+}
+
+void GOTestSoundOrganEngine::TestReleaseTailIsAmplitudeModulated() {
+  std::unique_ptr<GOWindchest> oWindchest
+    = std::make_unique<GOWindchest>(*controller);
+  GOWindchest *const pWindchest = oWindchest.get();
+  const unsigned windchestN = controller->AddWindchest(std::move(oWindchest));
+  // An amplitude-only tremulant: the pitch is not modulated
+  const unsigned tremulantI = controller->AddTremulant(
+    load_tremulant(*controller, "Synth", 40, 100, 100, 50));
+
+  pWindchest->AddTremulant(tremulantI);
+
+  const ReleaseTailResult plain
+    = RunReleaseTailScenario(windchestN, tremulantI, false);
+  const ReleaseTailResult modulated
+    = RunReleaseTailScenario(windchestN, tremulantI, true);
+
+  GOAssert(
+    plain.output.size() == modulated.output.size(),
+    "both runs must produce the same number of frames");
+
+  float minGain = 1.0f;
+  float maxGain = 1.0f;
+  unsigned nCheckedFrames = 0;
+
+  // From the release on, the sound is the tail only
+  for (unsigned n = plain.output.size(),
+                frameI = RELEASE_PERIOD_I * N_SAMPLES_PER_BUFFER;
+       frameI < n;
+       ++frameI) {
+    const float plainValue = plain.output[frameI];
+
+    if (std::fabs(plainValue) > 1e-4f) {
+      const float gain = modulated.gains[frameI];
+
+      GOAssert(
+        std::fabs(modulated.output[frameI] - plainValue * gain)
+          <= 1e-3f * std::fabs(plainValue),
+        std::format(
+          "frame {}: the tail must be multiplied by the gain {}: {} vs {}",
+          frameI,
+          gain,
+          modulated.output[frameI],
+          plainValue));
+      minGain = std::min(minGain, gain);
+      maxGain = std::max(maxGain, gain);
+      nCheckedFrames++;
+    }
+  }
+  GOAssert(nCheckedFrames > 100, "the tail must be audible");
+  GOAssert(
+    maxGain - minGain > 0.05f, "the gain over the tail must not be constant");
 }
 
 void GOTestSoundOrganEngine::run() {
@@ -1169,5 +1359,7 @@ void GOTestSoundOrganEngine::run() {
   GO_RUN_TEST(TestTremulantKeepsPhaseAcrossCommit())
   GO_RUN_TEST(TestSamplerAudioReachesPlanarOutput())
   GO_RUN_TEST(TestChainReflectsWindchestEnclosures())
-  GO_RUN_TEST(TestChainHoldsVibratoPerTremulant())
+  GO_RUN_TEST(TestChainHoldsTremulantProcessors())
+  GO_RUN_TEST(TestWindchestAmplitudeExcludesTremulant())
+  GO_RUN_TEST(TestReleaseTailIsAmplitudeModulated())
 }

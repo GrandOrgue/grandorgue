@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "model/GOTremulant.h"
+#include "sound/dsp-kernels/GOSoundAmpModulation.h"
 #include "sound/dsp-kernels/GOSoundLinearFaderCore.h"
 #include "sound/dsp-kernels/GOSoundResample.h"
 
@@ -30,48 +31,73 @@ static int64_t ramp_advance_at(const UnitRamp &ramp, unsigned frameI) {
 }
 
 /**
- * Fills the rates of a round while the depth is changing:
- * UNIT + g * (rate - UNIT) per frame, where the rate is read from the curve at
- * the cursor position of that frame.
+ * Fills the pitch rates and the amplitude gains of a round while the depth is
+ * changing: UNIT + g * (rate - UNIT) and UNIT_AMP + g * (gain - UNIT_AMP) per
+ * frame, where the rate and the gain are read from the loops at the cursor
+ * position of that frame. Each is filled only if the wave form has it.
  *
- * @param curve the pitch rates of the wave form
+ * @param waveForm the wave form with the loops
  * @param roundStartPos the position of the cursor at the start of the round
  * @param ramp the depth ramp
  * @param roundStartRampFrameI the position in the ramp at the start of the
  *   round
  * @param advanceBeforeRound ramp_advance_at(ramp, roundStartRampFrameI)
  * @param nFrames the frames per audio period
- * @param outRates nFrames items to fill
- * @return the rates with their sum
+ * @param outRates nFrames items to fill; not touched without pitch
+ * @param outAmps nFrames items to fill; not touched without amplitude
+ * @return the sum of the filled rates, 0 without pitch (the caller builds the
+ *   ChunkDescription itself)
  */
-static ChunkDescription fill_ramp_rates(
-  const GOSoundVibratoPitchRateCurve &curve,
+static unsigned fill_ramp_chunks(
+  const GOSoundTremulantWaveForm &waveForm,
   const GOSoundTypedBufferLoopBase::LoopPosition &roundStartPos,
   const UnitRamp &ramp,
   unsigned roundStartRampFrameI,
   int64_t advanceBeforeRound,
   unsigned nFrames,
-  uint16_t *outRates) {
+  uint16_t *outRates,
+  uint16_t *outAmps) {
   constexpr int UNIT = GOSoundResample::UPSAMPLE_FACTOR;
-  /* The cursor moves at most one frame per frame, so every read is inside the
-   * chunk of the curve that starts at roundStartPos */
-  const uint16_t *pLoopRates = curve.GetChunk(roundStartPos);
+  constexpr int UNIT_AMP = GOSoundAmpModulation::UNIT_AMP;
+  /* The loop pointers follow the cursor: it moves at most one frame per
+   * frame, so they stay inside the chunk that starts at roundStartPos */
+  const uint16_t *pLoopRate = waveForm.HasPitch()
+    ? waveForm.GetPitchRateCurve().GetChunk(roundStartPos)
+    : nullptr;
+  const uint16_t *pLoopAmp = waveForm.HasAmplitude()
+    ? waveForm.GetAmpUnits().GetChunk(roundStartPos)
+    : nullptr;
+  uint16_t *pOutRate = outRates;
+  uint16_t *pOutAmp = outAmps;
+  // The cursor advance that the loop pointers stand at
+  int64_t advance = advanceBeforeRound;
+  unsigned rampFrameI = roundStartRampFrameI;
   unsigned nTotalUnits = 0;
 
-  for (unsigned frameI = 0; frameI < nFrames; ++frameI) {
-    const unsigned rampFrameI = roundStartRampFrameI + frameI;
-    const int64_t offset
-      = ramp_advance_at(ramp, rampFrameI) - advanceBeforeRound;
+  for (unsigned nFramesLeft = nFrames; nFramesLeft > 0;
+       --nFramesLeft, ++rampFrameI) {
+    const int64_t newAdvance = ramp_advance_at(ramp, rampFrameI);
+    const unsigned nStepFrames = (unsigned)(newAdvance - advance);
+    const float gain = ramp.GetGainAt(rampFrameI);
 
-    assert(offset >= 0 && offset <= (int64_t)frameI);
+    assert(newAdvance >= advance && nStepFrames <= 1);
+    advance = newAdvance;
+    if (pLoopRate) {
+      pLoopRate += nStepFrames;
 
-    const unsigned rate = (unsigned)std::lround(
-      UNIT + ramp.GetGainAt(rampFrameI) * ((int)pLoopRates[offset] - UNIT));
+      const unsigned rate
+        = (unsigned)std::lround(UNIT + gain * ((int)*pLoopRate - UNIT));
 
-    outRates[frameI] = rate;
-    nTotalUnits += rate;
+      *pOutRate++ = rate;
+      nTotalUnits += rate;
+    }
+    if (pLoopAmp) {
+      pLoopAmp += nStepFrames;
+      *pOutAmp++
+        = (uint16_t)std::lround(UNIT_AMP + gain * ((int)*pLoopAmp - UNIT_AMP));
+    }
   }
-  return {outRates, nFrames, nTotalUnits};
+  return nTotalUnits;
 }
 
 GOSoundTremulantTask::GOSoundTremulantTask(
@@ -82,11 +108,16 @@ GOSoundTremulantTask::GOSoundTremulantTask(
     m_SampleRate(sampleRate),
     m_WasTremulantEngaged(false),
     m_RampFrameI(0),
-    m_LastAmplitude(1.0f),
     m_PitchChunk{nullptr, 0, 0},
+    p_AmpChunk(nullptr),
     /* Always for a Synth tremulant, see the member; a Wave tremulant never gets
-     * a wave form (BuildWaveForm() gives nullptr), so never needs the buffer */
+     * a wave form (BuildWaveForm() gives nullptr), so never needs the buffers
+     */
     o_RampRates(
+      tremulant.GetTremulantType() != GOTremulant::WAVE
+        ? std::make_unique_for_overwrite<uint16_t[]>(nFramesPerBuffer)
+        : nullptr),
+    o_RampAmp(
       tremulant.GetTremulantType() != GOTremulant::WAVE
         ? std::make_unique_for_overwrite<uint16_t[]>(nFramesPerBuffer)
         : nullptr) {}
@@ -109,8 +140,9 @@ std::unique_ptr<GOSoundTremulantWaveForm> GOSoundTremulantTask::BuildWaveForm()
 void GOSoundTremulantTask::SwapWaveForm(
   std::unique_ptr<GOSoundTremulantWaveForm> &ioWaveForm) {
   std::swap(o_WaveForm, ioWaveForm);
-  // It pointed into the curve of the old wave form
+  // They pointed into the loops of the old wave form
   m_PitchChunk = {nullptr, 0, 0};
+  p_AmpChunk = nullptr;
   if (o_WaveForm) {
     const GOSoundTremulantWaveForm &newWaveForm = *o_WaveForm;
     const unsigned nLoopFrames = newWaveForm.GetNLoopFrames();
@@ -146,9 +178,9 @@ void GOSoundTremulantTask::EnsureDone() {
     Run();
 }
 
-float GOSoundTremulantTask::GetAmplitude() const {
+const uint16_t *GOSoundTremulantTask::GetAmpChunk() const {
   assert(IsDone());
-  return m_LastAmplitude;
+  return p_AmpChunk;
 }
 
 const ChunkDescription &GOSoundTremulantTask::GetPitchRateChunk() const {
@@ -157,11 +189,9 @@ const ChunkDescription &GOSoundTremulantTask::GetPitchRateChunk() const {
 }
 
 bool GOSoundTremulantTask::DoRun(GOSchedulerThread *pThread) {
-  // The amplitude of a round is the amplitude of its last frame
-  float lastAmplitude = 1.0f;
-
-  // No pitch modulation unless a branch below sets it
+  // No modulation unless a branch below sets it
   m_PitchChunk = {nullptr, 0, 0};
+  p_AmpChunk = nullptr;
   if (o_WaveForm) {
     const GOSoundTremulantWaveForm &waveForm = *o_WaveForm;
     const bool isEngaged = r_tremulant.IsEngaged();
@@ -183,9 +213,7 @@ bool GOSoundTremulantTask::DoRun(GOSchedulerThread *pThread) {
 
     if (isEngaged || isInRamp) {
       // How far the cursor moves in this round, in frames of the loop
-      unsigned nToLastFrame;
       unsigned nToNextRound;
-      float rampFactor;
       /* False if the falling ramp reaches its end in this round: the tremulant
        * stops and the cursor goes back to the loop start */
       bool isToContinue = true;
@@ -193,54 +221,49 @@ bool GOSoundTremulantTask::DoRun(GOSchedulerThread *pThread) {
       if (isInRamp) {
         /* The cursor moves by the sum of the ramp gain over the frames passed.
          * The frames of the round have the positions in the ramp
-         * [roundStartRampFrameI, roundEndRampFrameI), the last one is
-         * lastRampFrameI */
+         * [roundStartRampFrameI, roundEndRampFrameI) */
         const unsigned roundStartRampFrameI = m_RampFrameI;
         const unsigned roundEndRampFrameI
           = roundStartRampFrameI + m_NFramesPerBuffer;
-        const unsigned lastRampFrameI = roundEndRampFrameI - 1;
         const int64_t advanceBeforeRound
           = ramp_advance_at(ramp, roundStartRampFrameI);
-        const int64_t advanceBeforeLastFrame
-          = ramp_advance_at(ramp, lastRampFrameI);
         const int64_t advanceAfterRound
           = ramp_advance_at(ramp, roundEndRampFrameI);
 
         // The ramp gain is never negative, so the cursor never goes back
-        assert(
-          advanceBeforeRound <= advanceBeforeLastFrame
-          && advanceBeforeLastFrame <= advanceAfterRound);
+        assert(advanceBeforeRound <= advanceAfterRound);
 
-        nToLastFrame = (unsigned)(advanceBeforeLastFrame - advanceBeforeRound);
         nToNextRound = (unsigned)(advanceAfterRound - advanceBeforeRound);
-        rampFactor = ramp.GetGainAt(lastRampFrameI);
-        // The pitch of the same frames; it reads m_position before it moves
+
+        /* The pitch rates and the amplitude gains of the same frames; they
+         * read m_position before it moves */
+        const unsigned nRampRateUnits = fill_ramp_chunks(
+          waveForm,
+          m_position,
+          ramp,
+          roundStartRampFrameI,
+          advanceBeforeRound,
+          m_NFramesPerBuffer,
+          o_RampRates.get(),
+          o_RampAmp.get());
+
         if (waveForm.HasPitch())
-          m_PitchChunk = fill_ramp_rates(
-            waveForm.GetPitchRateCurve(),
-            m_position,
-            ramp,
-            roundStartRampFrameI,
-            advanceBeforeRound,
-            m_NFramesPerBuffer,
-            o_RampRates.get());
+          m_PitchChunk
+            = {o_RampRates.get(), m_NFramesPerBuffer, nRampRateUnits};
+        if (waveForm.HasAmplitude())
+          p_AmpChunk = o_RampAmp.get();
         // Once the ramp is over, it is not moved nor read any more
         m_RampFrameI = std::min(roundEndRampFrameI, ramp.GetNRampFrames());
         isToContinue = isEngaged || !ramp.IsOverAt(m_RampFrameI);
       } else {
         // The full engagement: the cursor moves one frame per frame
-        nToLastFrame = m_NFramesPerBuffer - 1;
         nToNextRound = m_NFramesPerBuffer;
-        rampFactor = 1.0f;
         if (waveForm.HasPitch())
           m_PitchChunk
             = waveForm.GetPitchRateCurve().GetChunkDescription(m_position);
+        if (waveForm.HasAmplitude())
+          p_AmpChunk = waveForm.GetAmpUnits().GetChunk(m_position);
       }
-
-      GOSoundTypedBufferLoopBase::LoopPosition lastPos = m_position;
-
-      lastPos.Advance(nToLastFrame);
-      lastAmplitude = waveForm.GetAmplitudeAt(lastPos, rampFactor);
       if (isToContinue)
         m_position.Advance(nToNextRound);
       else
@@ -249,6 +272,5 @@ bool GOSoundTremulantTask::DoRun(GOSchedulerThread *pThread) {
     }
     // else: idle, nothing to do
   }
-  m_LastAmplitude = lastAmplitude;
   return true;
 }

@@ -70,6 +70,14 @@ private:
   /** A form without amplitude keeps the gain 1.0, the pitch works. */
   void TestNoAmplitude();
 
+  /** The gains of a round follow the loop frame by frame at the cursor of each
+   * frame: during the ramps and at the full depth. */
+  void TestAmpChunkPerFrame();
+
+  /** The amplitude and the pitch are read from one cursor: with loops of the
+   * same phase the chunks have the same shape frame by frame. */
+  void TestAmpAndPitchSameCursor();
+
 public:
   std::string GetName() override { return TEST_NAME; }
   void run() override;

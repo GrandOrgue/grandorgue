@@ -63,6 +63,7 @@
 #include "testing/sound/buffer/GOTestSoundTypedBufferLoopMonoManaged.h"
 #include "testing/sound/dsp-kernels/GOTestPerfSoundLinearFaderCore.h"
 #include "testing/sound/dsp-kernels/GOTestPerfSoundResample.h"
+#include "testing/sound/dsp-kernels/GOTestSoundAmpModulation.h"
 #include "testing/sound/dsp-kernels/GOTestSoundConversions.h"
 #include "testing/sound/dsp-kernels/GOTestSoundLinearFaderCore.h"
 #include "testing/sound/dsp-kernels/GOTestSoundOnePoleFilter.h"
@@ -72,10 +73,12 @@
 #include "testing/sound/effects/GOTestPerfSoundVibratoProcessor.h"
 #include "testing/sound/effects/GOTestSoundReverbProcessor.h"
 #include "testing/sound/effects/GOTestSoundShelfFilterProcessor.h"
+#include "testing/sound/effects/GOTestSoundTremulantAmpProcessor.h"
 #include "testing/sound/effects/GOTestSoundVibratoPitchRateCurve.h"
 #include "testing/sound/effects/GOTestSoundVibratoProcessor.h"
 #include "testing/sound/mappers/GOTestPerfSoundEnclosureShelfMapper.h"
 #include "testing/sound/mappers/GOTestSoundEnclosureShelfMapper.h"
+#include "testing/sound/mappers/GOTestSoundTremulantAmpMapper.h"
 #include "testing/sound/mappers/GOTestSoundTremulantVibratoMapper.h"
 #include "testing/sound/playing/GOTestPerfSoundPlayingFader.h"
 #include "testing/sound/playing/GOTestReleaseAlignTable.h"
@@ -309,6 +312,7 @@ int main(int argc, char *argv[]) {
   GOTestSoundSampler testSoundSampler;
   GOTestSoundStream testSoundStream;
   GOTestSoundConversions testSoundConversions;
+  GOTestSoundAmpModulation testSoundAmpModulation;
   GOTestSoundLinearFaderCore testSoundLinearFaderCore;
   GOTestPerfSoundLinearFaderCore testPerfSoundLinearFaderCore;
   GOTestSoundOnePoleFilter testSoundOnePoleFilter;
@@ -321,11 +325,13 @@ int main(int argc, char *argv[]) {
   GOTestSoundShelfFilterProcessor testSoundShelfFilterProcessor;
   GOTestPerfSoundShelfFilterProcessor testPerfSoundShelfFilterProcessor;
   GOTestSoundVibratoPitchRateCurve testSoundVibratoPitchRateCurve;
+  GOTestSoundTremulantAmpProcessor testSoundTremulantAmpProcessor;
   GOTestSoundVibratoProcessor testSoundVibratoProcessor;
   GOTestPerfSoundVibratoPitchRateCurve testPerfSoundVibratoPitchRateCurve;
   GOTestPerfSoundVibratoProcessor testPerfSoundVibratoProcessor;
   GOTestSoundEnclosureShelfMapper testSoundEnclosureShelfMapper;
   GOTestPerfSoundEnclosureShelfMapper testPerfSoundEnclosureShelfMapper;
+  GOTestSoundTremulantAmpMapper testSoundTremulantAmpMapper;
   GOTestSoundTremulantVibratoMapper testSoundTremulantVibratoMapper;
   GOTestSoundWindchestGroupTaskGrid testSoundWindchestGroupTaskGrid;
   GOTestSoundTaskBase testSoundTaskBase;
