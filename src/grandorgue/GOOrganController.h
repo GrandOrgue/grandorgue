@@ -8,6 +8,7 @@
 #ifndef GOORGANCONTROLLER_H
 #define GOORGANCONTROLLER_H
 
+#include <memory>
 #include <set>
 #include <utility>
 #include <vector>
@@ -27,6 +28,7 @@
 #include "modification/GOModificationProxy.h"
 
 #include "sound/GOSoundOrganEngine.h"
+#include "temperaments/GOTemperamentFollowerListener.h"
 
 #include "GOMemoryPool.h"
 #include "GOOrgan.h"
@@ -51,12 +53,14 @@ class GOSoundProvider;
 class GOSoundRecorderTask;
 class GOSoundSystem;
 class GOTemperament;
+class GOTemperamentFollower;
 class GOTimer;
 typedef struct _GOHashType GOHashType;
 
 class GOOrganController : public GOEventDistributor,
                           public GOOrganModel,
-                          public GOModificationProxy {
+                          public GOModificationProxy,
+                          public GOTemperamentFollowerListener {
   // Exercises LoadOrganCoreData()/LoadObjects()/SaveOrganCoreData()/
   // ClearObjects()/ClearOrganCoreData() directly, bypassing Load()'s
   // unconditional call to LoadObjects() (which needs a live GUI display for
@@ -79,6 +83,13 @@ private:
   GOTimer *m_timer;
   GOButtonControl *p_OnStateButton;
   wxString m_Temperament;
+
+  /**
+   * Follows the selected temperament while it is live and reports the changes
+   * of its offsets and status back to this controller, which re-applies it to
+   * the ranks and updates the temperament label
+   */
+  std::unique_ptr<GOTemperamentFollower> o_TemperamentFollower;
 
   float m_CurrentPitch; // organ pitch
   bool m_OrganModified; // always m_IsOrganModified >= IsModelModified()
@@ -194,7 +205,48 @@ private:
    */
   void SendOnStateMidi(bool isOn);
   GOHashType GenerateCacheHash();
+
+  /**
+   * Shows the title of the temperament in the temperament label, followed by
+   * the status if it is not empty
+   * @param temperament the selected temperament
+   * @param status the status to show after the title, empty for none
+   */
+  void UpdateTemperamentLabel(
+    const GOTemperament &temperament, const wxString &status);
+
+  /**
+   * Sets the offsets of the temperament to the pipes of all ranks, without
+   * touching the temperament label
+   * @param temperament the selected temperament, or the snapshot of a live one
+   */
+  void ApplyTemperamentToRanks(const GOTemperament &temperament);
+
+  /**
+   * Selects the temperament: follows it while it is live, shows it in the
+   * temperament label and applies it, or its snapshot if it is live, to the
+   * pipes of all ranks
+   * @param temperament the temperament to select
+   */
   void SetTemperament(const GOTemperament &temperament);
+
+  /**
+   * The counterpart of SetTemperament() for the teardown in Clear(): stops
+   * following the selected temperament; the ranks and the label are destroyed
+   * by the caller
+   */
+  void ClearTemperament();
+
+  // Callbacks for GOTemperamentFollowerListener
+  void OnTemperamentOffsetsChanged(const GOTemperament &temperament) override {
+    ApplyTemperamentToRanks(temperament);
+  }
+
+  void OnTemperamentStatusChanged(
+    const GOTemperament &temperament, const wxString &newStatus) override {
+    UpdateTemperamentLabel(temperament, newStatus);
+  }
+
   void PreconfigRecorder();
 
   /**

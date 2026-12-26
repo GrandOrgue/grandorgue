@@ -52,6 +52,7 @@
 #include "sound/GOSoundSystem.h"
 #include "sound/playing/GOSoundReleaseAlignTable.h"
 #include "temperaments/GOTemperament.h"
+#include "temperaments/GOTemperamentFollower.h"
 #include "yaml/GOYamlModel.h"
 
 #include "go_clear_in_reverse.h"
@@ -103,6 +104,8 @@ GOOrganController::GOOrganController(GOConfig &config)
   // GOMetronome (created by LoadOrganCoreData()) all assume GetTimer() is
   // non-null.
   m_timer = new GOTimer();
+  o_TemperamentFollower
+    = std::make_unique<GOTemperamentFollower>(*m_timer, *this);
   GOOrganModel::AddModelModificationListener(this);
   m_setter = new GOSetter(this);
   // Register m_setter for ownership immediately: m_elementcreators.clear()
@@ -143,6 +146,8 @@ GOOrganController::~GOOrganController() {
   m_elementcreators.clear();
   m_setter = nullptr;
   m_FileStore.CloseArchives();
+  // the counterpart of the constructor: the follower dies before its timer
+  o_TemperamentFollower.reset();
   if (m_timer)
     delete m_timer;
 }
@@ -197,6 +202,8 @@ void GOOrganController::ClearOrganCoreData() {
 }
 
 void GOOrganController::Clear() {
+  // the mirror of Load(), which selects the temperament last
+  ClearTemperament();
   // OnClear() destroys the GUI objects, they unregister themselves
   SetFrozen(false);
   ClearObjects();
@@ -1066,10 +1073,32 @@ void GOOrganController::Reset() {
   m_setter->ResetCmbButtons();
 }
 
+void GOOrganController::UpdateTemperamentLabel(
+  const GOTemperament &temperament, const wxString &status) {
+  const wxString title = temperament.GetTitle();
+
+  m_TemperamentLabel.SetContent(
+    status.IsEmpty() ? title : title + wxT(": ") + status);
+}
+
+void GOOrganController::ApplyTemperamentToRanks(
+  const GOTemperament &temperament) {
+  for (auto *pRank : m_ranks)
+    pRank->SetTemperament(temperament);
+}
+
 void GOOrganController::SetTemperament(const GOTemperament &temperament) {
-  m_TemperamentLabel.SetContent(temperament.GetTitle());
-  for (unsigned k = 0; k < m_ranks.size(); k++)
-    m_ranks[k]->SetTemperament(temperament);
+  // for a live temperament the pipes get the offsets of its snapshot, the
+  // same ones that the next tick of the follower compares with
+  const GOTemperament &appliedTemperament
+    = o_TemperamentFollower->StartFollowing(temperament);
+
+  UpdateTemperamentLabel(temperament, temperament.GetStatus());
+  ApplyTemperamentToRanks(appliedTemperament);
+}
+
+void GOOrganController::ClearTemperament() {
+  o_TemperamentFollower->StopFollowing();
 }
 
 void GOOrganController::SetTemperament(const wxString &name) {

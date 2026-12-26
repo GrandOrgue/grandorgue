@@ -7,6 +7,7 @@
 
 #include "GOSoundingPipe.h"
 
+#include <cassert>
 #include <cmath>
 
 #include <wx/intl.h>
@@ -57,6 +58,7 @@ GOSoundingPipe::GOSoundingPipe(
     m_SampleMidiPitchFraction(0.0),
     m_RetunePipe(retune),
     m_IsTemperamentOriginalBased(true),
+    m_ShouldApplyWindchestPitchCorrections(true),
     m_SoundProvider(this),
     m_PipeConfigNode(
       &rank->GetPipeConfig(),
@@ -394,8 +396,14 @@ float GOSoundingPipe::GetAutoTuningPitchOffset() const {
       + ((int)m_MidiKeyNumber - m_SampleMidiKeyNumber) * 100 // note correction
       - m_SampleMidiPitchFraction; // fraction correction
   }
-  return pitchAdjustment + m_PipeConfigNode.GetEffectivePitchCorrection()
-    + m_PipeConfigNode.GetEffectiveAutoTuningCorection(); // final correction
+  return pitchAdjustment + m_PipeConfigNode.GetEffectiveAutoTuningPitchOffset();
+}
+
+float GOSoundingPipe::GetAutoTuningWindchestPitchOffset() const {
+  const GOPipeConfigNode *pWindchestNode = m_Rank->GetPipeConfig().GetParent();
+
+  assert(pWindchestNode);
+  return pWindchestNode->GetEffectiveAutoTuningPitchOffset();
 }
 
 void GOSoundingPipe::Validate() {
@@ -544,7 +552,17 @@ void GOSoundingPipe::UpdateTuning() {
     ? GetManualTuningPitchOffset()
     : GetAutoTuningPitchOffset();
 
-  m_SoundProvider.SetTuning(pitchAdjustment + m_TemperamentOffset);
+  // a pipe that is not retuned follows no temperament
+  if (m_RetunePipe) {
+    // a temperament that sets the pitch of the whole organ itself leaves out
+    // the windchest pitch corrections, which include the organ-wide ones; the
+    // rank and pipe ones correct the samples and voice the ranks (e.g. a
+    // celeste)
+    if (!m_ShouldApplyWindchestPitchCorrections)
+      pitchAdjustment -= GetAutoTuningWindchestPitchOffset();
+    pitchAdjustment += m_TemperamentOffset;
+  }
+  m_SoundProvider.SetTuning(pitchAdjustment);
 }
 
 unsigned GOSoundingPipe::GetEffectiveAudioGroupId() const {
@@ -571,11 +589,17 @@ void GOSoundingPipe::UpdateToneBalance() {
 }
 
 void GOSoundingPipe::SetTemperament(const GOTemperament &temperament) {
-  m_IsTemperamentOriginalBased = temperament.IsTemperamentOriginalBased();
-  if (!m_RetunePipe)
-    m_TemperamentOffset = 0;
-  else
-    m_TemperamentOffset = temperament.GetOffset(m_MidiKeyNumber % 12);
+  const bool isOriginalBased = temperament.IsTemperamentOriginalBased();
+  const bool shouldApplyWindchestPitchCorrections
+    = temperament.ShouldApplyWindchestPitchCorrections();
+
+  // an original-based temperament keeps the organ's own pitch, so it never
+  // leaves out the windchest pitch corrections
+  assert(shouldApplyWindchestPitchCorrections || !isOriginalBased);
+
+  m_IsTemperamentOriginalBased = isOriginalBased;
+  m_ShouldApplyWindchestPitchCorrections = shouldApplyWindchestPitchCorrections;
+  m_TemperamentOffset = temperament.GetOffset(m_MidiKeyNumber);
   UpdateTuning();
 }
 
