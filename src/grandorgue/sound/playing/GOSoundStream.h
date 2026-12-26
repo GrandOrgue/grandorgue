@@ -10,13 +10,13 @@
 
 #include <array>
 
+#include "sound/buffer/GOSoundBufferMutable.h"
 #include "sound/dsp-kernels/GOSoundResample.h"
 
 #include "GOSoundCompressionCache.h"
 #include "GOSoundReleaseAlignTable.h"
 
 class GOSoundAudioSection;
-class GOSoundBufferMutable;
 
 class GOSoundStream {
 private:

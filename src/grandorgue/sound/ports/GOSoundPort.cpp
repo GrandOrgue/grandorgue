@@ -10,7 +10,6 @@
 #include <wx/intl.h>
 #include <wx/thread.h>
 
-#include "sound/buffer/GOSoundBufferPlanarMutable.h"
 #include "sound/interfaces/GOSoundCallbackConnector.h"
 
 GOSoundPort::GOSoundPort(

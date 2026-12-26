@@ -10,8 +10,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "sound/buffer/GOSoundBufferPlanarMutable.h"
-
 #include "GOInt.h"
 
 void GOSoundTestSignals::fillWithRamp(std::vector<float> &outData) {

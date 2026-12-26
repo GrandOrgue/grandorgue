@@ -8,9 +8,9 @@
 #ifndef GOTESTSOUNDMUTABLEBUFFERMONO_H
 #define GOTESTSOUNDMUTABLEBUFFERMONO_H
 
-#include "GOTestSoundBufferBase.h"
+#include "sound/buffer/GOSoundBufferMutableMono.h"
 
-class GOSoundBufferMutableMono;
+#include "GOTestSoundBufferBase.h"
 
 class GOTestSoundBufferMutableMono : public GOTestSoundBufferBase {
 private:

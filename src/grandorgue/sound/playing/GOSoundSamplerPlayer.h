@@ -13,12 +13,12 @@
 #include <memory>
 #include <vector>
 
+#include "sound/buffer/GOSoundBufferMutable.h"
 #include "sound/dsp-kernels/GOSoundResample.h"
 #include "sound/interfaces/GOSoundSamplerPlayerInterface.h"
 
 #include "GOSoundSamplerPool.h"
 
-class GOSoundBufferMutable;
 class GOSoundReleaseTask;
 class GOSoundWindchestGroupTaskGrid;
 class GOSoundWindchestTask;

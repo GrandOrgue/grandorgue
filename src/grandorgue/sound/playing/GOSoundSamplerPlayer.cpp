@@ -13,7 +13,6 @@
 #include <cstdlib>
 
 #include "sound/GOSoundWindchestGroupTaskGrid.h"
-#include "sound/buffer/GOSoundBufferMutable.h"
 #include "sound/dsp-kernels/GOSoundConversions.h"
 #include "sound/providers/GOSoundProvider.h"
 #include "sound/tasks/GOSoundReleaseTask.h"

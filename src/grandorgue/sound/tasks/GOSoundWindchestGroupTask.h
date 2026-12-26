@@ -12,13 +12,13 @@
 #include <memory>
 
 #include "scheduler/GORoundCounter.h"
+#include "sound/buffer/GOSoundBufferMutable.h"
 #include "sound/playing/GOSoundSamplerList.h"
 #include "threading/GOCondition.h"
 
 #include "GOSoundBufferTaskBase.h"
 
 class GOSchedulerThread;
-class GOSoundBufferMutable;
 class GOSoundProcessingChainState;
 class GOSoundSamplerPlayer;
 class GOSoundWindchestTask;
