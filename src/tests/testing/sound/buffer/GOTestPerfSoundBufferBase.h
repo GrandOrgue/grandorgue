@@ -38,6 +38,7 @@ protected:
    * The shortest planned duration of one measurement at the baseline
    * throughput, seconds. A shorter window can be spoiled by a short scheduler
    * or CPU-frequency hiccup that exceeds the 10% margin of the baseline.
+   * The default returned by GetMinMeasurementSeconds().
    */
   static constexpr double MIN_MEASUREMENT_SECONDS = 0.3;
 
@@ -75,12 +76,23 @@ protected:
   virtual unsigned GetNFrames() const { return 128000000; }
 
   /**
+   * The shortest planned duration of one measurement at the baseline
+   * throughput, seconds. Overridable by a suite with many cases whose total
+   * runtime benefits from a shorter per-case window than the default
+   * MIN_MEASUREMENT_SECONDS.
+   * @return the minimum measurement duration in seconds, greater than 0
+   */
+  virtual double GetMinMeasurementSeconds() const {
+    return MIN_MEASUREMENT_SECONDS;
+  }
+
+  /**
    * Returns the number of iterations of one measurement with a buffer of
    * bufferSize frames and nItemsPerFrame items per frame: the number of frames
    * divided by bufferSize, at least 1. The number of frames is GetNFrames(),
    * but at least the number of frames that the code running at
-   * mItemsPerSecond processes in MIN_MEASUREMENT_SECONDS, so a fast operation
-   * is not left with a window too short to measure reliably.
+   * mItemsPerSecond processes in GetMinMeasurementSeconds(), so a fast
+   * operation is not left with a window too short to measure reliably.
    * @param bufferSize the buffer size in frames
    * @param nItemsPerFrame the number of items processed per frame
    * @param mItemsPerSecond the expected throughput, millions of items per
