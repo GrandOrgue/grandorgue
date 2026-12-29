@@ -112,6 +112,14 @@ private:
    */
   void TestCompressedLoopWrapMatchesUncompressed();
 
+  /**
+   * Checks that a compressed loop resampled at non-integer rates matches the
+   * uncompressed one for all interpolations, both channel counts, output
+   * blocks of several lengths and rates high enough to split a block to
+   * chunks or to skip source frames.
+   */
+  void TestCompressedResamplingMatchesUncompressed();
+
   /** Compares bandlimited short-loop playback and a release across a retrigger.
    */
   void TestBandlimitedLoopAndRetrigger();

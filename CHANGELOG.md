@@ -1,3 +1,4 @@
+- Reduced the CPU load of the polyphase and high-quality sinc interpolations on x86_64 CPUs with AVX2
 - Added the "Tremulants" tab to the Organ Settings dialog for changing the parameters of the built-in tremulants on the fly https://github.com/GrandOrgue/grandorgue/issues/709
 - Added automatic connection of configured MIDI devices that appear after GrandOrgue startup
 - Added a Save button to the Organ settings dialog https://github.com/GrandOrgue/grandorgue/issues/2389

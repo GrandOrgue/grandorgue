@@ -597,6 +597,61 @@ void GOTestSoundStream::TestCompressedLoopWrapMatchesUncompressed() {
         uncompressed[i]));
 }
 
+void GOTestSoundStream::TestCompressedResamplingMatchesUncompressed() {
+  constexpr unsigned N_SOURCE_FRAMES = 6000;
+  constexpr unsigned N_OUT_FRAMES = 4096;
+  const GOWaveLoop loop{700, 5500};
+  const GOSoundResample resample;
+
+  for (unsigned nChannels : {1u, 2u}) {
+    const auto pRaw
+      = CreateAudioSection(nChannels, N_SOURCE_FRAMES, false, &loop);
+    const auto pCompressed
+      = CreateAudioSection(nChannels, N_SOURCE_FRAMES, true, &loop);
+
+    GOAssert(pCompressed->IsCompressed(), "The section must be compressed");
+    for (const auto interpolation :
+         {GOSoundResample::GO_LINEAR_INTERPOLATION,
+          GOSoundResample::GO_POLYPHASE_INTERPOLATION,
+          GOSoundResample::GO_BANDLIMITED_INTERPOLATION})
+      for (float rate : {0.37f, 1.0f, 1.0371f, 3.3f, 150.7f, 700.3f})
+        for (unsigned nBlockFrames : {1u, 7u, 128u, 1024u}) {
+          const unsigned increment
+            = GOSoundResample::rateToFractionIncrement(rate);
+          GOSoundStream raw;
+          GOSoundStream compressed;
+
+          raw.InitStream(&resample, pRaw.get(), interpolation);
+          compressed.InitStream(&resample, pCompressed.get(), interpolation);
+          for (unsigned frameI = 0; frameI < N_OUT_FRAMES;
+               frameI += nBlockFrames) {
+            GO_DECLARE_LOCAL_SOUND_BUFFER(rawBuffer, 2, nBlockFrames)
+            GO_DECLARE_LOCAL_SOUND_BUFFER(compressedBuffer, 2, nBlockFrames)
+
+            GOAssert(
+              raw.ReadBlock(increment, rawBuffer)
+                && compressed.ReadBlock(increment, compressedBuffer),
+              "A looped stream must not end");
+            for (unsigned i = 0; i < 2 * nBlockFrames; ++i)
+              // The sawtooth peak is 1500000
+              GOAssert(
+                std::abs(rawBuffer.GetData()[i] - compressedBuffer.GetData()[i])
+                  <= 4.0f,
+                std::format(
+                  "{} channels, interpolation {}, rate {}, block {}, frame {}: "
+                  "raw {}, compressed {}",
+                  nChannels,
+                  unsigned(interpolation),
+                  rate,
+                  nBlockFrames,
+                  frameI + i / 2,
+                  rawBuffer.GetData()[i],
+                  compressedBuffer.GetData()[i]));
+          }
+        }
+  }
+}
+
 void GOTestSoundStream::TestBandlimitedLoopAndRetrigger() {
   constexpr auto MODE = GOSoundResample::GO_BANDLIMITED_INTERPOLATION;
   constexpr unsigned INCREMENT
@@ -1220,6 +1275,7 @@ void GOTestSoundStream::run() {
   GO_RUN_TEST(TestLoopTransitionAcrossDifferentEndPos())
   GO_RUN_TEST(TestInitAlignedStream())
   GO_RUN_TEST(TestCompressedLoopWrapMatchesUncompressed())
+  GO_RUN_TEST(TestCompressedResamplingMatchesUncompressed())
   GO_RUN_TEST(TestInitAlignedStreamWithSilentAttack())
   GO_RUN_TEST(TestReleaseAlignmentMatchesUncompressed())
   GO_RUN_TEST(TestFloatHistoryMatchesInt())

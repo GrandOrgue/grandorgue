@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <limits>
 
+#include "GOSoundResampleAvx2.h"
 #include "go_compiler.h"
 
 /**
@@ -434,6 +435,12 @@ public:
     }
 
     /**
+     * @return a pointer to the current item. The rest of the window follows it
+     *   contiguously, so a SIMD kernel may read it directly
+     */
+    GO_FORCE_INLINE const SrcItemT *GetCurrPtr() const { return p_CurrPtr; }
+
+    /**
      * No-op: this vector addresses a flat, non-recycled memory region, so
      * ResamplingPosition's index never needs correcting. Exists only so
      * ResampleBlock()/ResampleBlockVariableRatePlanar() can call
@@ -476,6 +483,9 @@ public:
     inline BoundedPtrFrameVector(const SrcItemT *ptr, unsigned len)
       : PtrFrameVector<SrcItemT, ResItemT, nChannels>(ptr),
         p_EndPtr(ptr + nChannels * len) {}
+
+    // Direct reading would bypass the bounds check
+    const SrcItemT *GetCurrPtr() const = delete;
 
     GO_FORCE_INLINE ResItemT NextItem() {
       return PtrFrameVector<SrcItemT, ResItemT, nChannels>::IsBefore(p_EndPtr)
@@ -714,6 +724,23 @@ public:
      */
     static constexpr unsigned CENTRE_POINT = nPoints / 2 - 1;
 
+    /**
+     * Whether ResampleBlock() filters with the AVX2 kernel: for stereo output
+     * from a contiguous window of a multiple of 8 points
+     */
+    template <class FrameVectorT, uint8_t nOutChannels>
+    static constexpr bool isAvx2Supported() {
+#ifdef GO_HAS_AVX2_RESAMPLE
+      constexpr bool isContiguous = requires(const FrameVectorT &fV) {
+        fV.GetCurrPtr();
+      };
+
+      return isContiguous && nOutChannels == 2 && nPoints % 8 == 0;
+#else
+      return false;
+#endif
+    }
+
   private:
     /**
      * Selects the row for the current phase. For a coarse table, blends the
@@ -802,22 +829,32 @@ public:
 
         if constexpr (!isDirect)
           pRow = GetCoefficientRow(position.GetFraction(), blend);
-        for (uint8_t channelI = 0; channelI < nOutChannels; ++channelI) {
-          if (channelI < fV.m_NChannels) {
-            if constexpr (isDirect) {
-              // Seek to the start of the window so compressed and ring
-              // vectors still read within the same bounds as the filter.
-              fV.Seek(index, channelI);
-              for (unsigned nPointsLeft = CENTRE_POINT; nPointsLeft > 0;
-                   --nPointsLeft)
-                fV.NextItem();
-              outItem = fV.NextItem();
-            } else
-              outItem = ComputeOutputItem(index, fV, channelI, pRow);
+        if constexpr (
+          !isDirect && isAvx2Supported<FrameVectorT, nOutChannels>()) {
+#ifdef GO_HAS_AVX2_RESAMPLE
+          fV.Seek(index, 0);
+          GOSoundResampleAvx2::
+            computeStereoFrame<nPoints, FrameVectorT::m_NChannels>(
+              fV.GetCurrPtr(), pRow, pOut);
+          pOut += nOutChannels;
+#endif
+        } else
+          for (uint8_t channelI = 0; channelI < nOutChannels; ++channelI) {
+            if (channelI < fV.m_NChannels) {
+              if constexpr (isDirect) {
+                // Seek to the start of the window so compressed and ring
+                // vectors still read within the same bounds as the filter.
+                fV.Seek(index, channelI);
+                for (unsigned nPointsLeft = CENTRE_POINT; nPointsLeft > 0;
+                     --nPointsLeft)
+                  fV.NextItem();
+                outItem = fV.NextItem();
+              } else
+                outItem = ComputeOutputItem(index, fV, channelI, pRow);
+            }
+            // Repeat the last item when expanding a mono source to stereo.
+            *(pOut++) = outItem;
           }
-          // Repeat the last item when expanding a mono source to stereo.
-          *(pOut++) = outItem;
-        }
         position.Inc(increment);
         fV.NormalizePosition(position);
       }
