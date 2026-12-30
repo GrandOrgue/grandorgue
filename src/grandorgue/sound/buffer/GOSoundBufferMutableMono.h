@@ -22,8 +22,8 @@ private:
    * For mono operations, we require same number of frames.
    */
   inline void AssertCompatibleWith(const GOSoundBuffer &otherBuffer) const {
-    assert(isValid());
-    assert(otherBuffer.isValid());
+    assert(IsValid());
+    assert(otherBuffer.IsValid());
     assert(otherBuffer.GetNFrames() == GetNFrames());
     // Mono buffer should have exactly 1 channel
     assert(GetNChannels() == 1);

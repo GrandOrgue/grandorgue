@@ -56,7 +56,7 @@ protected:
     Resize(srcBuffer.GetNChannels(), srcBuffer.GetNFrames());
     // After Resize, both buffers have same validity: either both valid or
     // both invalid
-    if (this->isValid())
+    if (this->IsValid())
       this->CopyFrom(srcBuffer);
   }
 

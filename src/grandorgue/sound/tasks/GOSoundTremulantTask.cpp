@@ -46,7 +46,7 @@ static int64_t ramp_advance_at(const UnitRamp &ramp, unsigned frameI) {
  */
 static ChunkDescription fill_ramp_rates(
   const GOSoundVibratoPitchRateCurve &curve,
-  const GOSoundTypedBufferLoopBase::LoopPosition &roundStartPos,
+  const GOSoundBufferLoopBase::LoopPosition &roundStartPos,
   const UnitRamp &ramp,
   unsigned roundStartRampFrameI,
   int64_t advanceBeforeRound,
@@ -117,9 +117,8 @@ void GOSoundTremulantTask::SwapWaveForm(
 
     /* Keep the fraction of the loop. A position that was never valid (there
      * was no wave form before) starts at 0 */
-    if (m_position.GetNLoopFrames() != nLoopFrames)
-      m_position
-        = GOSoundTypedBufferLoopBase::LoopPosition(m_position, nLoopFrames);
+    if (m_position.GetNFrames() != nLoopFrames)
+      m_position = GOSoundBufferLoopBase::LoopPosition(m_position, nLoopFrames);
     /* Keep the depth: the ramp of the same direction may have another length
      * now. With no old form the task has been idle: the falling ramp is over */
     m_RampFrameI = ioWaveForm ? GOSoundLinearFaderCore::mapFrameOffsetOrJump(
@@ -136,7 +135,7 @@ void GOSoundTremulantTask::SwapWaveForm(
       m_position.Reset();
   } else {
     // A Wave tremulant: nothing to play
-    m_position = GOSoundTypedBufferLoopBase::LoopPosition();
+    m_position = GOSoundBufferLoopBase::LoopPosition();
     m_RampFrameI = 0;
   }
 }
@@ -237,7 +236,7 @@ bool GOSoundTremulantTask::DoRun(GOSchedulerThread *pThread) {
             = waveForm.GetPitchRateCurve().GetChunkDescription(m_position);
       }
 
-      GOSoundTypedBufferLoopBase::LoopPosition lastPos = m_position;
+      GOSoundBufferLoopBase::LoopPosition lastPos = m_position;
 
       lastPos.Advance(nToLastFrame);
       lastAmplitude = waveForm.GetAmplitudeAt(lastPos, rampFactor);
