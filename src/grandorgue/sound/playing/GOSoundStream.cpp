@@ -75,6 +75,8 @@ private:
   int *p_end;
 
 public:
+  static constexpr bool IS_16_BIT_FORMAT = format16;
+
   inline StreamCacheReadAheadWindow(GOSoundStream &stream)
     : GOSoundResample::PtrFrameVector<int, int, nChannels>(
       stream.m_ReadAheadBuffer),
@@ -131,10 +133,97 @@ template <class ResamplerT, class WindowT>
 void GOSoundStream::DecodeBlock(
   unsigned resamplerPosIncrement, float *pOut, unsigned nOutSamples) {
   ResamplerT resampler(*resample, resamplerPosIncrement);
-  WindowT w(*this);
 
-  resampler.template ResampleBlock<WindowT, 2>(
-    resamplerPosIncrement, m_ResamplingPos, w, pOut, nOutSamples);
+  constexpr bool isReadAhead = requires { WindowT::IS_16_BIT_FORMAT; };
+
+  if constexpr (
+    isReadAhead && ResamplerT::template isAvx2Supported<WindowT, 2>())
+    DecodeCompressedBlock<
+      ResamplerT,
+      WindowT::IS_16_BIT_FORMAT,
+      WindowT::m_NChannels>(
+      resampler, resamplerPosIncrement, pOut, nOutSamples);
+  else {
+    WindowT w(*this);
+
+    resampler.template ResampleBlock<WindowT, 2>(
+      resamplerPosIncrement, m_ResamplingPos, w, pOut, nOutSamples);
+  }
+}
+
+template <class ResamplerT, bool format16, uint8_t nChannels>
+void GOSoundStream::DecodeCompressedBlock(
+  const ResamplerT &resampler,
+  unsigned resamplerPosIncrement,
+  float *pOut,
+  unsigned nOutSamples) {
+  constexpr unsigned WINDOW_LEN = ResamplerT::VECTOR_LENGTH;
+  constexpr unsigned WINDOW_ITEMS = WINDOW_LEN * nChannels;
+  // The windows of one chunk start at the frames 0..MAX_START_FRAME
+  constexpr unsigned MAX_START_FRAME = 512;
+  constexpr uint64_t MAX_START_UNITS
+    = GOSoundResample::UPSAMPLE_FACTOR * uint64_t(MAX_START_FRAME + 1) - 1;
+  using FrameVector = GOSoundResample::PtrFrameVector<int, int, nChannels>;
+
+  int items[(MAX_START_FRAME + WINDOW_LEN) * nChannels];
+
+  assert(resamplerPosIncrement > 0);
+  while (nOutSamples > 0) {
+    const unsigned firstFrame = m_ResamplingPos.GetIndex();
+    const unsigned fraction = m_ResamplingPos.GetFraction();
+    // At least one frame fits at any rate
+    const unsigned nChunkSamples = (unsigned)std::min<uint64_t>(
+      nOutSamples, (MAX_START_UNITS - fraction) / resamplerPosIncrement + 1);
+    const unsigned endFrame
+      = firstFrame + WINDOW_LEN
+      + GOSoundResample::getIndexIncrementByUnits(
+          fraction, uint64_t(nChunkSamples - 1) * resamplerPosIncrement);
+    int *pItem = items;
+
+    // Take the frames decompressed earlier from the ring buffer
+    if (cache.m_position > firstFrame) {
+      const unsigned nItems = (cache.m_position - firstFrame) * nChannels;
+
+      assert(nItems <= WINDOW_ITEMS);
+      pItem = std::copy_n(
+        m_ReadAheadBuffer + firstFrame % WINDOW_LEN * nChannels, nItems, pItem);
+    }
+
+    // A local copy lets the compiler keep the decoder state in registers
+    GOSoundCompressionCache localCache = cache;
+
+    while (localCache.m_position < firstFrame)
+      localCache.DecompressionStep(nChannels, format16);
+    while (localCache.m_position < endFrame) {
+      localCache.DecompressionStep(nChannels, format16);
+      // Not std::copy_n: it loads both items at once and stalls on the stores
+      for (uint8_t channelI = 0; channelI < nChannels; ++channelI)
+        *(pItem++) = localCache.m_value[channelI];
+    }
+    cache = localCache;
+
+    // Leave the last window in the ring buffer for the next chunk
+    const int *pLastWindowEnd = pItem;
+    const int *pLastWindow = pLastWindowEnd - WINDOW_ITEMS;
+    const unsigned ringOffset = (endFrame % WINDOW_LEN) * nChannels;
+    int *pRingEnd = std::copy(
+      pLastWindow + WINDOW_ITEMS - ringOffset,
+      pLastWindowEnd,
+      m_ReadAheadBuffer);
+
+    pRingEnd = std::copy(
+      pLastWindow, pLastWindow + WINDOW_ITEMS - ringOffset, pRingEnd);
+    std::copy(m_ReadAheadBuffer, pRingEnd, pRingEnd);
+
+    FrameVector fV(items);
+
+    m_ResamplingPos.SetIndex(0);
+    resampler.template ResampleBlock<FrameVector, 2>(
+      resamplerPosIncrement, m_ResamplingPos, fV, pOut, nChunkSamples);
+    m_ResamplingPos.SetIndex(firstFrame + m_ResamplingPos.GetIndex());
+    pOut += 2 * nChunkSamples;
+    nOutSamples -= nChunkSamples;
+  }
 }
 
 template <class WindowT>

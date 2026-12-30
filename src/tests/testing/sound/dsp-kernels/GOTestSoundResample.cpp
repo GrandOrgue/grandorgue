@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
+#include <memory>
 #include <numbers>
 #include <vector>
 
@@ -17,6 +19,8 @@
 #include "sound/dsp-kernels/GOSoundResample.h"
 
 #include "../GOSoundTestSignals.h"
+#include "GOFloat32.h"
+#include "GOInt.h"
 #include "GOTestScope.h"
 
 const std::string GOTestSoundResample::TEST_NAME = "GOTestSoundResample";
@@ -1204,6 +1208,96 @@ void GOTestSoundResample::TestChunkedIncrementsExactRates() {
   }
 }
 
+/** Hides GetCurrPtr() of a vector, so it is always read item by item */
+template <class ItemT, class ResItemT, uint8_t nChannels>
+class ScalarFrameVector
+  : public GOSoundResample::PtrFrameVector<ItemT, ResItemT, nChannels> {
+public:
+  using GOSoundResample::PtrFrameVector<ItemT, ResItemT, nChannels>::
+    PtrFrameVector;
+  const ItemT *GetCurrPtr() const = delete;
+};
+
+template <class ResamplerT, class ItemT, class ResItemT, uint8_t nChannels>
+static void assert_stereo_matches_scalar(GOTest &test, double fullScale) {
+  using Resample = GOSoundResample;
+  using Vector = Resample::PtrFrameVector<ItemT, ResItemT, nChannels>;
+  using ScalarVector = ScalarFrameVector<ItemT, ResItemT, nChannels>;
+  constexpr unsigned N_OUT_FRAMES = 200;
+  constexpr unsigned INCREMENT = Resample::UPSAMPLE_FACTOR * 21 / 20;
+  constexpr unsigned FRACTION = 1234;
+  const unsigned nItems = (Resample::getIndexIncrementByUnits(
+                             FRACTION, uint64_t(N_OUT_FRAMES - 1) * INCREMENT)
+                           + ResamplerT::VECTOR_LENGTH)
+    * nChannels;
+  // Not a vector: the memory must end exactly after the last item
+  const auto pItems = std::make_unique<ItemT[]>(nItems);
+  uint32_t random = 1;
+
+  for (unsigned itemI = 0; itemI < nItems; ++itemI) {
+    random = random * 1664525u + 1013904223u;
+    // -1..1 including the extremes of both signs
+    const double value
+      = itemI % 16 < 2 ? (itemI % 2 ? 1.0 : -1.0) : random / 2147483648.0 - 1.0;
+
+    pItems[itemI] = ItemT(ResItemT(value * fullScale));
+  }
+
+  const Resample resample;
+  const ResamplerT resampler(resample, INCREMENT);
+  Vector vector(pItems.get());
+  ScalarVector scalarVector(pItems.get());
+  Resample::ResamplingPosition position;
+  Resample::ResamplingPosition scalarPosition;
+  float actual[2 * N_OUT_FRAMES];
+  float expected[2 * N_OUT_FRAMES];
+
+  position.Init(0, FRACTION);
+  scalarPosition.Init(0, FRACTION);
+  resampler.template ResampleBlock<Vector, 2>(
+    INCREMENT, position, vector, actual, N_OUT_FRAMES);
+  resampler.template ResampleBlock<ScalarVector, 2>(
+    INCREMENT, scalarPosition, scalarVector, expected, N_OUT_FRAMES);
+  for (unsigned i = 0; i < 2 * N_OUT_FRAMES; ++i)
+    test.GOAssert(
+      std::abs(actual[i] - expected[i]) <= 2e-6 * fullScale,
+      std::format(
+        "{} bytes, {} channels, {} points, item {}: {} instead of {}",
+        sizeof(ItemT),
+        nChannels,
+        ResamplerT::VECTOR_LENGTH,
+        i,
+        actual[i],
+        expected[i]));
+  test.GOAssert(
+    position.GetIndex() == scalarPosition.GetIndex()
+      && position.GetFraction() == scalarPosition.GetFraction(),
+    "The final positions must be the same");
+}
+
+template <class ItemT, class ResItemT>
+static void assert_stereo_matches_scalar(GOTest &test, double fullScale) {
+  using Polyphase = GOSoundResample::PolyphaseResampler;
+  using Bandlimited = GOSoundResample::BandlimitedResampler;
+
+  assert_stereo_matches_scalar<Polyphase, ItemT, ResItemT, 1>(test, fullScale);
+  assert_stereo_matches_scalar<Polyphase, ItemT, ResItemT, 2>(test, fullScale);
+  assert_stereo_matches_scalar<Bandlimited, ItemT, ResItemT, 1>(
+    test, fullScale);
+  assert_stereo_matches_scalar<Bandlimited, ItemT, ResItemT, 2>(
+    test, fullScale);
+}
+
+void GOTestSoundResample::TestStereoMatchesScalar() {
+  assert_stereo_matches_scalar<GOInt8, int>(*this, 0x7f);
+  assert_stereo_matches_scalar<GOInt16, int>(*this, 0x7fff);
+  assert_stereo_matches_scalar<GOInt24, int>(*this, 0x7fffff);
+  assert_stereo_matches_scalar<GOInt32, int>(*this, 0x7fffff);
+  assert_stereo_matches_scalar<int, int>(*this, 0x7fffff);
+  assert_stereo_matches_scalar<GOFloat32, float>(*this, 1.0);
+  assert_stereo_matches_scalar<float, float>(*this, 1.0);
+}
+
 void GOTestSoundResample::run() {
   GO_RUN_TEST(TestBandlimitedInterpolation())
   GO_RUN_TEST(TestBandlimitedVariableRatePlanar())
@@ -1227,4 +1321,5 @@ void GOTestSoundResample::run() {
   GO_RUN_TEST(TestChunkedIncrementsExactRates())
   GO_RUN_TEST(TestChunkedIncrementsNearMaxRate())
   GO_RUN_TEST(TestChunkedIncrementsIsSupported())
+  GO_RUN_TEST(TestStereoMatchesScalar())
 }

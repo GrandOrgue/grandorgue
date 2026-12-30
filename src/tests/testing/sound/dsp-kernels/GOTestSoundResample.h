@@ -138,6 +138,12 @@ private:
    * and keeps a zero increment. */
   void TestScaleResamplerPosIncrement();
 
+  /** The interleaved stereo output, which may use SIMD, matches the plain
+   * scalar products for every item type, mono and stereo sources, and both
+   * long-window resamplers. The source ends with the last window, so a memory
+   * checker finds reads beyond it. */
+  void TestStereoMatchesScalar();
+
 public:
   std::string GetName() override { return TEST_NAME; }
   void run() override;

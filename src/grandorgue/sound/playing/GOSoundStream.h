@@ -106,6 +106,26 @@ private:
     unsigned resamplerPosIncrement, float *pOut, unsigned nOutSamples);
 
   /**
+   * DecodeBlock() for compressed data and the AVX2 filter. It decompresses all
+   * the frames of a chunk to a linear buffer and only then filters them:
+   * reading a whole SIMD window right after writing its items one by one stalls
+   * the CPU. Between the calls the last window is kept in m_ReadAheadBuffer, in
+   * the layout of StreamCacheReadAheadWindow.
+   * @tparam format16 the compression format, see GOSoundCompressionCache
+   * @tparam nChannels number of input channels, 1 or 2
+   * @param resampler the resampler created for resamplerPosIncrement
+   * @param resamplerPosIncrement source advance per output frame, > 0
+   * @param pOut interleaved stereo output frames
+   * @param nOutSamples number of output frames
+   */
+  template <class ResamplerT, bool format16, uint8_t nChannels>
+  void DecodeCompressedBlock(
+    const ResamplerT &resampler,
+    unsigned resamplerPosIncrement,
+    float *pOut,
+    unsigned nOutSamples);
+
+  /**
    * Reads a source frame through the same window type as its block decoder.
    * @tparam WindowT source frame vector type
    * @param frameIndex absolute source frame index
