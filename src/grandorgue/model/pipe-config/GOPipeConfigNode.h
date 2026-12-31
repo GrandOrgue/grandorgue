@@ -133,6 +133,15 @@ public:
       &GOPipeConfigNode::GetEffectiveAutoTuningCorection);
   }
 
+  /**
+   * Returns the auto tuning pitch offset of the node: the sum of the
+   * effective PitchCorrection and AutoTuningCorrection
+   * @return pitch offset in cents
+   */
+  float GetEffectiveAutoTuningPitchOffset() const {
+    return GetEffectivePitchCorrection() + GetEffectiveAutoTuningCorection();
+  }
+
   uint16_t GetEffectiveDelay() const {
     return GetEffectiveSum(
       &GOPipeConfig::GetDelay, &GOPipeConfigNode::GetEffectiveDelay);
