@@ -99,7 +99,8 @@ public:
   explicit GOTemperamentMtsEsp(std::unique_ptr<Source> oSource);
 
   /**
-   * Reads the master's current retuning of every note it gives a tuning for
+   * Reads the master's current retuning of every note it gives a tuning for. A
+   * retuning that is not a finite number gives the offset 0
    * @param outOffsets receives the offsets in cents from the equal
    *   temperament, one per note 0-MAX_NOTE_NUMBER
    */

@@ -6,7 +6,10 @@
 
 #include "GOTemperamentMtsEsp.h"
 
+#include <bit>
 #include <cassert>
+#include <cstdint>
+#include <limits>
 #include <utility>
 
 #include <libMTSClient.h>
@@ -14,6 +17,24 @@
 #include <wx/intl.h>
 
 #include "sound/dsp-kernels/GOSoundConversions.h"
+
+static_assert(
+  std::numeric_limits<float>::is_iec559, "The bit test below needs IEEE 754");
+
+// The IEEE 754 binary32 exponent field: all ones for NaN and infinity
+static constexpr uint32_t FLOAT_EXPONENT_MASK = 0x7f800000u;
+
+/**
+ * Whether the float is neither NaN nor infinity, tested on its bits: the
+ * release build is compiled with -ffast-math (-ffinite-math-only), where
+ * std::isfinite() is not reliable
+ * @param value the float to test
+ * @return true if the float is finite
+ */
+static bool is_finite(float value) {
+  return (std::bit_cast<uint32_t>(value) & FLOAT_EXPONENT_MASK)
+    != FLOAT_EXPONENT_MASK;
+}
 
 namespace {
 /**
@@ -114,9 +135,13 @@ void GOTemperamentMtsEsp::FetchLiveOffsets(
 
   float *pOffset = outOffsets.data();
 
-  for (unsigned noteI = 0; noteI < nLiveNotes; ++noteI)
-    *pOffset++
+  for (unsigned noteI = 0; noteI < nLiveNotes; ++noteI) {
+    const float offset
       = GOSoundConversions::CENTS_PER_NOTE * o_source->GetRetuning(noteI);
+
+    // a master may give a frequency that has no offset, such as 0 Hz
+    *pOffset++ = is_finite(offset) ? offset : 0;
+  }
 }
 
 wxString GOTemperamentMtsEsp::GetStatus() const {

@@ -40,7 +40,8 @@ float GOTemperamentLive::Snapshot::GetOffset(unsigned noteNumber) const {
 
   const unsigned firstFoldedNote
     = nLiveNotes - GOSoundConversions::N_NOTES_PER_OCTAVE;
-  // a note above the live ones is folded by octaves into the last live one
+
+  // a note above the live ones is folded by octaves into the last live octave
   const unsigned foldedNoteI = firstFoldedNote
     + (noteNumber - firstFoldedNote) % GOSoundConversions::N_NOTES_PER_OCTAVE;
 

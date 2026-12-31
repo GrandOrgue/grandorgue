@@ -793,6 +793,10 @@ void GOTestOrganController::TestLiveTemperamentReachesPipes() {
   const wxString &label = controller->GetTemperamentLabel()->GetContent();
   GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
   StopFollowingOnExit stopFollowing{follower};
+
+  // Clear() frees the ranks of a loaded organ only
+  LoadCoreData(MINIMAL_ODF_PATH);
+
   const GOSoundingPipe *pPipe = AddRetunedPipe();
 
   controller->SetTemperament(live);
@@ -814,6 +818,7 @@ void GOTestOrganController::TestLiveTemperamentReachesPipes() {
 
   // the ranks of this test are not left to the next ones
   controller->Clear();
+  GOAssert(controller->GetRankCount() == 0, "Clearing should free the ranks");
 }
 
 void GOTestOrganController::TestTemperamentFollowerChanges() {
@@ -879,11 +884,14 @@ void GOTestOrganController::TestClearStopsFollowing() {
   GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
   StopFollowingOnExit stopFollowing{follower};
 
+  // Clear() frees the ranks of a loaded organ only
+  LoadCoreData(MINIMAL_ODF_PATH);
   AddRetunedPipe();
   controller->SetTemperament(live);
 
-  // clearing the organ stops following before the ranks are freed
+  // the ranks are freed, so no timer tick may re-apply the temperament to them
   controller->Clear();
   GOAssert(!follower.IsFollowing(), "Clearing the organ should stop following");
+  GOAssert(controller->GetRankCount() == 0, "Clearing should free the ranks");
 }
 #endif // GO_USE_MTS_ESP

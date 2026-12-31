@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <format>
+#include <limits>
 
 #include <wx/intl.h>
 
@@ -213,8 +214,8 @@ void GOTestTemperament::TestMtsEspOffsetsByNoteNumber() {
   for (unsigned n = oSource->m_retunings.size(), i = 0; i < n; i++)
     oSource->m_retunings[i] = i / 100.0;
 
+  GOTestMtsEspSource *pSource = oSource.get();
   const GOTemperamentMtsEsp temperament(std::move(oSource));
-
   std::vector<float> liveOffsets;
 
   temperament.FetchLiveOffsets(liveOffsets);
@@ -229,6 +230,14 @@ void GOTestTemperament::TestMtsEspOffsetsByNoteNumber() {
         noteI,
         noteI,
         liveOffsets[noteI]));
+
+  // the retunings of 0 Hz and of a frequency that is not a number
+  pSource->m_retunings[60] = -std::numeric_limits<double>::infinity();
+  pSource->m_retunings[61] = std::numeric_limits<double>::quiet_NaN();
+  temperament.FetchLiveOffsets(liveOffsets);
+  GOAssert(
+    liveOffsets[60] == 0 && liveOffsets[61] == 0,
+    "A retuning that is not finite should give no offset");
 }
 
 void GOTestTemperament::TestMtsEspStatus() {

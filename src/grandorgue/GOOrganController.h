@@ -264,8 +264,8 @@ private:
 
   /**
    * The counterpart of SetTemperament() for the teardown in Clear(): stops
-   * following the selected temperament; the ranks and the label are destroyed
-   * by the caller
+   * following the selected temperament. The ranks are destroyed by the caller;
+   * the label keeps its content until the next SetTemperament()
    */
   void ClearTemperament();
 

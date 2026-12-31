@@ -121,7 +121,13 @@ void GOTestSoundingPipe::TestTemperamentWithoutWindchestPitch() {
     std::abs(fGetCents() - 100) < 1e-2,
     "In the equal temperament the corrections of all four levels should "
     "apply");
-  asPipe.SetTemperament(mtsEspTemperament);
+  // the pipes get a live temperament as its snapshot
+  GOTemperamentLive::Snapshot snapshot(mtsEspTemperament);
+  std::vector<float> liveOffsets;
+
+  mtsEspTemperament.FetchLiveOffsets(liveOffsets);
+  snapshot.UpdateSnapshot(liveOffsets);
+  asPipe.SetTemperament(snapshot);
   this->GOAssert(
     std::abs(fGetCents() - 20) < 1e-2,
     "Under the MTS-ESP temperament only the rank and pipe corrections should "
