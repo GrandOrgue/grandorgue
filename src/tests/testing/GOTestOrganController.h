@@ -147,25 +147,25 @@ private:
    */
   GOSoundingPipe *AddRetunedPipe();
 
-  /*
+  /**
    * A live temperament (MTS-ESP) is followed while it is selected, and the
    * temperament label shows its status.
    */
   void TestLiveTemperamentSelection();
 
-  /*
+  /**
    * A tick re-applies the changed offsets to the pipes of the organ and shows
    * the changed status in the label.
    */
   void TestLiveTemperamentReachesPipes();
 
-  /*
+  /**
    * The follower reports the offsets and the status only when they change, and
    * nothing when stopped.
    */
   void TestTemperamentFollowerChanges();
 
-  /*
+  /**
    * Clearing the organ stops following.
    */
   void TestClearStopsFollowing();

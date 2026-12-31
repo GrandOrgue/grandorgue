@@ -14,7 +14,7 @@
 
 class GOTemperamentCent : public GOTemperament {
 protected:
-  float m_Tuning[12];
+  float m_Tuning[GOSoundConversions::N_NOTES_PER_OCTAVE];
 
 public:
   GOTemperamentCent(

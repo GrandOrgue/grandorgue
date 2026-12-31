@@ -93,10 +93,10 @@ public:
  * Stops the follower however a test ends, before the temperament of the test
  * is destroyed
  */
-struct ClearTemperamentOnExit {
+struct StopFollowingOnExit {
   GOTemperamentFollower &r_follower;
 
-  ~ClearTemperamentOnExit() { r_follower.StopFollowing(); }
+  ~StopFollowingOnExit() { r_follower.StopFollowing(); }
 };
 } // namespace
 #endif // GO_USE_MTS_ESP
@@ -755,12 +755,11 @@ GOSoundingPipe *GOTestOrganController::AddRetunedPipe() {
 }
 
 void GOTestOrganController::TestLiveTemperamentSelection() {
-  auto oSource = std::make_unique<GOTestMtsEspSource>();
-  const GOTemperamentMtsEsp live(std::move(oSource));
+  const GOTemperamentMtsEsp live(std::make_unique<GOTestMtsEspSource>());
   const GOTemperament fixed(wxT("Fixed"));
   const wxString &label = controller->GetTemperamentLabel()->GetContent();
   GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
-  ClearTemperamentOnExit stopFollowing{follower};
+  StopFollowingOnExit stopFollowing{follower};
 
   controller->SetTemperament(live);
   GOAssert(
@@ -793,7 +792,7 @@ void GOTestOrganController::TestLiveTemperamentReachesPipes() {
   const GOTemperamentMtsEsp live(std::move(oSource));
   const wxString &label = controller->GetTemperamentLabel()->GetContent();
   GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
-  ClearTemperamentOnExit stopFollowing{follower};
+  StopFollowingOnExit stopFollowing{follower};
   const GOSoundingPipe *pPipe = AddRetunedPipe();
 
   controller->SetTemperament(live);
@@ -823,7 +822,7 @@ void GOTestOrganController::TestTemperamentFollowerChanges() {
   const GOTemperamentMtsEsp live(std::move(oSource));
   CountingListener listener;
   GOTemperamentFollower follower(*controller->m_timer, listener);
-  ClearTemperamentOnExit stopFollowing{follower};
+  StopFollowingOnExit stopFollowing{follower};
   const GOTemperament *pSnapshot = &follower.StartFollowing(live);
 
   follower.HandleTimer();
@@ -841,9 +840,12 @@ void GOTestOrganController::TestTemperamentFollowerChanges() {
     listener.m_NStatusChanges == 0,
     "A changed tuning alone should not report a status change");
 
-  // a master started with the equal temperament changes no offset
+  // back to the equal temperament, so that the start of the master changes no
+  // offset
   pSource->m_retunings.fill(0);
   follower.HandleTimer();
+
+  // the started master changes only the status
   pSource->m_IsMasterRunning = true;
   follower.HandleTimer();
   follower.HandleTimer();
@@ -875,7 +877,7 @@ void GOTestOrganController::TestTemperamentFollowerChanges() {
 void GOTestOrganController::TestClearStopsFollowing() {
   const GOTemperamentMtsEsp live(std::make_unique<GOTestMtsEspSource>());
   GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
-  ClearTemperamentOnExit stopFollowing{follower};
+  StopFollowingOnExit stopFollowing{follower};
 
   AddRetunedPipe();
   controller->SetTemperament(live);

@@ -36,8 +36,8 @@ private:
    */
   void TestSnapshotFoldsHighNotes();
   /**
-   * A snapshot reports a change only when an offset differs, and gives the old
-   * offsets back
+   * A snapshot takes the name and the base of its description, reports a
+   * change only when an offset differs, and gives the old offsets back
    */
   void TestSnapshotDetectsChanges();
 #if defined(GO_USE_MTS_ESP)

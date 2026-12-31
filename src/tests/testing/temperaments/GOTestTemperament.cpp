@@ -173,6 +173,7 @@ void GOTestTemperament::TestSnapshotDetectsChanges() {
     snapshot.UpdateSnapshot(liveOffsets),
     "The first offsets should change the empty snapshot");
 
+  // the swap has left the empty vector of the snapshot here
   liveOffsets.assign(N_LIVE_NOTES, 0);
   GOAssert(
     !snapshot.UpdateSnapshot(liveOffsets),

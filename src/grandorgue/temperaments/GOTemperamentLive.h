@@ -26,6 +26,7 @@ public:
    * update
    */
   class Snapshot : public GOTemperament {
+    /** The description of the temperament that the snapshot is taken of */
     const GOTemperamentLive &r_TemperamentDescription;
 
     /** The offsets of the live notes taken at the last update, in cents */

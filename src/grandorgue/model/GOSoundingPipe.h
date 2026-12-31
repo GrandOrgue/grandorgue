@@ -45,6 +45,7 @@ private:
    * GOSoundEngine::StartSampler */
   unsigned m_WindchestN; // starts with 1
   unsigned m_AudioGroupID;
+
   /**
    * The offset of the current temperament for the note of the pipe, in cents.
    * Set by SetTemperament() for every pipe, applied by UpdateTuning() only to
@@ -103,10 +104,10 @@ private:
   /**
    * The auto tuning windchest pitch offset of the pipe is the sum of the
    * effective PitchCorrection and AutoTuningCorrection of its windchest node,
-   * so it includes the organ-wide ones but not the rank and pipe ones.
-   * GetAutoTuningPitchOffset() adds it to the sample retuning, and
-   * UpdateTuning() subtracts it when the windchest pitch corrections should
-   * not apply
+   * so it includes the organ-wide ones but not the rank and pipe ones. It is
+   * a part of the offset that GetAutoTuningPitchOffset() takes from the pipe
+   * node, and UpdateTuning() subtracts it when the windchest pitch
+   * corrections should not apply
    * @return the offset in cents
    */
   float GetAutoTuningWindchestPitchOffset() const;
