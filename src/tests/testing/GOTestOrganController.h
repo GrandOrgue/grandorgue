@@ -148,6 +148,12 @@ private:
   GOSoundingPipe *AddRetunedPipe();
 
   /**
+   * Removes the rank of AddRetunedPipe() with its pipe: the mirror of it. The
+   * rank must still be the last one of the organ
+   */
+  void RemoveRetunedPipe();
+
+  /**
    * A live temperament (MTS-ESP) is followed while it is selected, and the
    * temperament label shows its status.
    */

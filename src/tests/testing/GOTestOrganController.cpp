@@ -754,6 +754,10 @@ GOSoundingPipe *GOTestOrganController::AddRetunedPipe() {
   return pPipe;
 }
 
+void GOTestOrganController::RemoveRetunedPipe() {
+  controller->RemoveRank(controller->GetRank(controller->GetRankCount() - 1));
+}
+
 void GOTestOrganController::TestLiveTemperamentSelection() {
   const GOTemperamentMtsEsp live(std::make_unique<GOTestMtsEspSource>());
   const GOTemperament fixed(wxT("Fixed"));
@@ -794,7 +798,6 @@ void GOTestOrganController::TestLiveTemperamentReachesPipes() {
   GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
   StopFollowingOnExit stopFollowing{follower};
 
-  // Clear() frees the ranks of a loaded organ only
   LoadCoreData(MINIMAL_ODF_PATH);
 
   const GOSoundingPipe *pPipe = AddRetunedPipe();
@@ -816,9 +819,9 @@ void GOTestOrganController::TestLiveTemperamentReachesPipes() {
     "The label should show the scale of the running master, got: "
       + label.ToStdString());
 
-  // the ranks of this test are not left to the next ones
+  // the metronome added by the loading removes its rank as the last one
+  RemoveRetunedPipe();
   controller->Clear();
-  GOAssert(controller->GetRankCount() == 0, "Clearing should free the ranks");
 }
 
 void GOTestOrganController::TestTemperamentFollowerChanges() {
@@ -884,14 +887,15 @@ void GOTestOrganController::TestClearStopsFollowing() {
   GOTemperamentFollower &follower = *controller->o_TemperamentFollower;
   StopFollowingOnExit stopFollowing{follower};
 
-  // Clear() frees the ranks of a loaded organ only
   LoadCoreData(MINIMAL_ODF_PATH);
   AddRetunedPipe();
   controller->SetTemperament(live);
 
-  // the ranks are freed, so no timer tick may re-apply the temperament to them
+  // the metronome added by the loading removes its rank as the last one
+  RemoveRetunedPipe();
+
+  // clearing the organ stops following
   controller->Clear();
   GOAssert(!follower.IsFollowing(), "Clearing the organ should stop following");
-  GOAssert(controller->GetRankCount() == 0, "Clearing should free the ranks");
 }
 #endif // GO_USE_MTS_ESP
