@@ -6,6 +6,7 @@
 
 #include "GOTemperamentMtsEsp.h"
 
+#include <algorithm>
 #include <bit>
 #include <cassert>
 #include <cstdint>
@@ -139,8 +140,11 @@ void GOTemperamentMtsEsp::FetchLiveOffsets(
     const float offset
       = GOSoundConversions::CENTS_PER_NOTE * o_source->GetRetuning(noteI);
 
-    // a master may give a frequency that has no offset, such as 0 Hz
-    *pOffset++ = is_finite(offset) ? offset : 0;
+    // a master may give any frequency, also one that has no offset, such as
+    // 0 Hz
+    *pOffset++ = is_finite(offset)
+      ? std::clamp(offset, -MAX_OFFSET_CENTS, MAX_OFFSET_CENTS)
+      : 0;
   }
 }
 

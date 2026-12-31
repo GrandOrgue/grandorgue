@@ -45,6 +45,13 @@ public:
   static constexpr unsigned MAX_WORD_LENGTH = 18;
 
   /**
+   * The largest offset in cents, up or down, taken from a master: four octaves,
+   * enough for the outer notes of a microtonal keyboard mapping. A much larger
+   * one would give a playback rate that the resampler does not support
+   */
+  static constexpr float MAX_OFFSET_CENTS = 4800.0f;
+
+  /**
    * Where the temperament reads the master from. The methods are not const
    * because the source of the MTS-ESP library registers its client when it
    * first reads
@@ -100,7 +107,8 @@ public:
 
   /**
    * Reads the master's current retuning of every note it gives a tuning for. A
-   * retuning that is not a finite number gives the offset 0
+   * retuning that is not a finite number gives the offset 0, and an offset is
+   * limited to MAX_OFFSET_CENTS up and down
    * @param outOffsets receives the offsets in cents from the equal
    *   temperament, one per note 0-MAX_NOTE_NUMBER
    */

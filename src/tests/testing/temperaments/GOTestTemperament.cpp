@@ -238,6 +238,15 @@ void GOTestTemperament::TestMtsEspOffsetsByNoteNumber() {
   GOAssert(
     liveOffsets[60] == 0 && liveOffsets[61] == 0,
     "A retuning that is not finite should give no offset");
+
+  // the retunings of 200 semitones down and up
+  pSource->m_retunings[60] = -200;
+  pSource->m_retunings[61] = 200;
+  temperament.FetchLiveOffsets(liveOffsets);
+  GOAssert(
+    liveOffsets[60] == -GOTemperamentMtsEsp::MAX_OFFSET_CENTS
+      && liveOffsets[61] == GOTemperamentMtsEsp::MAX_OFFSET_CENTS,
+    "A retuning too large for the resampler should be limited");
 }
 
 void GOTestTemperament::TestMtsEspStatus() {
