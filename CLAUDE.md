@@ -415,6 +415,19 @@ Key CMake options (see `CMakeLists.txt` for full list):
   `IsWorking`); the wxWidgets convention of `DoXxx` as the virtual implementation of `Xxx`
   does not apply
   - ❌ `ForEachTab`, `SelectedNodes`
+- **Type template parameters** have the suffix `Type`, except single-letter
+  ones, parameter packs (`typename... Args`) and callable types, which have
+  the prefix `F` instead (`FGetItem`)
+  - ✅ `template <typename MutableBufferType>`, `template <typename T>`,
+    `template <typename FGetItem>`
+  - ❌ `template <typename MutableBuffer>`, `template <typename ItemT>`,
+    `template <typename Func>`
+- **Type aliases** have no suffix `Type`; the `Function` and `Member`
+  suffixes of function and member pointer aliases stay
+  - ✅ `using ReadOnlyBuffer = ReadOnlyBufferType;`
+  - ❌ `using ReadOnlyBufferType = GOSoundBuffer;`
+- Existing type template parameters and type aliases are renamed lazily, as
+  for pointers
 
 ### Naming: Idempotent Methods
 
