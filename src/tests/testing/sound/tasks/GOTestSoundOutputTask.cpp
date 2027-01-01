@@ -1,5 +1,5 @@
 /*
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -9,7 +9,7 @@
 #include <format>
 #include <vector>
 
-#include "sound/buffer/GOSoundBufferMutableMono.h"
+#include "sound/buffer/GOSoundBufferMonoMutable.h"
 #include "sound/reverb/GOSoundReverb.h"
 #include "sound/tasks/GOSoundBufferTaskBase.h"
 #include "sound/tasks/GOSoundOutputTask.h"
@@ -108,7 +108,7 @@ std::vector<float> makeIdentityScaleFactors() { return {1, 0, 0, 1}; }
 
 // Fills every frame of the given channel with a single value.
 void fillChannel(GOSoundBufferTaskBase &task, unsigned channelI, float value) {
-  GOSoundBufferMutableMono channel = task.GetChannelBuffer(channelI);
+  GOSoundBufferMonoMutable channel = task.GetChannelBuffer(channelI);
   const unsigned nFrames = task.GetNFrames();
 
   for (unsigned frameI = 0; frameI < nFrames; frameI++)
@@ -133,7 +133,7 @@ float rampValue(unsigned channelI, unsigned frameI) {
 // as a wrong value instead of passing unnoticed the way a constant fill
 // would.
 void fillChannelRamp(GOSoundBufferTaskBase &task, unsigned channelI) {
-  GOSoundBufferMutableMono channel = task.GetChannelBuffer(channelI);
+  GOSoundBufferMonoMutable channel = task.GetChannelBuffer(channelI);
   const unsigned nFrames = task.GetNFrames();
 
   for (unsigned frameI = 0; frameI < nFrames; frameI++)
@@ -264,7 +264,7 @@ void GOTestSoundOutputTask::TestIdentityMixPreservesPerFrameLayout() {
   output.Run();
 
   for (unsigned channelI = 0; channelI < N_CHANNELS; channelI++) {
-    GOSoundBufferMutableMono outChannel = output.GetChannelBuffer(channelI);
+    GOSoundBufferMonoMutable outChannel = output.GetChannelBuffer(channelI);
 
     for (unsigned frameI = 0; frameI < N_SAMPLES_PER_BUFFER; frameI++)
       GOAssert(

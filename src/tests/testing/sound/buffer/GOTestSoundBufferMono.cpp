@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2024-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2024-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "sound/buffer/GOSoundBufferMono.h"
-#include "sound/buffer/GOSoundBufferMutableMono.h"
+#include "sound/buffer/GOSoundBufferMonoMutable.h"
 #include "sound/buffer/GOSoundBufferPlanar.h"
 
 #include "GOTestScope.h"
@@ -65,18 +65,18 @@ void GOTestSoundBufferMono::TestConvertingConstructor() {
     fromBuffer.GetData() == data.data(),
     "ConvertingConstructor from GOSoundBuffer should point to same data");
 
-  // Converting from a GOSoundBufferMutableMono, which slices to GOSoundBuffer
-  GOSoundBufferMutableMono mutableMono(data.data(), nFrames);
-  GOSoundBufferMono fromMutableMono(mutableMono);
+  // Converting from a GOSoundBufferMonoMutable, which slices to GOSoundBuffer
+  GOSoundBufferMonoMutable mutableMono(data.data(), nFrames);
+  GOSoundBufferMono fromMonoMutable(mutableMono);
 
   AssertDimensions(
-    "ConvertingConstructor from GOSoundBufferMutableMono",
-    fromMutableMono,
+    "ConvertingConstructor from GOSoundBufferMonoMutable",
+    fromMonoMutable,
     1,
     nFrames);
   GOAssert(
-    fromMutableMono.GetData() == data.data(),
-    "ConvertingConstructor from GOSoundBufferMutableMono should point to "
+    fromMonoMutable.GetData() == data.data(),
+    "ConvertingConstructor from GOSoundBufferMonoMutable should point to "
     "same data");
 }
 

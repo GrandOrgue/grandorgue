@@ -1,12 +1,12 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
-#ifndef GOSOUNDBUFFERMUTABLEMONO_H
-#define GOSOUNDBUFFERMUTABLEMONO_H
+#ifndef GOSOUNDBUFFERMONOMUTABLE_H
+#define GOSOUNDBUFFERMONOMUTABLE_H
 
 #include "GOSoundBuffer.h"
 #include "GOSoundBufferMutable.h"
@@ -15,7 +15,7 @@
  * Specialized mutable buffer for mono operations.
  * Provides methods for working with single channel data.
  */
-class GOSoundBufferMutableMono : public GOSoundBufferMutable {
+class GOSoundBufferMonoMutable : public GOSoundBufferMutable {
 private:
   /**
    * Check if this buffer is compatible with another buffer.
@@ -31,21 +31,21 @@ private:
 
 public:
   // Constructor for mono mutable buffer
-  inline GOSoundBufferMutableMono(Item *pData, unsigned nFrames)
+  inline GOSoundBufferMonoMutable(Item *pData, unsigned nFrames)
     : GOSoundBufferMutable(pData, 1, nFrames) {}
-  inline GOSoundBufferMutableMono(const GOSoundBufferMutableMono &srcBuffer)
+  inline GOSoundBufferMonoMutable(const GOSoundBufferMonoMutable &srcBuffer)
     = default;
 
 protected:
   // Subclasses may create an invalid instance and then they may call Assign
-  inline GOSoundBufferMutableMono() : GOSoundBufferMutable() {}
+  inline GOSoundBufferMonoMutable() : GOSoundBufferMutable() {}
 
 public:
   // Override GetSubBuffer to return mono mutable version
-  inline GOSoundBufferMutableMono GetSubBuffer(
+  inline GOSoundBufferMonoMutable GetSubBuffer(
     unsigned firstFrameIndex, unsigned nFrames) {
     assert(firstFrameIndex + nFrames <= GetNFrames());
-    return GOSoundBufferMutableMono(
+    return GOSoundBufferMonoMutable(
       GetData() + firstFrameIndex, // Mono buffer: frame index = item index
       nFrames);
   }
@@ -80,4 +80,4 @@ public:
   }
 };
 
-#endif /* GOSOUNDBUFFERMUTABLEMONO_H */
+#endif /* GOSOUNDBUFFERMONOMUTABLE_H */

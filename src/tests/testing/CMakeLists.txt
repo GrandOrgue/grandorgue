@@ -31,8 +31,8 @@ set(go_tests
     sound/buffer/GOTestSoundBufferLoopBase.cpp
     sound/buffer/GOTestSoundBufferManaged.cpp
     sound/buffer/GOTestSoundBufferMono.cpp
+    sound/buffer/GOTestSoundBufferMonoMutable.cpp
     sound/buffer/GOTestSoundBufferMutable.cpp
-    sound/buffer/GOTestSoundBufferMutableMono.cpp
     sound/buffer/GOTestSoundBufferPlanar.cpp
     sound/buffer/GOTestSoundBufferPlanarManaged.cpp
     sound/buffer/GOTestSoundBufferPlanarMutable.cpp
