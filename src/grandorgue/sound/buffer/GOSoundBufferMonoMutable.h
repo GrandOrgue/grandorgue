@@ -74,7 +74,7 @@ public:
   inline void AddChannelFrom(
     const GOSoundBuffer &srcBuffer, unsigned srcChannelI) {
     GOSoundBufferMutable::assertChannelsCompatible(
-      *this, srcBuffer, srcChannelI, 0);
+      *this, 0, srcBuffer, srcChannelI);
 
     GOSoundBufferMutable::AddChannelFrom(srcBuffer, srcChannelI, 0);
   }
