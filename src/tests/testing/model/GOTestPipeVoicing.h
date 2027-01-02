@@ -1,5 +1,5 @@
 /*
- * Copyright 2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2026-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -27,9 +27,6 @@ private:
   /* Revert restores the settings at SetVoicedNodes(), applying only the
    * differing ones, and IsAnyVoicedPipeModified follows */
   void TestRevertRestoresSavedSettings();
-
-  /* ApplySettingValueToAllPipes and ApplySettingRampToMidiNotes */
-  void TestAllAndRamp();
 
   /* The "All pipes" handle moves every pipe from its base: the differences
    * stay and moving back to 0 restores the pipes exactly */

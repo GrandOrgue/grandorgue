@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <vector>
 
 class GOPipeConfig;
@@ -57,9 +58,6 @@ class GOPipeConfigNode;
  */
 class GOPipeVoicing {
 public:
-  /** The number of midi notes in an octave: it starts at a C */
-  static constexpr unsigned NOTES_PER_OCTAVE = 12;
-
   /** Selects which pipe setting the voicing reads or changes */
   enum ChangedSettingSelector {
     SETTING_GAIN,                   // dB
@@ -70,6 +68,22 @@ public:
 
   /** The number of the settings in ChangedSettingSelector */
   static constexpr unsigned N_SETTINGS = SETTING_TONE_BALANCE + 1;
+
+  /** The offsets of the first and the last voiced notes of an octave */
+  struct OctaveRamp {
+    /** The offset of the first voiced note of the octave */
+    float firstNoteOffset;
+
+    /** The offset of the last voiced note of the octave */
+    float lastNoteOffset;
+  };
+
+  /**
+   * Calculates the octave of a midi note
+   * @param midiNote the midi note number
+   * @return the octave number: 0 for the notes 0..11, 1 for 12..23 and so on
+   */
+  static unsigned calcOctaveOfNote(unsigned midiNote);
 
 private:
   /** The settings of a pipe that the voicing changes */
@@ -92,9 +106,14 @@ private:
   struct VoicedPipeRef {
     /** The config node of the pipe */
     GOPipeConfigNode &pipeNode;
+
     /** The settings of the pipe at SetVoicedNodes() */
     PipeSettings savedSettings;
-    /** The bases of the pipe by ChangedSettingSelector. Not clamped */
+
+    /**
+     * The bases of the pipe by ChangedSettingSelector. Neither clamped nor
+     * rounded
+     */
     std::array<float, N_SETTINGS> basesBySetting;
   };
 
@@ -102,25 +121,19 @@ private:
   struct OctaveNotes {
     /** The lowest voiced note of the octave */
     unsigned firstMidiNote;
+
     /** The highest voiced note of the octave */
     unsigned lastMidiNote;
   };
 
-  /** The offsets of the first and the last voiced notes of an octave */
-  struct OctaveRamp {
-    /** The handle that weighs the first note the most */
-    float firstNoteOffset;
-    /** The handle that weighs the last note the most */
-    float lastNoteOffset;
-  };
-
-  /** The offsets that the handles give to the notes for one setting */
+  /** The offsets of the notes for one setting */
   struct SettingOffsets {
-    /** The "All pipes" handle: the offset of all voiced pipes */
+    /** The offset of all voiced pipes */
     float allPipesOffset = 0.0f;
+
     /**
-     * The octave number (midi note / NOTES_PER_OCTAVE) -> its ramp. An octave
-     * that is not here has the ramp 0
+     * The octave number (see calcOctaveOfNote()) -> its ramp. An octave that is
+     * not here has the ramp 0
      */
     std::map<unsigned, OctaveRamp> octaveRampsByOctave;
   };
@@ -130,17 +143,47 @@ private:
    * once, in no particular order
    */
   std::vector<VoicedPipeRef> m_VoicedPipeRefs;
+
   /**
    * The midi note number -> the indices in m_VoicedPipeRefs of the voiced pipes
    * with this note, in ascending order. Filled together with m_VoicedPipeRefs
    * by SetVoicedNodes(), so every index is valid
    */
   std::map<unsigned, std::vector<unsigned>> m_VoicedPipeRefIndicesByMidiNote;
-  /** The octave number (midi note / NOTES_PER_OCTAVE) -> its voiced notes */
+
+  /** The octave number (see calcOctaveOfNote()) -> its voiced notes */
   std::map<unsigned, OctaveNotes> m_OctaveNotesByOctave;
-  /** The offsets of the handles by ChangedSettingSelector */
+
+  /** The offsets of the notes by ChangedSettingSelector */
   std::array<SettingOffsets, N_SETTINGS> m_OffsetsBySetting;
 
+public:
+  /** @return true if at least one pipe is voiced */
+  bool HasVoicedPipes() const { return !m_VoicedPipeRefs.empty(); }
+
+  /** @return the midi note numbers of the voiced pipes in ascending order */
+  std::vector<unsigned> GetVoicedMidiNotes() const;
+
+  /**
+   * @param selector the setting
+   * @return the offset of all voiced pipes for the setting
+   */
+  float GetAllPipesOffset(ChangedSettingSelector selector) const {
+    return m_OffsetsBySetting[selector].allPipesOffset;
+  }
+
+  /**
+   * Gives the ramp of an octave of a setting
+   * @param selector the setting
+   * @param octave the octave number (see calcOctaveOfNote()) of one of the
+   *   voiced notes
+   * @return the offsets of the first and the last voiced notes of the octave,
+   *   both 0 while its handles have not been moved
+   */
+  OctaveRamp GetOctaveRamp(
+    ChangedSettingSelector selector, unsigned octave) const;
+
+private:
   /**
    * Appends the config nodes of the pipes in a subtree, including its root, in
    * the depth-first order. Does not clear the vector
@@ -171,59 +214,6 @@ private:
     unsigned midiNote, F fTakePipeValue) const;
 
   /**
-   * Calculates the offset that the handles add to the pipes of a note
-   * @param selector the setting
-   * @param midiNote the midi note number
-   * @return the "All pipes" handle plus the ramp of the handles of the octave
-   */
-  float calculateNoteOffset(
-    ChangedSettingSelector selector, unsigned midiNote) const;
-
-  /**
-   * Calculates the value that a pipe is stored with: clamped to the allowed
-   * range and, for the tone balance, rounded
-   * @param selector the setting
-   * @param value the value to store
-   * @return the stored value
-   */
-  static float calculateStoredValue(
-    ChangedSettingSelector selector, float value);
-
-  /**
-   * Writes a setting of the pipes of the notes from the bases and the offsets.
-   * Only the pipes that differ are written
-   * @param selector the setting
-   * @param firstMidiNote the first note to write
-   * @param lastMidiNote the last note to write, both ends inclusive
-   * @return the notes that have any pipe changed, in ascending order
-   */
-  std::vector<unsigned> applyOffsetsToMidiNotes(
-    ChangedSettingSelector selector,
-    unsigned firstMidiNote,
-    unsigned lastMidiNote);
-
-  /**
-   * Makes the pipes of the notes keep their current values of a setting with
-   * the current offsets by changing their bases
-   * @param selector the setting
-   * @param firstMidiNote the first note to adopt
-   * @param lastMidiNote the last note to adopt, both ends inclusive
-   * @param isOnlyChanged adopt only the pipes whose values differ from the ones
-   *   that their bases and offsets give now. Otherwise all pipes are adopted
-   */
-  void adoptPipeValues(
-    ChangedSettingSelector selector,
-    unsigned firstMidiNote,
-    unsigned lastMidiNote,
-    bool isOnlyChanged);
-
-  /**
-   * Sets all offsets to 0 and the bases of all settings to the current values
-   * of the pipes without changing the pipes
-   */
-  void resetOffsetsAndBases();
-
-  /**
    * Takes the value of one pipe setting
    * @param pipeConfig the config of a pipe
    * @param selector the setting to take
@@ -239,6 +229,15 @@ private:
    * @return the value clamped to the allowed range of the setting
    */
   static float clampSettingValue(ChangedSettingSelector selector, float value);
+
+  /**
+   * Calculates the value that a pipe is stored with: clamped to the allowed
+   * range and, for the tone balance, rounded
+   * @param selector the setting
+   * @param value the value to store
+   * @return the stored value
+   */
+  static float calcStoredValue(ChangedSettingSelector selector, float value);
 
   /**
    * Applies the value of one pipe setting, clamped to the allowed range. Does
@@ -261,6 +260,55 @@ private:
   static void applyPipeSettings(
     const PipeSettings &settings, GOPipeConfig &ioPipeConfig);
 
+  /**
+   * Calculates the offset of the pipes of a note
+   * @param selector the setting
+   * @param midiNote the midi note number, one of GetVoicedMidiNotes()
+   * @return the offset of all voiced pipes plus the ramp of the octave
+   */
+  float CalcNoteOffset(
+    ChangedSettingSelector selector, unsigned midiNote) const;
+
+  /** A part of m_VoicedPipeRefIndicesByMidiNote, in ascending note order */
+  using PipeRefIndicesByMidiNoteSubmap = std::ranges::subrange<
+    std::map<unsigned, std::vector<unsigned>>::const_iterator>;
+
+  /**
+   * Takes the voiced values of a setting from the current values of the pipes
+   * of the notes:
+   *   base = value - offset
+   * The offsets and the pipes do not change
+   * @param selector the setting
+   * @param submap the notes
+   * @param isOnlyChanged take only the pipes whose values differ from the ones
+   *   that ApplyVoicedValuesToPipeConfigs() would store, so a clamped pipe
+   *   keeps its base. Otherwise all pipes are taken
+   */
+  void TakeVoicedValuesFromPipeConfigs(
+    ChangedSettingSelector selector,
+    PipeRefIndicesByMidiNoteSubmap submap,
+    bool isOnlyChanged);
+
+  /**
+   * Applies the voiced values of a setting to the pipes of the notes:
+   *   value = base + offset
+   * The value is stored clamped and, for the tone balance, rounded
+   * (calcStoredValue()). The bases and the offsets do not change. Only the
+   * pipes whose values differ are written
+   * @param selector the setting
+   * @param submap the notes
+   * @return the notes that have any pipe changed, in ascending order
+   */
+  std::vector<unsigned> ApplyVoicedValuesToPipeConfigs(
+    ChangedSettingSelector selector,
+    PipeRefIndicesByMidiNoteSubmap submap) const;
+
+  /**
+   * Sets all offsets of all settings to 0 and takes the bases from the current
+   * values of the pipes, so the pipes do not change
+   */
+  void ResetOffsetsAndTakeBases();
+
 public:
   /**
    * Replaces the voiced pipes with the pipes in the subtrees of the nodes and
@@ -272,17 +320,11 @@ public:
    */
   void SetVoicedNodes(const std::vector<GOPipeConfigNode *> &mpSubtreeRoots);
 
-  /** @return true if at least one pipe is voiced */
-  bool HasVoicedPipes() const { return !m_VoicedPipeRefs.empty(); }
-
   /**
    * @return true if the settings of any voiced pipe differ from the ones saved
    *   at SetVoicedNodes()
    */
   bool IsAnyVoicedPipeModified() const;
-
-  /** @return the midi note numbers of the voiced pipes in ascending order */
-  std::vector<unsigned> GetVoicedMidiNotes() const;
 
   /**
    * Takes the value of a setting of the voiced pipes with the midi note
@@ -307,7 +349,7 @@ public:
 
   /**
    * Applies the value of a setting to every voiced pipe with the midi note. The
-   * bases of the pipes for this setting are set so that they keep this value
+   * bases of the pipes for this setting are taken so that they keep this value
    * with the current offsets: the note stays where it is set when a handle
    * moves
    * @param midiNote the midi note number, one of GetVoicedMidiNotes()
@@ -318,105 +360,54 @@ public:
     unsigned midiNote, ChangedSettingSelector selector, float value);
 
   /**
-   * Applies the same value of a setting to all voiced pipes. The bases follow
-   * like in ApplySettingValueToMidiNote()
-   * @param selector the setting to apply
-   * @param value the new value, clamped to the allowed range
-   */
-  void ApplySettingValueToAllPipes(
-    ChangedSettingSelector selector, float value);
-
-  /**
-   * Applies the values of a setting growing linearly from firstValue at
-   * firstMidiNote to lastValue at lastMidiNote to the voiced pipes with the
-   * notes in this range, both ends inclusive. The notes without voiced pipes
-   * are skipped. The bases follow like in ApplySettingValueToMidiNote()
-   * @param firstMidiNote the first midi note number of the range
-   * @param lastMidiNote the last midi note number of the range,
-   *   >= firstMidiNote
-   * @param selector the setting to apply
-   * @param firstValue the value at firstMidiNote, clamped to the allowed range
-   * @param lastValue the value at lastMidiNote, clamped to the allowed range
-   */
-  void ApplySettingRampToMidiNotes(
-    unsigned firstMidiNote,
-    unsigned lastMidiNote,
-    ChangedSettingSelector selector,
-    float firstValue,
-    float lastValue);
-
-  /**
    * Merges the offsets of a setting into the bases of the pipes and returns all
-   * handles of the setting to 0 without changing the pipes. The next move of a
-   * handle starts from the current values of the pipes. The other settings are
-   * not touched
+   * handles of the setting to 0 without changing the pipes:
+   *   base = base + offset
+   * The bases stay neither clamped nor rounded, so a pipe clamped with the old
+   * offsets stays at the limit until a handle moves it back by more than its
+   * excess. The other settings are not touched
    * @param selector the setting
    */
-  void CenterHandles(ChangedSettingSelector selector);
+  void MergeOffsetsIntoBases(ChangedSettingSelector selector);
 
   /**
+   * Changes the offset of all voiced pipes for a setting. They get their bases
+   * plus the new offsets of their notes, clamped to the allowed range
    * @param selector the setting
-   * @return the value of the "All pipes" handle of the setting
+   * @param offset the new offset of all voiced pipes
+   * @return the notes that have any pipe changed, in ascending order
    */
-  float GetMasterHandle(ChangedSettingSelector selector) const {
-    return m_OffsetsBySetting[selector].allPipesOffset;
-  }
+  std::vector<unsigned> ApplyAllPipesOffsetToPipeConfigs(
+    ChangedSettingSelector selector, float offset);
 
   /**
+   * Changes the ramp of an octave for a setting. The offset of a voiced note of
+   * the octave changes linearly from firstNoteOffset at its first voiced note
+   * to lastNoteOffset at its last one. The only voiced note of an octave gets
+   * the sum of both
    * @param selector the setting
-   * @param octave the octave number: the midi note / NOTES_PER_OCTAVE of one of
-   *   the voiced notes
-   * @param outLeft the handle that weighs the first note of the octave the most
-   * @param outRight the handle that weighs the last note the most
+   * @param octave the octave number (see calcOctaveOfNote()) of one of the
+   *   voiced notes
+   * @param octaveRamp the new ramp of the octave
+   * @return the notes that have any pipe changed, in ascending order
    */
-  void GetOctaveHandles(
+  std::vector<unsigned> ApplyOctaveRampToPipeConfigs(
     ChangedSettingSelector selector,
     unsigned octave,
-    float &outLeft,
-    float &outRight) const;
+    const OctaveRamp &octaveRamp);
 
   /**
-   * Moves the "All pipes" handle of a setting. All voiced pipes get their bases
-   * plus the new offsets, clamped to the allowed range
-   * @param selector the setting
-   * @param value the new value of the handle
-   * @return the notes that have any pipe changed, in ascending order
+   * Takes the voiced values of all settings from the pipe configs of the notes
+   * changed outside of the voicing (Apply or Default in the Pipes tab, another
+   * voicing). Only the changed pipes are taken, so a clamped pipe keeps its
+   * base
+   * @param midiNotes the notes. The notes that are not voiced are ignored
    */
-  std::vector<unsigned> SetMasterHandle(
-    ChangedSettingSelector selector, float value);
+  void TakeChangedVoicedValuesFromPipeConfigs(
+    const std::vector<unsigned> &midiNotes);
 
-  /**
-   * Moves the handles of an octave of a setting. The offset of a note is the
-   * left handle weighing less and the right handle weighing more from the first
-   * voiced note of the octave to the last one. The only note of an octave gets
-   * the sum of both handles
-   * @param selector the setting
-   * @param octave the octave number: the midi note / NOTES_PER_OCTAVE of one of
-   *   the voiced notes
-   * @param left the new value of the left handle
-   * @param right the new value of the right handle
-   * @return the notes that have any pipe changed, in ascending order
-   */
-  std::vector<unsigned> SetOctaveHandles(
-    ChangedSettingSelector selector, unsigned octave, float left, float right);
-
-  /**
-   * Takes the values of the pipes of the notes as they are now, after they have
-   * been changed outside of the voicing (Apply or Default in the Pipes tab,
-   * another voicing), for all settings. A pipe whose value of a setting differs
-   * from the one that its base and offset give now gets the base that keeps its
-   * value with the current offset. The other pipes keep their bases, so a
-   * clamped base survives
-   * @param midiNotes the notes to take. The notes that are not voiced are
-   *   ignored
-   */
-  void AdoptPipeValuesOfMidiNotes(const std::vector<unsigned> &midiNotes);
-
-  /**
-   * Takes the values of all voiced pipes for all settings like
-   * AdoptPipeValuesOfMidiNotes()
-   */
-  void AdoptAllPipeValues();
+  /** Like TakeChangedVoicedValuesFromPipeConfigs(), for all voiced notes */
+  void TakeAllChangedVoicedValuesFromPipeConfigs();
 
   /**
    * Reverts the settings of the voiced pipes to the ones saved at

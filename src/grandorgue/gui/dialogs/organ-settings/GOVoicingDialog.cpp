@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -97,20 +97,21 @@ static const wxColour BLACK_KEY_FOREGROUND(235, 235, 235);
 
 static bool is_black_key(unsigned midiNoteNumber) {
   const unsigned noteInOctave
-    = midiNoteNumber % GOPipeVoicing::NOTES_PER_OCTAVE;
+    = midiNoteNumber % GOSoundConversions::N_NOTES_PER_OCTAVE;
 
   return noteInOctave == 1 || noteInOctave == 3 || noteInOctave == 6
     || noteInOctave == 8 || noteInOctave == 10;
 }
 
 static wxString note_name(unsigned midiNoteNumber) {
-  static const char *const NAMES[GOPipeVoicing::NOTES_PER_OCTAVE]
+  static const char *const NAMES[GOSoundConversions::N_NOTES_PER_OCTAVE]
     = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
   return wxString::Format(
     wxT("%s%d"),
-    wxString::FromUTF8(NAMES[midiNoteNumber % GOPipeVoicing::NOTES_PER_OCTAVE]),
-    (int)(midiNoteNumber / GOPipeVoicing::NOTES_PER_OCTAVE) - 1);
+    wxString::FromUTF8(
+      NAMES[midiNoteNumber % GOSoundConversions::N_NOTES_PER_OCTAVE]),
+    (int)GOPipeVoicing::calcOctaveOfNote(midiNoteNumber) - 1);
 }
 
 /**
@@ -323,7 +324,7 @@ void GOVoicingDialog::CreateNoteControls(wxWindow *pParent) {
 
   m_NoteControls.reserve(nNotes);
   while (noteI < nNotes) {
-    const unsigned octave = notes[noteI] / GOPipeVoicing::NOTES_PER_OCTAVE;
+    const unsigned octave = GOPipeVoicing::calcOctaveOfNote(notes[noteI]);
     const unsigned octaveI = m_OctaveControls.size();
     wxStaticBoxSizer *const pBox = new wxStaticBoxSizer(
       wxVERTICAL, pParent, wxString::Format(_("Octave %d"), (int)octave - 1));
@@ -335,7 +336,7 @@ void GOVoicingDialog::CreateNoteControls(wxWindow *pParent) {
     octaveControls.octave = octave;
     octaveControls.firstNoteControlI = m_NoteControls.size();
     for (; noteI < nNotes
-         && notes[noteI] / GOPipeVoicing::NOTES_PER_OCTAVE == octave;
+         && GOPipeVoicing::calcOctaveOfNote(notes[noteI]) == octave;
          noteI++) {
       const unsigned noteControlI = m_NoteControls.size();
       const bool isBlackKey = is_black_key(notes[noteI]);
@@ -639,20 +640,20 @@ void GOVoicingDialog::RefreshNote(
 
 void GOVoicingDialog::ShowHandles() {
   const SettingLimits &limits = SETTING_LIMITS[m_Setting];
-  const float masterHandle = m_Voicing.GetMasterHandle(m_Setting);
+  const float masterHandle = m_Voicing.GetAllPipesOffset(m_Setting);
   const bool wasRefreshing = m_IsRefreshing;
 
   m_IsRefreshing = true;
   p_MasterSlider->SetValue(value_to_slider(masterHandle, limits));
   p_MasterSpin->SetValue(masterHandle);
   for (OctaveControls &octaveControls : m_OctaveControls) {
-    float leftHandle = 0.0f;
-    float rightHandle = 0.0f;
+    const GOPipeVoicing::OctaveRamp octaveRamp
+      = m_Voicing.GetOctaveRamp(m_Setting, octaveControls.octave);
 
-    m_Voicing.GetOctaveHandles(
-      m_Setting, octaveControls.octave, leftHandle, rightHandle);
-    octaveControls.pLeftQuick->SetValue(value_to_slider(leftHandle, limits));
-    octaveControls.pRightQuick->SetValue(value_to_slider(rightHandle, limits));
+    octaveControls.pLeftQuick->SetValue(
+      value_to_slider(octaveRamp.firstNoteOffset, limits));
+    octaveControls.pRightQuick->SetValue(
+      value_to_slider(octaveRamp.lastNoteOffset, limits));
   }
   m_IsRefreshing = wasRefreshing;
 }
@@ -690,12 +691,12 @@ void GOVoicingDialog::ShowMidiNotes(const std::vector<unsigned> &midiNotes) {
 }
 
 void GOVoicingDialog::RefreshAll() {
-  m_Voicing.AdoptAllPipeValues();
+  m_Voicing.TakeAllChangedVoicedValuesFromPipeConfigs();
   ShowAllNotes();
 }
 
 void GOVoicingDialog::RefreshMidiNotes(const std::vector<unsigned> &midiNotes) {
-  m_Voicing.AdoptPipeValuesOfMidiNotes(midiNotes);
+  m_Voicing.TakeChangedVoicedValuesFromPipeConfigs(midiNotes);
   ShowMidiNotes(midiNotes);
 }
 
@@ -718,14 +719,14 @@ void GOVoicingDialog::OnSettingChanged() {
 }
 
 void GOVoicingDialog::OnCenterHandles() {
-  m_Voicing.CenterHandles(m_Setting);
+  m_Voicing.MergeOffsetsIntoBases(m_Setting);
   ShowHandles();
 }
 
 void GOVoicingDialog::OnMasterChanged(double value) {
   if (!m_IsRefreshing) {
     const std::vector<unsigned> changedMidiNotes
-      = m_Voicing.SetMasterHandle(m_Setting, (float)value);
+      = m_Voicing.ApplyAllPipesOffsetToPipeConfigs(m_Setting, (float)value);
 
     // The slider and the spin control show the same value
     ShowHandles();
@@ -765,15 +766,11 @@ void GOVoicingDialog::OnQuickChanged(unsigned octaveI, bool isRight) {
         ->GetValue();
     };
     const auto fGetHandleValue = [this](unsigned handleI) {
-      float leftHandle = 0.0f;
-      float rightHandle = 0.0f;
+      const GOPipeVoicing::OctaveRamp octaveRamp = m_Voicing.GetOctaveRamp(
+        m_Setting, m_OctaveControls[handleI / 2].octave);
 
-      m_Voicing.GetOctaveHandles(
-        m_Setting,
-        m_OctaveControls[handleI / 2].octave,
-        leftHandle,
-        rightHandle);
-      return handleI % 2 ? rightHandle : leftHandle;
+      return handleI % 2 ? octaveRamp.lastNoteOffset
+                         : octaveRamp.firstNoteOffset;
     };
     const auto fGetSlider = [this](unsigned handleI) {
       const OctaveControls &octaveControls = m_OctaveControls[handleI / 2];
@@ -846,11 +843,10 @@ void GOVoicingDialog::OnQuickChanged(unsigned octaveI, bool isRight) {
         }
       if (isOctaveMoved) {
         const std::vector<unsigned> changedOctaveNotes
-          = m_Voicing.SetOctaveHandles(
+          = m_Voicing.ApplyOctaveRampToPipeConfigs(
             m_Setting,
             m_OctaveControls[octaveJ].octave,
-            handleValues[0],
-            handleValues[1]);
+            {handleValues[0], handleValues[1]});
 
         changedMidiNotes.insert(
           changedMidiNotes.end(),
