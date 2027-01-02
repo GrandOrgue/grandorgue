@@ -8,6 +8,8 @@
 #ifndef GOORGANSETTINGSPIPESTAB_H
 #define GOORGANSETTINGSPIPESTAB_H
 
+#include <map>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -16,6 +18,7 @@
 
 #include "GOOrganSettingsTab.h"
 
+class wxButton;
 class wxCheckBox;
 class wxChoice;
 class wxComboBox;
@@ -29,6 +32,7 @@ class wxTreeItemId;
 class GOConfig;
 class GOOrganModel;
 class GOPipeConfigNode;
+class GOVoicingDialog;
 
 class GOOrganSettingsPipesTab : public GOOrganSettingsTab {
 private:
@@ -38,9 +42,21 @@ private:
   GOConfig &r_config;
   GOPipeConfigNode &r_RootNode;
 
+  /**
+   * The voicing windows that are shown now by the set of the voiced nodes, so
+   * the same selection never opens two windows. The windows are owned by the
+   * dialog and destroy themselves when closed
+   */
+  std::map<std::set<GOPipeConfigNode *>, GOVoicingDialog *>
+    mp_VoicingWindowsByNodeSet;
+
   wxTreeCtrl *m_Tree;
   wxStaticText *m_MemoryDisplay;
   wxStaticText *m_BitDisplay;
+
+  /** Opens a voicing window. Enabled only while some node is selected */
+  wxButton *p_VoicingButton;
+
   wxTextCtrl *m_Amplitude;
   wxSpinButton *m_AmplitudeSpin;
   wxTextCtrl *m_Gain;
@@ -103,9 +119,48 @@ private:
     wxTreeItemId item,
     std::vector<std::pair<TreeItemData *, wxString>> &outAssignments);
 
+  /**
+   * Collects the pipe config nodes of the items selected in the tree
+   * @return the selected nodes
+   */
+  std::set<GOPipeConfigNode *> CollectSelectedPipeConfigNodes() const;
+
+  /**
+   * Shows a voicing window for the selected nodes: raises the window that
+   * voices them already or opens a new one
+   * @param mpSelectedNodes the selected nodes, not empty
+   */
+  void EnsureVoicingWindowShown(
+    const std::set<GOPipeConfigNode *> &mpSelectedNodes);
+
+  /**
+   * Forgets a voicing window that has been hidden. Called by the window before
+   * it destroys itself
+   * @param window the hidden window
+   */
+  void OnVoicingWindowHidden(const GOVoicingDialog &window) {
+    std::erase_if(mp_VoicingWindowsByNodeSet, [&window](const auto &entry) {
+      return entry.second == &window;
+    });
+  }
+
+  /**
+   * Shows in the other voicing windows the pipes changed in one of them
+   * @param source the window where the pipes have been changed
+   * @param midiNotes the midi notes of the changed pipes
+   */
+  void OnVoicingWindowPipesChanged(
+    const GOVoicingDialog &source, const std::vector<unsigned> &midiNotes);
+
+  /** Shows in all voicing windows the pipe configs changed by this tab */
+  void RefreshVoicingWindows();
+
   void OnTreeChanging(wxTreeEvent &e);
   void OnTreeChanged(wxTreeEvent &e);
   void OnTreeUpdated(wxCommandEvent &e) { Load(false); }
+
+  /** Opens the voicing window for the selected tree items */
+  void OnVoicingClicked(wxCommandEvent &e);
   void OnAmplitudeChanged(wxCommandEvent &e);
   void OnAmplitudeSpinChanged(wxSpinEvent &e);
   void OnGainChanged(wxCommandEvent &e);
@@ -128,6 +183,10 @@ private:
   void OnLoopLoadChanged(wxCommandEvent &e);
   void OnAttackLoadChanged(wxCommandEvent &e);
   void OnReleaseLoadChanged(wxCommandEvent &e);
+
+protected:
+  /** Closes the voicing windows together with the dialog */
+  void OnDialogHidden() override;
 
 public:
   GOOrganSettingsPipesTab(
