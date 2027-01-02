@@ -1,3 +1,4 @@
+- Changed the amplitude modulation of synthesized tremulants to apply to release tails and to follow the pitch modulation in phase https://github.com/GrandOrgue/grandorgue/issues/709
 - Added the MTS-ESP temperament: pipes follow the tuning of a running MTS-ESP microtuning master, live
 - Removed support of linux distributions with GLIBC versions before 2.39 (ubuntu<24.04, debian<13, mint<22, fedora<40, opensuse leap<16, oracle linux<10) https://github.com/GrandOrgue/grandorgue/discussions/2766
 - Removed the ready-made armhf and wxWidgets 3.0 linux builds https://github.com/GrandOrgue/grandorgue/discussions/2766
