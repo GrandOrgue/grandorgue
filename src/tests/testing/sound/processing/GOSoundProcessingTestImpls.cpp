@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -68,7 +68,7 @@ void GOOnePoleProcessor::Process(
   assert(nChannels == m_NChannels);
 
   for (unsigned channelI = 0; channelI < nChannels; channelI++) {
-    GOSoundBufferMutableMono channelBuffer = buffer.GetChannelBuffer(channelI);
+    GOSoundBufferMonoMutable channelBuffer = buffer.GetChannelBuffer(channelI);
     float prev = state.GetPrev(channelI);
 
     for (unsigned nFrames = channelBuffer.GetNFrames(), frameI = 0;

@@ -1,5 +1,5 @@
 /*
- * Copyright 2023-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2023-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -55,8 +55,8 @@
 #include "testing/sound/buffer/GOTestSoundBufferLoopBase.h"
 #include "testing/sound/buffer/GOTestSoundBufferManaged.h"
 #include "testing/sound/buffer/GOTestSoundBufferMono.h"
+#include "testing/sound/buffer/GOTestSoundBufferMonoMutable.h"
 #include "testing/sound/buffer/GOTestSoundBufferMutable.h"
-#include "testing/sound/buffer/GOTestSoundBufferMutableMono.h"
 #include "testing/sound/buffer/GOTestSoundBufferPlanar.h"
 #include "testing/sound/buffer/GOTestSoundBufferPlanarManaged.h"
 #include "testing/sound/buffer/GOTestSoundBufferPlanarMutable.h"
@@ -289,7 +289,7 @@ int main(int argc, char *argv[]) {
   GOTestSoundBufferManaged testSoundBufferManaged;
   GOTestSoundBufferMono testSoundBufferMono;
   GOTestSoundBufferMutable testSoundBufferMutable;
-  GOTestSoundBufferMutableMono testSoundBufferMutableMono;
+  GOTestSoundBufferMonoMutable testSoundBufferMonoMutable;
   GOTestSoundBufferPlanar testSoundBufferPlanar;
   GOTestSoundBufferPlanarMutable testSoundBufferPlanarMutable;
   GOTestSoundBufferPlanarManaged testSoundBufferPlanarManaged;

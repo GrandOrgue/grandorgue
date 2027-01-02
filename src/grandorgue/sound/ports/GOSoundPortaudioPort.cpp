@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -13,7 +13,7 @@
 #include <wx/regex.h>
 
 #include "config/GODeviceNamePattern.h"
-#include "sound/buffer/GOSoundBufferMutableMono.h"
+#include "sound/buffer/GOSoundBufferMonoMutable.h"
 
 const wxString GOSoundPortaudioPort::PORT_NAME = wxT("PortAudio");
 const wxString GOSoundPortaudioPort::PORT_NAME_OLD = wxT("Pa");
@@ -141,7 +141,7 @@ int GOSoundPortaudioPort::Callback(
   for (unsigned channelI = 0, nChannels = port->m_Channels;
        channelI < nChannels;
        channelI++) {
-    GOSoundBufferMutableMono dstChannel(ppOutput[channelI], frameCount);
+    GOSoundBufferMonoMutable dstChannel(ppOutput[channelI], frameCount);
 
     dstChannel.CopyFrom(port->m_StagingBuffer.GetChannelBuffer(channelI));
   }

@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -12,7 +12,7 @@
 #include <wx/log.h>
 
 #include "config/GODeviceNamePattern.h"
-#include "sound/buffer/GOSoundBufferMutableMono.h"
+#include "sound/buffer/GOSoundBufferMonoMutable.h"
 
 const wxString GOSoundJackPort::PORT_NAME = wxT("Jack");
 
@@ -57,7 +57,7 @@ int GOSoundJackPort::jackProcessCallback(jack_nframes_t nFrames, void *pData) {
       jack_default_audio_sample_t *pOut
         = (jack_default_audio_sample_t *)jack_port_get_buffer(
           pPort->mp_JackOutPorts[channelI], nFrames);
-      GOSoundBufferMutableMono monoBuffer(pOut, nFrames);
+      GOSoundBufferMonoMutable monoBuffer(pOut, nFrames);
 
       if (pPort->m_IsStarted)
         // both pPort->m_GoBuffer's channel and the JACK port buffer are

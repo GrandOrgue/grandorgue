@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -10,7 +10,7 @@
 
 #include <cassert>
 
-#include "GOSoundBufferMutableMono.h"
+#include "GOSoundBufferMonoMutable.h"
 #include "GOSoundBufferPlanar.h"
 
 /**
@@ -25,7 +25,7 @@
  * (fillWithSilence(), copyFrom(), addFrom()); the per-channel operations
  * reuse them too, indirectly, by delegating to the mono view returned by
  * GetChannelBuffer(), whose CopyFrom()/AddFrom() are the very same
- * GOSoundBufferMutable methods (GOSoundBufferMutableMono adds nothing but
+ * GOSoundBufferMutable methods (GOSoundBufferMonoMutable adds nothing but
  * the interleaved-conversion helpers).
  */
 class GOSoundBufferPlanarMutable : public GOSoundBufferPlanar {
@@ -64,9 +64,9 @@ public:
    * @param channelI Channel index (0-based)
    * @return A mutable view of the frames of the given channel
    */
-  inline GOSoundBufferMutableMono GetChannelBuffer(unsigned channelI) {
+  inline GOSoundBufferMonoMutable GetChannelBuffer(unsigned channelI) {
     assert(channelI < GetNChannels());
-    return GOSoundBufferMutableMono(
+    return GOSoundBufferMonoMutable(
       GetData() + channelI * GetNFrames(), GetNFrames());
   }
 

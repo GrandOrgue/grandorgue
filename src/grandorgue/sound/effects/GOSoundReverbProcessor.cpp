@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -12,7 +12,7 @@
 #include <wx/intl.h>
 #include <wx/log.h>
 
-#include "sound/buffer/GOSoundBufferMutableMono.h"
+#include "sound/buffer/GOSoundBufferMonoMutable.h"
 #include "sound/buffer/GOSoundBufferPlanarMutable.h"
 
 #include "zita-convolver.h"
@@ -82,10 +82,10 @@ void GOSoundReverbProcessor::Process(
         pConvProc->check_stop();
 
       if (pConvProc->state() == Convproc::ST_PROC) {
-        GOSoundBufferMutableMono channelBuffer
+        GOSoundBufferMonoMutable channelBuffer
           = buffer.GetChannelBuffer(channelI);
-        GOSoundBufferMutableMono convInBuffer(pConvProc->inpdata(0), nFrames);
-        GOSoundBufferMutableMono convOutBuffer(pConvProc->outdata(0), nFrames);
+        GOSoundBufferMonoMutable convInBuffer(pConvProc->inpdata(0), nFrames);
+        GOSoundBufferMonoMutable convOutBuffer(pConvProc->outdata(0), nFrames);
 
         convInBuffer.CopyFrom(channelBuffer);
         pConvProc->process(false);

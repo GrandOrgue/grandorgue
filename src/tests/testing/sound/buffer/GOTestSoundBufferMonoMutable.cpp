@@ -1,31 +1,31 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2024-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2024-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
 
-#include "GOTestSoundBufferMutableMono.h"
+#include "GOTestSoundBufferMonoMutable.h"
 
 #include <cstring>
 #include <format>
 #include <numeric>
 #include <vector>
 
-#include "sound/buffer/GOSoundBufferMutableMono.h"
+#include "sound/buffer/GOSoundBufferMonoMutable.h"
 
 #include "GOTestScope.h"
 
-const std::string GOTestSoundBufferMutableMono::TEST_NAME
-  = "GOTestSoundBufferMutableMono";
+const std::string GOTestSoundBufferMonoMutable::TEST_NAME
+  = "GOTestSoundBufferMonoMutable";
 
-void GOTestSoundBufferMutableMono::TestConstructorAndBasicProperties() {
+void GOTestSoundBufferMonoMutable::TestConstructorAndBasicProperties() {
   const unsigned nFrames = 5;
 
   std::vector<GOSoundBuffer::Item> data(nFrames);
   std::iota(data.begin(), data.end(), 1.0f);
 
-  GOSoundBufferMutableMono buffer(data.data(), nFrames);
+  GOSoundBufferMonoMutable buffer(data.data(), nFrames);
 
   AssertDimensions("ConstructorAndBasicProperties", buffer, 1, nFrames);
 
@@ -48,7 +48,7 @@ void GOTestSoundBufferMutableMono::TestConstructorAndBasicProperties() {
     "Buffer data should match original data");
 }
 
-void GOTestSoundBufferMutableMono::TestGetSubBuffer() {
+void GOTestSoundBufferMonoMutable::TestGetSubBuffer() {
   const unsigned nFrames = 6;
 
   std::vector<GOSoundBuffer::Item> data(nFrames);
@@ -56,10 +56,10 @@ void GOTestSoundBufferMutableMono::TestGetSubBuffer() {
   for (unsigned frameI = 0; frameI < nFrames; ++frameI)
     data[frameI] = static_cast<float>(frameI * 10);
 
-  GOSoundBufferMutableMono buffer(data.data(), nFrames);
+  GOSoundBufferMonoMutable buffer(data.data(), nFrames);
 
   // GetSubBuffer from the beginning
-  GOSoundBufferMutableMono sub1 = buffer.GetSubBuffer(0, 2);
+  GOSoundBufferMonoMutable sub1 = buffer.GetSubBuffer(0, 2);
   AssertDimensions("GetSubBuffer sub1", sub1, 1, 2);
 
   GOAssert(
@@ -73,7 +73,7 @@ void GOTestSoundBufferMutableMono::TestGetSubBuffer() {
   // GetSubBuffer with firstFrameIndex
   const unsigned firstFrameIndex = 2;
   const unsigned subNFrames = 2;
-  GOSoundBufferMutableMono sub2
+  GOSoundBufferMonoMutable sub2
     = buffer.GetSubBuffer(firstFrameIndex, subNFrames);
 
   AssertDimensions("GetSubBuffer", sub2, 1, subNFrames);
@@ -94,8 +94,8 @@ void GOTestSoundBufferMutableMono::TestGetSubBuffer() {
       data[firstFrameIndex]));
 }
 
-void GOTestSoundBufferMutableMono::TestCopyMonoFromChannel(
-  GOSoundBufferMutableMono &monoBuffer,
+void GOTestSoundBufferMonoMutable::TestCopyMonoFromChannel(
+  GOSoundBufferMonoMutable &monoBuffer,
   const GOSoundBuffer &srcBuffer,
   unsigned channelI) {
   monoBuffer.FillWithSilence();
@@ -120,8 +120,8 @@ void GOTestSoundBufferMutableMono::TestCopyMonoFromChannel(
   }
 }
 
-void GOTestSoundBufferMutableMono::TestAddMonoFromChannel(
-  GOSoundBufferMutableMono &monoBuffer,
+void GOTestSoundBufferMonoMutable::TestAddMonoFromChannel(
+  GOSoundBufferMonoMutable &monoBuffer,
   const GOSoundBuffer &srcBuffer,
   unsigned channelI) {
   const unsigned nFrames = monoBuffer.GetNFrames();
@@ -149,7 +149,7 @@ void GOTestSoundBufferMutableMono::TestAddMonoFromChannel(
   }
 }
 
-void GOTestSoundBufferMutableMono::TestCopyChannelFrom() {
+void GOTestSoundBufferMonoMutable::TestCopyChannelFrom() {
   const unsigned srcNChannels = 3;
   const unsigned nSrcFrames = 4;
   const unsigned srcNItems = srcNChannels * nSrcFrames;
@@ -163,14 +163,14 @@ void GOTestSoundBufferMutableMono::TestCopyChannelFrom() {
 
   // Create mono destination buffer
   std::vector<GOSoundBuffer::Item> monoData(nSrcFrames, 0.0f);
-  GOSoundBufferMutableMono monoBuffer(monoData.data(), nSrcFrames);
+  GOSoundBufferMonoMutable monoBuffer(monoData.data(), nSrcFrames);
 
   TestCopyMonoFromChannel(monoBuffer, srcBuffer, 0);
   TestCopyMonoFromChannel(monoBuffer, srcBuffer, 1);
   TestCopyMonoFromChannel(monoBuffer, srcBuffer, 2);
 }
 
-void GOTestSoundBufferMutableMono::TestAddChannelFrom() {
+void GOTestSoundBufferMonoMutable::TestAddChannelFrom() {
   const unsigned srcNChannels = 3;
   const unsigned nSrcFrames = 4;
   const unsigned srcNItems = srcNChannels * nSrcFrames;
@@ -184,7 +184,7 @@ void GOTestSoundBufferMutableMono::TestAddChannelFrom() {
 
   // Create mono destination buffer
   std::vector<GOSoundBuffer::Item> monoData(nSrcFrames);
-  GOSoundBufferMutableMono monoBuffer(monoData.data(), nSrcFrames);
+  GOSoundBufferMonoMutable monoBuffer(monoData.data(), nSrcFrames);
 
   for (unsigned channelI = 0; channelI < srcNChannels; ++channelI) {
     fillWithSequential(monoBuffer, 100.0f * static_cast<float>(channelI + 1));
@@ -192,21 +192,21 @@ void GOTestSoundBufferMutableMono::TestAddChannelFrom() {
   }
 }
 
-void GOTestSoundBufferMutableMono::TestInvalidBuffer() {
+void GOTestSoundBufferMonoMutable::TestInvalidBuffer() {
   // Buffer with null pointer
-  GOSoundBufferMutableMono nullBuffer(nullptr, 4);
+  GOSoundBufferMonoMutable nullBuffer(nullptr, 4);
   GOAssert(
     !nullBuffer.IsValid(), "Buffer with null data pointer should be invalid");
 
   // Buffer with zero frames
   float dummyData[1];
-  GOSoundBufferMutableMono zeroFramesBuffer(dummyData, 0);
+  GOSoundBufferMonoMutable zeroFramesBuffer(dummyData, 0);
   GOAssert(
     !zeroFramesBuffer.IsValid(), "Buffer with 0 frames should be invalid");
 
   // Valid buffer with one frame
   float singleFrame = 1.0f;
-  GOSoundBufferMutableMono singleBuffer(&singleFrame, 1);
+  GOSoundBufferMonoMutable singleBuffer(&singleFrame, 1);
   GOAssert(singleBuffer.IsValid(), "Buffer with 1 frame should be valid");
 
   GOAssert(
@@ -216,24 +216,24 @@ void GOTestSoundBufferMutableMono::TestInvalidBuffer() {
       singleBuffer.GetNItems()));
 }
 
-void GOTestSoundBufferMutableMono::TestEdgeCases() {
+void GOTestSoundBufferMonoMutable::TestEdgeCases() {
   // Large mono buffer
   const unsigned largeNFrames = 10000;
 
   std::vector<GOSoundBuffer::Item> largeData(largeNFrames);
   std::fill(largeData.begin(), largeData.end(), 0.5f);
 
-  GOSoundBufferMutableMono largeBuffer(largeData.data(), largeNFrames);
+  GOSoundBufferMonoMutable largeBuffer(largeData.data(), largeNFrames);
 
   GOAssert(largeBuffer.IsValid(), "Large mono buffer should be valid");
 
   // GetSubBuffer at the very end
-  GOSoundBufferMutableMono lastFrame
+  GOSoundBufferMonoMutable lastFrame
     = largeBuffer.GetSubBuffer(largeNFrames - 1, 1);
   AssertDimensions("EdgeCases lastFrame", lastFrame, 1, 1);
 
   // GetSubBuffer of entire length
-  GOSoundBufferMutableMono fullBuffer
+  GOSoundBufferMonoMutable fullBuffer
     = largeBuffer.GetSubBuffer(0, largeNFrames);
   GOAssert(fullBuffer.IsValid(), "GetSubBuffer of full length should be valid");
 
@@ -253,7 +253,7 @@ void GOTestSoundBufferMutableMono::TestEdgeCases() {
 
   // Copy from left channel
   std::vector<GOSoundBuffer::Item> monoResult(largeNFrames, 0.0f);
-  GOSoundBufferMutableMono monoResultBuffer(monoResult.data(), largeNFrames);
+  GOSoundBufferMonoMutable monoResultBuffer(monoResult.data(), largeNFrames);
 
   monoResultBuffer.CopyChannelFrom(stereoBuffer, 0);
 
@@ -264,7 +264,7 @@ void GOTestSoundBufferMutableMono::TestEdgeCases() {
       std::format("Left channel frame {} mismatch", frameI));
 }
 
-void GOTestSoundBufferMutableMono::run() {
+void GOTestSoundBufferMonoMutable::run() {
   GO_RUN_TEST(TestConstructorAndBasicProperties())
   GO_RUN_TEST(TestGetSubBuffer())
   GO_RUN_TEST(TestCopyChannelFrom())

@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -273,13 +273,13 @@ public:
    *
    * Deliberately named differently from CopyChannelFrom(): naming it
    * CopyChannelFrom(mono, dstChannel) would collide with
-   * GOSoundBufferMutableMono::CopyChannelFrom(buffer, srcChannel), whose
+   * GOSoundBufferMonoMutable::CopyChannelFrom(buffer, srcChannel), whose
    * same-shaped 2-argument overload gives its second argument the opposite
    * meaning. Because that method hides this class's overloads by name on a
-   * GOSoundBufferMutableMono receiver, the identical call text would
+   * GOSoundBufferMonoMutable receiver, the identical call text would
    * silently resolve to different behaviour depending only on whether the
    * receiver's *static* type is GOSoundBufferMutable or
-   * GOSoundBufferMutableMono.
+   * GOSoundBufferMonoMutable.
    *
    * @param srcBuffer Mono buffer to copy from
    * @param dstChannel Destination channel index (0-based)

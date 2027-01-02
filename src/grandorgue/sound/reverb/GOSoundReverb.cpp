@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -18,7 +18,7 @@
 #include "config/GOConfig.h"
 #include "files/GOStandardFile.h"
 #include "sound/buffer/GOSoundBufferMono.h"
-#include "sound/buffer/GOSoundBufferMutableMono.h"
+#include "sound/buffer/GOSoundBufferMonoMutable.h"
 #include "sound/buffer/GOSoundBufferPlanarMutable.h"
 #include "sound/dsp-kernels/GOSoundResample.h"
 
@@ -214,8 +214,8 @@ void GOSoundReverb::Process(GOSoundBufferPlanarMutable &buffer) {
       pConvProc->check_stop();
 
     if (pConvProc->state() == Convproc::ST_PROC) {
-      GOSoundBufferMutableMono channelBuffer = buffer.GetChannelBuffer(i);
-      GOSoundBufferMutableMono convInBuffer(pConvProc->inpdata(0), nFrames);
+      GOSoundBufferMonoMutable channelBuffer = buffer.GetChannelBuffer(i);
+      GOSoundBufferMonoMutable convInBuffer(pConvProc->inpdata(0), nFrames);
       // convOutBuffer is only ever read from below (CopyFrom); the convolver
       // itself writes outdata(0) through its own raw pointer, not through
       // this wrapper.
