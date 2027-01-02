@@ -12,8 +12,6 @@
 #include <numeric>
 #include <vector>
 
-#include "sound/buffer/GOSoundBufferMonoMutable.h"
-
 #include "GOTestScope.h"
 
 const std::string GOTestSoundBufferMonoMutable::TEST_NAME
