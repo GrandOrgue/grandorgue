@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -63,6 +63,11 @@ private:
 
   /** BuildWaveForm() renders the tremulant. */
   void TestBuildWaveForm();
+
+  /** The task builds a wave form from an Lfo tremulant with the loaded file,
+   * and a working form without modulation from one whose data is not
+   * loaded. */
+  void TestBuildWaveFormLfo();
 
   /** The buffers are not reallocated while running and swapping. */
   void TestStableBuffers();
