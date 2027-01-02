@@ -44,22 +44,22 @@ public:
    * planar, any mix) is valid: both buffers are valid, they have the same
    * number of frames, and the channel indices are in range. Shared by
    * GOSoundBufferMutable and GOSoundBufferPlanarMutable.
-   * @param dstBuffer Destination buffer
-   * @param srcBuffer Source buffer
-   * @param srcChannelI Source channel index (0-based)
-   * @param dstChannelI Destination channel index (0-based)
+   * @param bufferA First buffer to check
+   * @param channelAI Channel index (0-based) in bufferA
+   * @param bufferB Second buffer to check
+   * @param channelBI Channel index (0-based) in bufferB
    */
   template <typename BufferAType, typename BufferBType>
   static inline void assertChannelsCompatible(
-    const BufferAType &dstBuffer,
-    const BufferBType &srcBuffer,
-    unsigned srcChannelI,
-    unsigned dstChannelI) {
-    assert(dstBuffer.IsValid());
-    assert(srcBuffer.IsValid());
-    assert(srcBuffer.GetNFrames() == dstBuffer.GetNFrames());
-    assert(srcChannelI < srcBuffer.GetNChannels());
-    assert(dstChannelI < dstBuffer.GetNChannels());
+    const BufferAType &bufferA,
+    unsigned channelAI,
+    const BufferBType &bufferB,
+    unsigned channelBI) {
+    assert(bufferA.IsValid());
+    assert(bufferB.IsValid());
+    assert(bufferA.GetNFrames() == bufferB.GetNFrames());
+    assert(channelAI < bufferA.GetNChannels());
+    assert(channelBI < bufferB.GetNChannels());
   }
 
   /**
@@ -153,7 +153,7 @@ private:
     const GOSoundBuffer &srcBuffer,
     unsigned srcChannel,
     unsigned dstChannel) const {
-    assertChannelsCompatible(*this, srcBuffer, srcChannel, dstChannel);
+    assertChannelsCompatible(*this, dstChannel, srcBuffer, srcChannel);
   }
 
 public:
