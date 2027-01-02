@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -16,11 +16,11 @@
 /**
  * Shared implementation of an owning (heap-allocated) sound buffer. Used as
  * the base of both GOSoundBufferManaged (interleaved,
- * MutableBaseType=GOSoundBufferMutable, ViewType=GOSoundBuffer) and
+ * MutableBufferType=GOSoundBufferMutable, ViewType=GOSoundBuffer) and
  * GOSoundBufferPlanarManaged (planar,
- * MutableBaseType=GOSoundBufferPlanarMutable, ViewType=GOSoundBufferPlanar), so
- * that Resize()/CopyDataFrom()/ MoveDataFrom()/Swap() are written once for both
- * memory layouts.
+ * MutableBufferType=GOSoundBufferPlanarMutable,
+ * ViewType=GOSoundBufferPlanar), so that Resize()/CopyDataFrom()/
+ * MoveDataFrom()/Swap() are written once for both memory layouts.
  *
  * Not meant to be used directly - GOSoundBufferManaged and
  * GOSoundBufferPlanarManaged are the public names of its two
@@ -32,10 +32,10 @@
  * GO_DECLARE_LOCAL_SOUND_BUFFER_PLANAR) in such contexts when the buffer
  * size is bounded and small.
  */
-template <typename MutableBaseType, typename ViewType>
-class GOSoundBufferManagedBase : public MutableBaseType {
+template <typename MutableBufferType, typename ViewType>
+class GOSoundBufferManagedBase : public MutableBufferType {
 public:
-  using Item = typename MutableBaseType::Item;
+  using Item = typename MutableBufferType::Item;
 
 private:
   // The memory buffer that contains sound items. It is deleted automatically
@@ -43,7 +43,7 @@ private:
   std::unique_ptr<Item[]> m_OwnedData;
 
 protected:
-  inline GOSoundBufferManagedBase() : MutableBaseType() {}
+  inline GOSoundBufferManagedBase() : MutableBufferType() {}
 
   /**
    * Copy data from source buffer (resizes this buffer to match source).
