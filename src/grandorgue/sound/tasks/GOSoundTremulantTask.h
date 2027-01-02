@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -22,7 +22,8 @@ class GOTremulant;
 
 /**
  * Renders a tremulant: every audio period it moves a cursor along the loop of
- * its wave form and publishes the amplitude multiplier for the windchests.
+ * its wave form and publishes the amplitude gains of the round
+ * (GetAmpChunk()).
  *
  * The depth g (0 .. 1) of the modulation ramps up over the start time when the
  * tremulant is engaged and down over the stop time when it is disengaged, from
@@ -68,14 +69,28 @@ private:
    */
   unsigned m_RampFrameI;
 
-  /** The amplitude multiplier of the last frame of the last round */
-  float m_LastAmplitude;
-
   /**
    * The pitch rates of the last round: a pointer into the curve of the wave
    * form or into o_RampRates; {nullptr, 0, 0} if there is no pitch modulation
    */
   GOSoundVibratoPitchRateCurve::ChunkDescription m_PitchChunk;
+
+  /**
+   * The amplitude gains of the last round, one per frame, in units of
+   * GOSoundAmpModulation::UNIT_AMP: a pointer into the amplitude loop of the
+   * wave form or into o_RampAmp; nullptr if the gain is 1 in the whole round
+   * (idle, no wave form, or a wave form without amplitude modulation)
+   */
+  const uint16_t *p_AmpChunk;
+
+  /** The gain of the last frame of the last round, UNIT_AMP without a chunk */
+  uint16_t m_LastAmp;
+
+  /**
+   * Whether the gains of the next round may not continue m_LastAmp: the wave
+   * form has been replaced, or the engagement has changed with an instant ramp
+   */
+  bool m_IsAmpStepPending;
 
   /**
    * The rates of a round while the depth is changing, m_NFramesPerBuffer
@@ -87,6 +102,23 @@ private:
    * forbidden (it would lengthen the pause), so the buffer must already exist
    */
   std::unique_ptr<uint16_t[]> o_RampRates;
+
+  /**
+   * The gains of a round while the depth is changing or a step of the gain is
+   * being smoothed, m_NFramesPerBuffer items; nullptr for a Wave tremulant.
+   * Round state like o_RampRates, with the same reasons for being a member and
+   * for being allocated always (see there). Valid until the next DoRun()
+   */
+  std::unique_ptr<uint16_t[]> o_RampAmp;
+
+  /**
+   * If a step of the gain is pending, replaces the gains of this round by a
+   * linear transition from m_LastAmp to them; the last frame gets the new
+   * gain. A round without a chunk has the gain 1; without a chunk after the
+   * gain 1 there is nothing to replace. Then remembers the last gain of the
+   * round in m_LastAmp. Called at the end of DoRun().
+   */
+  void SmoothAmpStep();
 
   bool DoRun(GOSchedulerThread *pThread) override;
 
@@ -122,8 +154,9 @@ public:
    *
    * The tremulant continues from the same phase and the same depth: the cursor
    * keeps its fraction of the loop if the loop length changed, a running ramp
-   * keeps its depth although its length may have changed. The pitch chunk is
-   * reset because it pointed into the old curve.
+   * keeps its depth although its length may have changed. The pitch and
+   * amplitude chunks are reset because they pointed into the old loops. The
+   * next round goes from the last gain to the new ones without a step.
    *
    * @param ioWaveForm in: the new wave form (nullptr for a Wave tremulant);
    *   out: the old one
@@ -138,11 +171,13 @@ public:
   void EnsureDone();
 
   /**
-   * @return the amplitude multiplier of the last frame of the current round,
-   *   1.0 = none. Valid from DoRun() to the next DoRun(); does not run the
-   *   task, call EnsureDone() first (asserts IsDone()).
+   * @return the amplitude gains for the current round, one per frame
+   *   (m_NFramesPerBuffer of them), in units of GOSoundAmpModulation::UNIT_AMP,
+   *   or nullptr if the gain is 1 in the whole round. Valid from DoRun() to
+   *   the next DoRun(); does not run the task (asserts IsDone()), so call
+   *   EnsureDone() first or call it after the scheduler has run the task.
    */
-  float GetAmplitude() const;
+  const uint16_t *GetAmpChunk() const;
 
   /**
    * @return the pitch rates for the vibrato in the current round, or

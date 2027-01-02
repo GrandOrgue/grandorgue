@@ -1,6 +1,6 @@
 /*
  * Copyright 2006 Milan Digital Audio LLC
- * Copyright 2009-2026 GrandOrgue contributors (see AUTHORS)
+ * Copyright 2009-2027 GrandOrgue contributors (see AUTHORS)
  * License GPL-2.0 or later
  * (https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).
  */
@@ -43,14 +43,13 @@ bool GOSoundWindchestTask::DoRun(GOSchedulerThread *pThread) {
   if (p_windchest) {
     amplitude *= p_windchest->GetAmplitude();
     for (GOSoundTremulantTask *pTremulantTask : mp_TremulantTasks) {
-      /* The getters do not run the task: the round order is guaranteed here.
-       * EnsureDone() must precede o_chain->EnsureParametersUpToDate() below,
-       * because the vibrato mappers read GetPitchRateChunk() there; the chunk
-       * stays valid until the next DoRun() of the task, i.e. for the group
-       * tasks' Process() that follow. A Wave tremulant task runs idle and is
-       * not read by any mapper. */
+      /* The getters of the task do not run it: the round order is guaranteed
+       * here. EnsureDone() must precede o_chain->EnsureParametersUpToDate()
+       * below, because the vibrato and the amplitude mappers read the chunks
+       * there; the chunks stay valid until the next DoRun() of the task, i.e.
+       * for the group tasks' Process() that follow. A Wave tremulant task runs
+       * idle and is not read by any mapper. */
       pTremulantTask->EnsureDone();
-      amplitude *= pTremulantTask->GetAmplitude();
     }
   }
   m_amplitude = amplitude;
